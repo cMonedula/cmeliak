@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Iconic side profile of ČKD T669 / 770 "Čmeliak":
+         Long front hood (left), tall offset cab (right-center), short rear hood (far right),
+         classic green livery with bold yellow safety band & Co'Co' 6-axle bogies -->
+
+    <!-- Main underframe / chassis -->
+    <path
+        android:fillColor="#1E2428"
+        android:pathData="M21,62h66v5H21z" />
+    <!-- Buffers (nárazníky) left & right -->
+    <path
+        android:fillColor="#8D99AE"
+        android:pathData="M18,62.5h3v4h-3zM87,62.5h3v4h-3z" />
+
+    <!-- Long front engine hood (dlhá predná kapota) -->
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M24,44h35v18H24z" />
+    <!-- Sloped front nose top + exhaust stack -->
+    <path
+        android:fillColor="#1B4332"
+        android:pathData="M34,40h6v4h-6zM24,44l3,-2h32v2z" />
+    <!-- Radiator louver details on long hood -->
+    <path
+        android:fillColor="#1B4332"
+        android:pathData="M28,46h9v7h-9zM40,46h15v7h-15z" />
+
+    <!-- Tall offset driver's cab (vysoká kabína posunutá dozadu) -->
+    <path
+        android:fillColor="#40916C"
+        android:pathData="M59,35h16v27H59z" />
+    <!-- Cab roof overhang -->
+    <path
+        android:fillColor="#D8F3DC"
+        android:pathData="M57.5,33.5h19v2.5h-19z" />
+    <!-- Cab side windows -->
+    <path
+        android:fillColor="#0B1914"
+        android:pathData="M61.5,38.5h5v7h-5zM68,38.5h5v7h-5z" />
+
+    <!-- Short rear hood (krátka zadná kapota) -->
+    <path
+        android:fillColor="#2D6A4F"
+        android:pathData="M75,45h10v17H75z" />
+
+    <!-- Signature Čmeliak wide yellow safety stripe across full body -->
+    <path
+        android:fillColor="#FFB703"
+        android:pathData="M24,55h61v4.5H24z" />
+    <!-- Front bright headlight -->
+    <path
+        android:fillColor="#FFF3B0"
+        android:pathData="M22.5,55.5h2.5v3.5h-2.5z" />
+
+    <!-- Side walkway handrail (zábradlie okolo ochozu) -->
+    <path
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="1.2"
+        android:pathData="M23,58 L23,62 M34,58 L34,62 M46,58 L46,62 M58,58 L58,62 M85,58 L85,62" />
+
+    <!-- Co'Co' twin 3-axle bogies (podvozky 3+3 kolesá) -->
+    <path
+        android:fillColor="#343A40"
+        android:pathData="M26,67h22v4H26zM60,67h22v4H60z" />
+    <!-- 6 wheels -->
+    <path
+        android:fillColor="#ADB5BD"
+        android:pathData="M28,71.5a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0zM35.5,71.5a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0zM43,71.5a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0zM61,71.5a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0zM68.5,71.5a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0zM76,71.5a3.5,3.5 0 1,0 7,0a3.5,3.5 0 1,0 -7,0z" />
+    <!-- Wheel centers -->
+    <path
+        android:fillColor="#212529"
+        android:pathData="M30,71.5a1.5,1.5 0 1,0 3,0a1.5,1.5 0 1,0 -3,0zM37.5,71.5a1.5,1.5 0 1,0 3,0a1.5,1.5 0 1,0 -3,0zM45,71.5a1.5,1.5 0 1,0 3,0a1.5,1.5 0 1,0 -3,0zM63,71.5a1.5,1.5 0 1,0 3,0a1.5,1.5 0 1,0 -3,0zM70.5,71.5a1.5,1.5 0 1,0 3,0a1.5,1.5 0 1,0 -3,0zM78,71.5a1.5,1.5 0 1,0 3,0a1.5,1.5 0 1,0 -3,0z" />
+    <!-- Rail line -->
+    <path
+        android:fillColor="#95D5B2"
+        android:pathData="M18,75h72v2H18z" />
+</vector>

@@ -1,0 +1,287 @@
+package sk.cmeliak.app.tickets
+
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.util.Base64
+import com.google.zxing.Binarizer
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.aztec.decoder.Decoder
+import com.google.zxing.aztec.detector.Detector
+import com.google.zxing.common.BitMatrix
+import com.google.zxing.common.GlobalHistogramBinarizer
+import com.google.zxing.common.HybridBinarizer
+import java.nio.charset.StandardCharsets
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.zip.Inflater
+
+data class ParsedTicketLeg(
+    val from: String,
+    val to: String,
+    val train: String,
+    val info: String
+)
+
+data class ParsedTicketData(
+    val documentNumber: String,
+    val origin: String,
+    val destination: String,
+    val validFromDisplay: String,
+    val validToDisplay: String,
+    val departureEpochMillis: Long,
+    val arrivalEpochMillis: Long,
+    val trainsSummary: String,
+    val travelClass: String,
+    val priceDisplay: String,
+    val passengerName: String,
+    val customerCardId: String,
+    val tariff: String,
+    val legs: List<ParsedTicketLeg>
+) {
+    val displayTitle: String
+        get() = when {
+            origin.isNotBlank() && destination.isNotBlank() -> "$origin → $destination"
+            documentNumber.isNotBlank() -> "Lístok TČ $documentNumber"
+            else -> "Cestovný lístok ZSSK"
+        }
+}
+
+data class ExtractedAztecTicket(
+    val data: ParsedTicketData,
+    val matrixSize: Int,
+    val matrixBitsBase64: String
+)
+
+object ZsskTicketParser {
+
+    private val ZSSK_EPOCH = LocalDate.of(2009, 1, 1)
+    private val DISPLAY_DT_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+
+    fun parseFromBitmap(sourceBitmap: Bitmap): ExtractedAztecTicket? {
+        val w = sourceBitmap.width
+        val h = sourceBitmap.height
+        if (w < 40 || h < 40) return null
+
+        val crops = listOf(
+            Rect(0, (h * 0.06f).toInt(), w, (h * 0.58f).toInt()),
+            Rect((w * 0.55f).toInt(), (h * 0.62f).toInt(), w, (h * 0.94f).toInt()),
+            Rect(0, 0, w, h),
+            Rect(0, 0, w, (h * 0.65f).toInt()),
+            Rect(0, (h * 0.35f).toInt(), w, h)
+        )
+
+        val decoder = Decoder()
+
+        for (rect in crops) {
+            val left = rect.left.coerceIn(0, w - 1)
+            val top = rect.top.coerceIn(0, h - 1)
+            val cw = (rect.right.coerceIn(left + 1, w)) - left
+            val ch = (rect.bottom.coerceIn(top + 1, h)) - top
+            if (cw < 48 || ch < 48) continue
+
+            val pixels = IntArray(cw * ch)
+            sourceBitmap.getPixels(pixels, 0, cw, left, top, cw, ch)
+            val rgbSource = RGBLuminanceSource(cw, ch, pixels)
+
+            val binarizers: List<Binarizer> = listOf(
+                HybridBinarizer(rgbSource),
+                GlobalHistogramBinarizer(rgbSource)
+            )
+            for (bin in binarizers) {
+                val bb = BinaryBitmap(bin)
+                val blackMatrix = runCatching { bb.blackMatrix }.getOrNull() ?: continue
+
+                for (mirror in listOf(false, true)) {
+                    val detectorResult = runCatching { Detector(blackMatrix).detect(mirror) }.getOrNull()
+                        ?: continue
+                    val decoderResult = runCatching { decoder.decode(detectorResult) }.getOrNull()
+                        ?: continue
+
+                    val rawBytes = decoderResult.text.toByteArray(StandardCharsets.ISO_8859_1)
+                    val parsed = parseAztecPayloadBytes(rawBytes)
+                    val bits = detectorResult.bits
+                    val packed = packBitMatrix(bits)
+                    return ExtractedAztecTicket(
+                        data = parsed,
+                        matrixSize = bits.width,
+                        matrixBitsBase64 = Base64.encodeToString(packed, Base64.NO_WRAP)
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    fun packBitMatrix(matrix: BitMatrix): ByteArray {
+        val size = matrix.width
+        val totalBits = size * size
+        val bytes = ByteArray((totalBits + 7) / 8)
+        var bitIdx = 0
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                if (matrix.get(x, y)) {
+                    bytes[bitIdx ushr 3] = (bytes[bitIdx ushr 3].toInt() or (1 shl (bitIdx and 7))).toByte()
+                }
+                bitIdx++
+            }
+        }
+        return bytes
+    }
+
+    fun unpackBitMatrix(size: Int, packed: ByteArray): BooleanArray {
+        val totalBits = size * size
+        val out = BooleanArray(totalBits)
+        for (i in 0 until totalBits) {
+            val byteIdx = i ushr 3
+            if (byteIdx < packed.size) {
+                out[i] = ((packed[byteIdx].toInt() ushr (i and 7)) and 1) == 1
+            }
+        }
+        return out
+    }
+
+    fun parseAztecPayloadBytes(rawBytes: ByteArray): ParsedTicketData {
+        val text = inflateZlibIfPresent(rawBytes) ?: String(rawBytes, StandardCharsets.UTF_8)
+        return parseZsskDecompressedText(text)
+    }
+
+    private fun inflateZlibIfPresent(rawBytes: ByteArray): String? {
+        val zlibIdx = (0 until rawBytes.size - 2).firstOrNull { i ->
+            val b0 = rawBytes[i].toInt() and 0xFF
+            val b1 = rawBytes[i + 1].toInt() and 0xFF
+            b0 == 0x78 && (b1 == 0x9C || b1 == 0xDA || b1 == 0x01 || b1 == 0x5E)
+        } ?: return null
+
+        return runCatching {
+            val inf = Inflater()
+            try {
+                inf.setInput(rawBytes, zlibIdx, rawBytes.size - zlibIdx)
+                val out = ByteArray(16384)
+                val n = inf.inflate(out)
+                if (n <= 0) return null
+                // ZSSK Aztec zlib payload is UTF-8
+                String(out, 0, n, StandardCharsets.UTF_8)
+            } finally {
+                inf.end()
+            }
+        }.getOrNull()
+    }
+
+    fun parseZsskDecompressedText(text: String): ParsedTicketData {
+        val lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+
+        if (lines.size >= 12 && lines[0].trim() == "P") {
+            val docNum = lines.getOrElse(1) { "" }.trim()
+            val priceRaw = lines.getOrElse(3) { "" }.trim()
+            val origin = lines.getOrElse(6) { "" }.trim()
+            val dest = lines.getOrElse(7) { "" }.trim()
+            val trainsRaw = lines.getOrElse(8) { "" }.trim()
+            val fromCode = lines.getOrElse(9) { "" }.trim()
+            val toCode = lines.getOrElse(10) { "" }.trim()
+            val passenger = lines.getOrElse(11) { "" }.trim()
+
+            // Find "text" marker; customer card ID sits two lines above ("<cardId>\nN\ntext")
+            val textIdx = lines.indexOfFirst { it.trim().equals("text", ignoreCase = true) }
+            val cardId = if (textIdx >= 2) {
+                lines[textIdx - 2].trim()
+            } else {
+                lines.getOrElse(20) { "" }.trim()
+            }
+
+            val fromDt = decodeZsskDateTimeCode(fromCode)
+            val toDt = decodeZsskDateTimeCode(toCode)
+            val zone = ZoneId.of("Europe/Bratislava")
+
+            val travelClass = Regex("""\[([^\]]+)]""").find(trainsRaw)?.groupValues?.getOrNull(1) ?: "2.tr."
+            val priceDisplay = when {
+                priceRaw == "0.00" || priceRaw == "0,00" -> "Bezplatne (0,00 €)"
+                priceRaw.isNotBlank() -> "$priceRaw €"
+                else -> ""
+            }
+
+            val extraLines = if (textIdx >= 0) lines.drop(textIdx + 1) else emptyList()
+            val tariff = extraLines.firstOrNull { it.isNotBlank() }?.replace(Regex("""\s{2,}"""), " • ") ?: ""
+
+            val legs = ArrayList<ParsedTicketLeg>()
+            var curFrom = ""
+            var curTo = ""
+            var curInfo = ""
+            for (l in extraLines) {
+                val trimmed = l.trim()
+                when {
+                    trimmed.startsWith("Z:", ignoreCase = true) -> {
+                        curFrom = trimmed.substringAfter(":").trim()
+                        curTo = ""
+                        curInfo = ""
+                    }
+                    trimmed.startsWith("Do:", ignoreCase = true) -> {
+                        curTo = trimmed.substringAfter(":").trim()
+                    }
+                    trimmed.startsWith("Km:", ignoreCase = true) -> {
+                        curInfo = trimmed
+                    }
+                    trimmed.startsWith("Vlak:", ignoreCase = true) -> {
+                        val trainNo = trimmed.substringAfter(":").trim()
+                        val catMatch = Regex("""-([A-Za-z]+)-""").find(curInfo)?.groupValues?.getOrNull(1)
+                        val fullTrain = if (catMatch != null) "$catMatch $trainNo" else "Vlak $trainNo"
+                        legs.add(ParsedTicketLeg(curFrom, curTo, fullTrain, curInfo))
+                    }
+                }
+            }
+
+            val trainsSummary = if (legs.isNotEmpty()) {
+                legs.joinToString(", ") { it.train }
+            } else {
+                trainsRaw.replace(Regex("""\[[^\]]+]"""), "").split(",").filter { it.isNotBlank() }.joinToString(", ")
+            }
+
+            return ParsedTicketData(
+                documentNumber = docNum,
+                origin = origin,
+                destination = dest,
+                validFromDisplay = fromDt?.format(DISPLAY_DT_FMT) ?: "",
+                validToDisplay = toDt?.format(DISPLAY_DT_FMT) ?: "",
+                departureEpochMillis = fromDt?.atZone(zone)?.toInstant()?.toEpochMilli() ?: 0L,
+                arrivalEpochMillis = toDt?.atZone(zone)?.toInstant()?.toEpochMilli() ?: 0L,
+                trainsSummary = trainsSummary,
+                travelClass = travelClass,
+                priceDisplay = priceDisplay,
+                passengerName = passenger,
+                customerCardId = cardId,
+                tariff = tariff,
+                legs = legs
+            )
+        }
+
+        val docFallback = Regex("""\b\d{12,18}\b""").find(text)?.value ?: ""
+        return ParsedTicketData(
+            documentNumber = docFallback,
+            origin = "",
+            destination = "",
+            validFromDisplay = "",
+            validToDisplay = "",
+            departureEpochMillis = 0L,
+            arrivalEpochMillis = 0L,
+            trainsSummary = "",
+            travelClass = "",
+            priceDisplay = "",
+            passengerName = "",
+            customerCardId = "",
+            tariff = "",
+            legs = emptyList()
+        )
+    }
+
+    fun decodeZsskDateTimeCode(code: String): LocalDateTime? {
+        if (code.length != 8 || !code.all { it.isDigit() }) return null
+        val days = code.substring(0, 4).toLongOrNull() ?: return null
+        val hh = code.substring(4, 6).toIntOrNull() ?: return null
+        val mm = code.substring(6, 8).toIntOrNull() ?: return null
+        if (hh !in 0..23 || mm !in 0..59) return null
+        return LocalDateTime.of(ZSSK_EPOCH.plusDays(days), LocalTime.of(hh, mm))
+    }
+}
