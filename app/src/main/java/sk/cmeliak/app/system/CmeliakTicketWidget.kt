@@ -1,0 +1,215 @@
+package sk.cmeliak.app.system
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.widget.RemoteViews
+import kotlinx.coroutines.runBlocking
+import sk.cmeliak.app.MainActivity
+import sk.cmeliak.app.R
+import sk.cmeliak.app.gtfs.GtfsRepository
+import sk.cmeliak.app.tickets.ResolvedTripGroup
+import sk.cmeliak.app.tickets.StoredTicket
+import sk.cmeliak.app.tickets.TicketRepository
+import sk.cmeliak.app.trip.ActiveTripService
+import sk.cmeliak.app.trip.ZsskLauncher
+
+class CmeliakTicketWidget : AppWidgetProvider() {
+
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
+        for (appWidgetId in appWidgetIds) {
+            updateSingleWidget(context, appWidgetManager, appWidgetId)
+        }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_START_NOW_BAR) {
+            val repo = TicketRepository(context.applicationContext)
+            val now = System.currentTimeMillis()
+            val (tickets, activeGroup) = loadActiveSelection(repo, now)
+            val gtfsGraph = runCatching { runBlocking { GtfsRepository(context.applicationContext).ensureLoaded().first } }.getOrNull()
+            when {
+                activeGroup != null -> ActiveTripService.startForTripGroup(context.applicationContext, activeGroup, gtfsGraph)
+                tickets.isNotEmpty() -> ActiveTripService.startForParsedTickets(context.applicationContext, listOf(tickets.first()), gtfsGraph)
+                else -> ActiveTripService.startDemoNowBar(context.applicationContext)
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_OPEN_NEXT_TICKET = "sk.cmeliak.app.OPEN_NEXT_TICKET"
+        const val ACTION_START_NOW_BAR = "sk.cmeliak.app.WIDGET_START_NOW_BAR"
+
+        fun refreshAll(context: Context) {
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(ComponentName(context, CmeliakTicketWidget::class.java))
+            for (id in ids) {
+                updateSingleWidget(context, mgr, id)
+            }
+            CmeliakFavoriteRouteWidget.refreshAll(context)
+            CmeliakDepartureBoardWidget.refreshAll(context)
+        }
+
+        private fun loadActiveSelection(
+            repo: TicketRepository,
+            now: Long
+        ): Pair<List<StoredTicket>, ResolvedTripGroup?> {
+            val allTickets = runBlocking { repo.listTickets() }
+            val allGroups = runBlocking { repo.listTripGroups() }
+            val byId = allTickets.associateBy { it.id }
+
+            val activeGroup = allGroups.mapNotNull { g ->
+                val resolved = g.ticketIds.mapNotNull { byId[it] }.sortedBy { it.departureEpochMillis }
+                if (resolved.size >= 2) ResolvedTripGroup(g, resolved) else null
+            }.filterNot { it.isExpired(now) }
+                .minByOrNull { it.tickets.firstOrNull()?.departureEpochMillis ?: Long.MAX_VALUE }
+
+            val activeSingles = allTickets.filterNot { it.isExpired(now) }
+                .sortedBy { if (it.departureEpochMillis > 0L) it.departureEpochMillis else Long.MAX_VALUE }
+            return (activeSingles.ifEmpty { allTickets }) to activeGroup
+        }
+
+        private fun updateSingleWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int
+        ) {
+            val repo = TicketRepository(context.applicationContext)
+            val now = System.currentTimeMillis()
+            val (tickets, activeGroup) = loadActiveSelection(repo, now)
+            val primaryTicket = activeGroup?.tickets?.firstOrNull() ?: tickets.firstOrNull()
+
+            val views = RemoteViews(context.packageName, R.layout.widget_cmeliak_ticket)
+            WidgetThemeApplier.apply(
+                context = context,
+                views = views,
+                rootId = R.id.widget_root,
+                pillIds = intArrayOf(
+                    R.id.widget_countdown_pill,
+                    R.id.widget_btn_nowbar,
+                    R.id.widget_btn_zssk,
+                    R.id.widget_btn_search
+                )
+            )
+            if (primaryTicket != null) {
+                val depTime = primaryTicket.validFromDisplay.substringAfter(' ', "--:--").ifBlank { "--:--" }
+                val datePart = primaryTicket.validFromDisplay.substringBefore(' ', "")
+                val title = activeGroup?.combinedTitle ?: primaryTicket.title
+                val trains = activeGroup?.allTrainsSummary?.ifBlank { primaryTicket.trainsSummary }
+                    ?: primaryTicket.trainsSummary
+                val countdown = formatCountdown(primaryTicket.departureEpochMillis, now, datePart)
+
+                views.setTextViewText(R.id.widget_dep_time, depTime)
+                views.setTextViewText(R.id.widget_countdown_pill, countdown)
+                views.setTextViewText(R.id.widget_route_title, title)
+                val meta = listOfNotNull(
+                    trains.takeIf { it.isNotBlank() },
+                    activeGroup?.let { "${it.tickets.size} lístky" },
+                    primaryTicket.travelClass.takeIf { it.isNotBlank() }
+                ).joinToString(" • ")
+                views.setTextViewText(R.id.widget_route_meta, meta.ifBlank { datePart })
+
+                // Render crisp mini Aztec bitmap from the stored BitMatrix
+                val aztecBmp = renderMatrixBitmap(primaryTicket, 220)
+                if (aztecBmp != null) {
+                    views.setImageViewBitmap(R.id.widget_aztec_image, aztecBmp)
+                }
+            } else {
+                views.setTextViewText(R.id.widget_dep_time, "--:--")
+                views.setTextViewText(R.id.widget_countdown_pill, "Čmeliak")
+                views.setTextViewText(R.id.widget_route_title, "Žiadny aktívny lístok")
+                views.setTextViewText(R.id.widget_route_meta, "Ťuknutím pridáš PDF / obrázok")
+                views.setImageViewResource(R.id.widget_aztec_image, R.drawable.ic_stat_cmeliak)
+            }
+
+            val openTicketPending = PendingIntent.getActivity(
+                context,
+                201,
+                Intent(context, MainActivity::class.java).apply {
+                    action = ACTION_OPEN_NEXT_TICKET
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_ticket_area, openTicketPending)
+            views.setOnClickPendingIntent(R.id.widget_aztec_box, openTicketPending)
+
+            val startNowBarPending = PendingIntent.getBroadcast(
+                context,
+                203,
+                Intent(context, CmeliakTicketWidget::class.java).apply { action = ACTION_START_NOW_BAR },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_btn_nowbar, startNowBarPending)
+
+            ZsskLauncher.createLaunchIntent(context)?.let { zsskIntent ->
+                val zsskPending = PendingIntent.getActivity(
+                    context,
+                    204,
+                    zsskIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                views.setOnClickPendingIntent(R.id.widget_btn_zssk, zsskPending)
+            }
+
+            val openSearchPending = PendingIntent.getActivity(
+                context,
+                202,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            views.setOnClickPendingIntent(R.id.widget_btn_search, openSearchPending)
+
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun formatCountdown(depMs: Long, nowMs: Long, dateFallback: String): String {
+            if (depMs <= 0L) return dateFallback.ifBlank { "Lístok" }
+            val diffMin = (depMs - nowMs) / 60_000L
+            return when {
+                diffMin < -120 -> dateFallback.ifBlank { "Archív" }
+                diffMin <= 0 -> "Práve ide"
+                diffMin < 60 -> "O $diffMin min"
+                diffMin < 24 * 60 -> "O ${diffMin / 60}h ${diffMin % 60}m"
+                else -> "O ${diffMin / (24 * 60)} d • ${dateFallback.take(5)}"
+            }
+        }
+
+        private fun renderMatrixBitmap(ticket: StoredTicket, sizePx: Int): Bitmap? {
+            if (ticket.matrixSize <= 0 || ticket.matrixBitsBase64.isBlank()) return null
+            return runCatching {
+                val bits = ticket.decodeMatrix()
+                val n = ticket.matrixSize
+                val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                canvas.drawColor(Color.WHITE)
+                val paint = Paint().apply { color = Color.BLACK; isAntiAlias = false }
+                val cell = sizePx.toFloat() / n.toFloat()
+                for (y in 0 until n) {
+                    val row = y * n
+                    val top = y * cell
+                    for (x in 0 until n) {
+                        if (bits[row + x]) {
+                            canvas.drawRect(x * cell, top, (x + 1) * cell + 0.5f, top + cell + 0.5f, paint)
+                        }
+                    }
+                }
+                bmp
+            }.getOrNull()
+        }
+    }
+}
