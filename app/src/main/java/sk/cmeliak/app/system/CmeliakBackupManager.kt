@@ -1,0 +1,122 @@
+package sk.cmeliak.app.system
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import sk.cmeliak.app.gtfs.ZsskDiscountProfile
+import sk.cmeliak.app.tickets.TicketRepository
+import sk.cmeliak.app.trip.AutoNowBarScheduler
+import sk.cmeliak.app.trip.LiveNotificationPrefs
+import sk.cmeliak.app.trip.SmartDelayPrefs
+import sk.cmeliak.app.ui.FavoriteRoutesStore
+import sk.cmeliak.app.ui.theme.AppUiStyle
+import java.time.Instant
+
+data class BackupRestoreSummary(
+    val ticketsAdded: Int,
+    val tripGroupsAdded: Int,
+    val favoriteRoutesAdded: Int,
+    val settingsRestored: Boolean
+)
+
+/**
+ * Portable JSON backup & restore for Čmeliak:
+ * exports tickets (compact vector Aztec matrices + metadata + history for RailStats),
+ * merged trip groups, favorite routes, and non-sensitive user preferences.
+ * Never exports ZSSK login credentials.
+ */
+object CmeliakBackupManager {
+
+    private const val BACKUP_FORMAT = "cmeliak-backup"
+    private const val BACKUP_VERSION = 1
+
+    suspend fun exportToUri(
+        context: Context,
+        uri: Uri,
+        ticketRepo: TicketRepository,
+        favoritesStore: FavoriteRoutesStore
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (ticketsArr, groupsArr) = ticketRepo.exportRawBackupPair()
+            val favsArr = runCatching { JSONArray(favoritesStore.exportRawJson()) }.getOrDefault(JSONArray())
+            val settingsObj = JSONObject().apply {
+                put("uiStyle", AppUiStyle.load(context).name)
+                put("discountProfile", ZsskDiscountProfile.load(context).id)
+                put("autoPinNowBar", AutoNowBarScheduler.isEnabled(context))
+                put("smartDelayGps", SmartDelayPrefs.isEnabled(context))
+                put("lockscreenPublic", LiveNotificationPrefs.isLockscreenPublic(context))
+            }
+
+            val root = JSONObject().apply {
+                put("format", BACKUP_FORMAT)
+                put("version", BACKUP_VERSION)
+                put("exportedAt", Instant.now().toString())
+                put("tickets", ticketsArr)
+                put("tripGroups", groupsArr)
+                put("favoriteRoutes", favsArr)
+                put("settings", settingsObj)
+            }
+
+            val out = context.contentResolver.openOutputStream(uri)
+                ?: throw IllegalStateException("Nepodarilo sa otvoriť cieľový súbor na zápis.")
+            out.bufferedWriter(Charsets.UTF_8).use { writer ->
+                writer.write(root.toString(2))
+            }
+            ticketsArr.length()
+        }
+    }
+
+    suspend fun importFromUri(
+        context: Context,
+        uri: Uri,
+        ticketRepo: TicketRepository,
+        favoritesStore: FavoriteRoutesStore
+    ): Result<BackupRestoreSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("Nepodarilo sa otvoriť vybraný súbor zálohy.")
+            val raw = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val root = JSONObject(raw)
+            if (root.optString("format") != BACKUP_FORMAT) {
+                throw IllegalArgumentException("Súbor nie je platná záloha aplikácie Čmeliak.")
+            }
+
+            val (ticketsAdded, groupsAdded) = ticketRepo.importFromBackupPair(
+                ticketsArr = root.optJSONArray("tickets"),
+                groupsArr = root.optJSONArray("tripGroups")
+            )
+            val favsArr = root.optJSONArray("favoriteRoutes")
+            val favsAdded = if (favsArr != null) {
+                favoritesStore.importRawJsonMerge(favsArr.toString())
+            } else 0
+
+            val settingsObj = root.optJSONObject("settings")
+            var settingsRestored = false
+            if (settingsObj != null) {
+                settingsObj.optString("discountProfile").takeIf { it.isNotBlank() }?.let {
+                    ZsskDiscountProfile.save(context, ZsskDiscountProfile.fromId(it))
+                }
+                if (settingsObj.has("autoPinNowBar")) {
+                    AutoNowBarScheduler.setEnabled(context, settingsObj.optBoolean("autoPinNowBar", false))
+                }
+                if (settingsObj.has("smartDelayGps")) {
+                    SmartDelayPrefs.setEnabled(context, settingsObj.optBoolean("smartDelayGps", false))
+                }
+                if (settingsObj.has("lockscreenPublic")) {
+                    LiveNotificationPrefs.setLockscreenPublic(context, settingsObj.optBoolean("lockscreenPublic", true))
+                }
+                settingsRestored = true
+            }
+
+            BackupRestoreSummary(
+                ticketsAdded = ticketsAdded,
+                tripGroupsAdded = groupsAdded,
+                favoriteRoutesAdded = favsAdded,
+                settingsRestored = settingsRestored
+            )
+        }
+    }
+}

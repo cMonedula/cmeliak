@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Safe API 29-30 light palette fallbacks for home screen widgets -->
+    <color name="widget_bg_color">#F3F5F8</color>
+    <color name="widget_pill_bg_color">#DCE6F7</color>
+    <color name="widget_text_primary">#181C22</color>
+    <color name="widget_text_secondary">#545E6C</color>
+    <color name="widget_accent">#1D5BB8</color>
+    <color name="widget_accent_muted">#2D68C4</color>
+</resources>

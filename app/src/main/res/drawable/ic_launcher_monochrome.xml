@@ -4,8 +4,12 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Monochrome silhouette of ČKD T669 / 770 "Čmeliak" for Android 13–17 / One UI 9 Themed Icons.
-         Uses fillType="evenOdd" so cab windows and the signature horizontal safety stripe stay crisp negative space. -->
+    <!-- Monochrome silhouette of ČKD T669 / 770 "Čmeliak" scaled cleanly inside the 66dp Adaptive Icon safe zone -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.78"
+        android:scaleY="0.78">
 
     <!-- Main body + exhaust stack with negative-space cutouts for cab windows & safety stripe -->
     <path
@@ -28,4 +32,5 @@
     <path
         android:fillColor="#000000"
         android:pathData="M19,75h70v2H19z" />
+    </group>
 </vector>

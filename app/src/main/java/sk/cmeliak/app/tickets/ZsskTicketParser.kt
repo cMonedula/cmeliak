@@ -61,56 +61,102 @@ object ZsskTicketParser {
     private val ZSSK_EPOCH = LocalDate.of(2009, 1, 1)
     private val DISPLAY_DT_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
 
-    fun parseFromBitmap(sourceBitmap: Bitmap): ExtractedAztecTicket? {
+    fun parseFromBitmap(sourceBitmap: Bitmap): ExtractedAztecTicket? =
+        parseAllFromBitmap(sourceBitmap).firstOrNull()
+
+    /**
+     * Extracts ALL distinct ZSSK Aztec tickets present in a single bitmap:
+     * - Handles tall vertically stacked PNGs (2, 3, 4+ mobile tickets in one image) via sliding windows.
+     * - Handles standard A4 PDF pages and screenshots with 1 or 2 codes.
+     */
+    fun parseAllFromBitmap(sourceBitmap: Bitmap): List<ExtractedAztecTicket> {
         val w = sourceBitmap.width
         val h = sourceBitmap.height
-        if (w < 40 || h < 40) return null
-
-        val crops = listOf(
-            Rect(0, (h * 0.06f).toInt(), w, (h * 0.58f).toInt()),
-            Rect((w * 0.55f).toInt(), (h * 0.62f).toInt(), w, (h * 0.94f).toInt()),
-            Rect(0, 0, w, h),
-            Rect(0, 0, w, (h * 0.65f).toInt()),
-            Rect(0, (h * 0.35f).toInt(), w, h)
-        )
+        if (w < 40 || h < 40) return emptyList()
 
         val decoder = Decoder()
+        val found = ArrayList<ExtractedAztecTicket>()
+        val seenKeys = HashSet<String>()
 
-        for (rect in crops) {
-            val left = rect.left.coerceIn(0, w - 1)
-            val top = rect.top.coerceIn(0, h - 1)
-            val cw = (rect.right.coerceIn(left + 1, w)) - left
-            val ch = (rect.bottom.coerceIn(top + 1, h)) - top
-            if (cw < 48 || ch < 48) continue
+        fun addIfNew(ticket: ExtractedAztecTicket?) {
+            if (ticket == null) return
+            val key = ticket.data.documentNumber.takeIf { it.isNotBlank() } ?: ticket.matrixBitsBase64
+            if (seenKeys.add(key)) {
+                found.add(ticket)
+            }
+        }
 
-            val pixels = IntArray(cw * ch)
-            sourceBitmap.getPixels(pixels, 0, cw, left, top, cw, ch)
-            val rgbSource = RGBLuminanceSource(cw, ch, pixels)
-
-            val binarizers: List<Binarizer> = listOf(
-                HybridBinarizer(rgbSource),
-                GlobalHistogramBinarizer(rgbSource)
+        if (h > (w * 2.2f).toInt()) {
+            // Tall stacked multi-ticket PNG (e.g. 2+ ZSSK mobile tickets stacked vertically)
+            val winH = (w * 1.45f).toInt().coerceIn(w, h)
+            val stepY = (w * 0.65f).toInt().coerceAtLeast(48)
+            var y = 0
+            while (y < h) {
+                val bottom = (y + winH).coerceAtMost(h)
+                val top = (bottom - winH).coerceAtLeast(0)
+                addIfNew(detectSingleInRect(sourceBitmap, Rect(0, top, w, bottom), decoder))
+                if (bottom >= h) break
+                y += stepY
+            }
+        } else {
+            // Standard single-page A4 PDF or phone screenshot (may still contain 1–2 codes)
+            val crops = listOf(
+                Rect(0, (h * 0.04f).toInt(), w, (h * 0.56f).toInt()),
+                Rect((w * 0.52f).toInt(), (h * 0.58f).toInt(), w, (h * 0.96f).toInt()),
+                Rect(0, (h * 0.46f).toInt(), w, h),
+                Rect(0, 0, w, (h * 0.65f).toInt())
             )
-            for (bin in binarizers) {
-                val bb = BinaryBitmap(bin)
-                val blackMatrix = runCatching { bb.blackMatrix }.getOrNull() ?: continue
+            for (rect in crops) {
+                addIfNew(detectSingleInRect(sourceBitmap, rect, decoder))
+            }
+            if (found.isEmpty()) {
+                addIfNew(detectSingleInRect(sourceBitmap, Rect(0, 0, w, h), decoder))
+            }
+        }
 
-                for (mirror in listOf(false, true)) {
-                    val detectorResult = runCatching { Detector(blackMatrix).detect(mirror) }.getOrNull()
-                        ?: continue
-                    val decoderResult = runCatching { decoder.decode(detectorResult) }.getOrNull()
-                        ?: continue
+        return found
+    }
 
-                    val rawBytes = decoderResult.text.toByteArray(StandardCharsets.ISO_8859_1)
-                    val parsed = parseAztecPayloadBytes(rawBytes)
-                    val bits = detectorResult.bits
-                    val packed = packBitMatrix(bits)
-                    return ExtractedAztecTicket(
-                        data = parsed,
-                        matrixSize = bits.width,
-                        matrixBitsBase64 = Base64.encodeToString(packed, Base64.NO_WRAP)
-                    )
-                }
+    private fun detectSingleInRect(
+        sourceBitmap: Bitmap,
+        rect: Rect,
+        decoder: Decoder
+    ): ExtractedAztecTicket? {
+        val w = sourceBitmap.width
+        val h = sourceBitmap.height
+        val left = rect.left.coerceIn(0, w - 1)
+        val top = rect.top.coerceIn(0, h - 1)
+        val cw = (rect.right.coerceIn(left + 1, w)) - left
+        val ch = (rect.bottom.coerceIn(top + 1, h)) - top
+        if (cw < 48 || ch < 48) return null
+
+        val pixels = IntArray(cw * ch)
+        sourceBitmap.getPixels(pixels, 0, cw, left, top, cw, ch)
+        val rgbSource = RGBLuminanceSource(cw, ch, pixels)
+
+        val binarizers: List<Binarizer> = listOf(
+            HybridBinarizer(rgbSource),
+            GlobalHistogramBinarizer(rgbSource)
+        )
+        for (bin in binarizers) {
+            val bb = BinaryBitmap(bin)
+            val blackMatrix = runCatching { bb.blackMatrix }.getOrNull() ?: continue
+
+            for (mirror in listOf(false, true)) {
+                val detectorResult = runCatching { Detector(blackMatrix).detect(mirror) }.getOrNull()
+                    ?: continue
+                val decoderResult = runCatching { decoder.decode(detectorResult) }.getOrNull()
+                    ?: continue
+
+                val rawBytes = decoderResult.text.toByteArray(StandardCharsets.ISO_8859_1)
+                val parsed = parseAztecPayloadBytes(rawBytes)
+                val bits = detectorResult.bits
+                val packed = packBitMatrix(bits)
+                return ExtractedAztecTicket(
+                    data = parsed,
+                    matrixSize = bits.width,
+                    matrixBitsBase64 = Base64.encodeToString(packed, Base64.NO_WRAP)
+                )
             }
         }
         return null

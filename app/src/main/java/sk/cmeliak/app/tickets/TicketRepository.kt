@@ -36,7 +36,8 @@ data class StoredTicket(
     val passengerName: String = "",
     val customerCardId: String = "",
     val tariff: String = "",
-    val legs: List<ParsedTicketLeg> = emptyList()
+    val legs: List<ParsedTicketLeg> = emptyList(),
+    val seatNote: String = ""
 ) {
     fun decodeMatrix(): BooleanArray {
         val packed = Base64.decode(matrixBitsBase64, Base64.NO_WRAP)
@@ -144,25 +145,14 @@ class TicketRepository(private val appContext: Context) {
     }
 
     /**
-     * Imports either a PDF ticket OR an image (PNG/JPG/WebP) ticket.
-     * Extracts exact vector Aztec BitMatrix (~600 bytes) + structured UTF-8 metadata
-     * and discards the original image/PDF completely.
+     * Imports ALL tickets from a PDF (all pages), image (single or vertically stacked multi-ticket PNG/JPG),
+     * or ZIP archive. Extracts exact vector Aztec BitMatrices (~600B each) and discards original files.
      */
-    suspend fun importFromUri(uri: Uri): StoredTicket? = withContext(Dispatchers.IO) {
-        val mime = appContext.contentResolver.getType(uri).orEmpty().lowercase()
-        val isPdf = mime.contains("pdf") || uri.toString().lowercase().endsWith(".pdf")
-
-        val bitmap: Bitmap = if (isPdf) {
-            renderFirstPdfPageFromUri(uri)
-        } else {
-            decodeBitmapFromUri(uri)
-        } ?: return@withContext null
-
-        try {
-            parseAndSaveBitmap(bitmap)
-        } finally {
-            bitmap.recycle()
-        }
+    suspend fun importFromUri(uri: Uri): List<StoredTicket> = withContext(Dispatchers.IO) {
+        val bytes = runCatching {
+            appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        }.getOrNull() ?: return@withContext emptyList()
+        importBytesAutoDetect(bytes)
     }
 
     /** Auto-detects PDF, PNG/JPG, or ZIP archive (multi-ticket download from ZSSK) from raw bytes. */
@@ -196,20 +186,19 @@ class TicketRepository(private val appContext: Context) {
             bytes[2] == 'D'.code.toByte() &&
             bytes[3] == 'F'.code.toByte()
 
-        val bitmap: Bitmap = if (isPdf) {
+        if (isPdf) {
             val tempPdf = File.createTempFile("zssk_dl_", ".pdf", appContext.cacheDir)
-            try {
+            return try {
                 tempPdf.writeBytes(bytes)
-                renderFirstPdfPageFromFile(tempPdf)
+                parseAllPdfPagesFromFile(tempPdf)
             } finally {
                 runCatching { tempPdf.delete() }
             }
-        } else {
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        } ?: return emptyList()
+        }
 
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return emptyList()
         return try {
-            listOfNotNull(parseAndSaveBitmap(bitmap))
+            parseAllAndSaveBitmap(bitmap)
         } finally {
             bitmap.recycle()
         }
@@ -219,38 +208,58 @@ class TicketRepository(private val appContext: Context) {
         importBytesAutoDetect(inputStream.readBytes()).firstOrNull()
     }
 
-    private fun parseAndSaveBitmap(sourceBitmap: Bitmap): StoredTicket? {
-        val extracted = ZsskTicketParser.parseFromBitmap(sourceBitmap) ?: return null
-        val d = extracted.data
-        val item = StoredTicket(
-            id = UUID.randomUUID().toString(),
-            title = d.displayTitle,
-            matrixSize = extracted.matrixSize,
-            matrixBitsBase64 = extracted.matrixBitsBase64,
-            addedAtMillis = System.currentTimeMillis(),
-            documentNumber = d.documentNumber,
-            origin = d.origin,
-            destination = d.destination,
-            validFromDisplay = d.validFromDisplay,
-            validToDisplay = d.validToDisplay,
-            departureEpochMillis = d.departureEpochMillis,
-            arrivalEpochMillis = d.arrivalEpochMillis,
-            trainsSummary = d.trainsSummary,
-            travelClass = d.travelClass,
-            priceDisplay = d.priceDisplay,
-            passengerName = d.passengerName,
-            customerCardId = d.customerCardId,
-            tariff = d.tariff,
-            legs = d.legs
-        )
+    private fun parseAllAndSaveBitmap(sourceBitmap: Bitmap): List<StoredTicket> {
+        val extractedList = ZsskTicketParser.parseAllFromBitmap(sourceBitmap)
+        if (extractedList.isEmpty()) return emptyList()
 
         val current = readIndex().toMutableList()
-        if (item.documentNumber.isNotBlank()) {
-            current.removeAll { it.documentNumber == item.documentNumber }
+        val saved = ArrayList<StoredTicket>(extractedList.size)
+        val baseTime = System.currentTimeMillis()
+
+        extractedList.forEachIndexed { idx, extracted ->
+            val d = extracted.data
+            val existingSeat = if (d.documentNumber.isNotBlank()) {
+                current.firstOrNull { it.documentNumber == d.documentNumber }?.seatNote.orEmpty()
+            } else ""
+            val item = StoredTicket(
+                id = UUID.randomUUID().toString(),
+                title = d.displayTitle,
+                matrixSize = extracted.matrixSize,
+                matrixBitsBase64 = extracted.matrixBitsBase64,
+                addedAtMillis = baseTime + idx,
+                documentNumber = d.documentNumber,
+                origin = d.origin,
+                destination = d.destination,
+                validFromDisplay = d.validFromDisplay,
+                validToDisplay = d.validToDisplay,
+                departureEpochMillis = d.departureEpochMillis,
+                arrivalEpochMillis = d.arrivalEpochMillis,
+                trainsSummary = d.trainsSummary,
+                travelClass = d.travelClass,
+                priceDisplay = d.priceDisplay,
+                passengerName = d.passengerName,
+                customerCardId = d.customerCardId,
+                tariff = d.tariff,
+                legs = d.legs,
+                seatNote = existingSeat
+            )
+            if (item.documentNumber.isNotBlank()) {
+                current.removeAll { it.documentNumber == item.documentNumber }
+            }
+            current.add(0, item)
+            saved.add(item)
         }
-        current.add(0, item)
+
         writeIndex(current)
-        return item
+        return saved
+    }
+
+    suspend fun updateSeatNote(ticketId: String, seatNote: String) = withContext(Dispatchers.IO) {
+        val cleaned = seatNote.trim().take(60)
+        val updated = readIndex().map { t ->
+            if (t.id == ticketId) t.copy(seatNote = cleaned) else t
+        }
+        writeIndex(updated)
     }
 
     suspend fun deleteTicket(ticket: StoredTicket) = withContext(Dispatchers.IO) {
@@ -263,44 +272,151 @@ class TicketRepository(private val appContext: Context) {
         writeGroups(updatedGroups)
     }
 
-    private fun renderFirstPdfPageFromUri(uri: Uri): Bitmap? {
-        val tempPdf = File.createTempFile("zssk_uri_", ".pdf", appContext.cacheDir)
-        return try {
-            appContext.contentResolver.openInputStream(uri)?.use { input ->
-                tempPdf.outputStream().use { out -> input.copyTo(out) }
-            } ?: return null
-            renderFirstPdfPageFromFile(tempPdf)
-        } finally {
-            runCatching { tempPdf.delete() }
-        }
+    /** Exports raw JSON arrays of stored tickets & trip groups for portable backup. */
+    suspend fun exportRawBackupPair(): Pair<JSONArray, JSONArray> = withContext(Dispatchers.IO) {
+        val ticketsArr = if (indexFile.exists()) {
+            runCatching { JSONArray(indexFile.readText()) }.getOrDefault(JSONArray())
+        } else JSONArray()
+        val groupsArr = if (groupsFile.exists()) {
+            runCatching { JSONArray(groupsFile.readText()) }.getOrDefault(JSONArray())
+        } else JSONArray()
+        ticketsArr to groupsArr
     }
 
-    private fun renderFirstPdfPageFromFile(file: File): Bitmap? {
-        return runCatching {
-            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                PdfRenderer(pfd).use { renderer ->
-                    if (renderer.pageCount <= 0) return null
-                    renderer.openPage(0).use { page ->
-                        val targetW = 2200f
-                        val scale = (targetW / page.width.coerceAtLeast(1)).coerceIn(2f, 4.5f)
-                        val w = (page.width * scale).toInt()
-                        val h = (page.height * scale).toInt()
-                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        Canvas(bmp).drawColor(Color.WHITE)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        bmp
+    /** Merge-imports tickets & trip groups from a Čmeliak backup JSON (deduplicated by docNumber/id). */
+    suspend fun importFromBackupPair(ticketsArr: JSONArray?, groupsArr: JSONArray?): Pair<Int, Int> =
+        withContext(Dispatchers.IO) {
+            val currentTickets = readIndex().toMutableList()
+            val existingIds = currentTickets.map { it.id }.toHashSet()
+            val existingDocs = currentTickets.mapNotNull { it.documentNumber.takeIf { d -> d.isNotBlank() } }.toHashSet()
+
+            var addedTickets = 0
+            if (ticketsArr != null) {
+                for (i in 0 until ticketsArr.length()) {
+                    val o = ticketsArr.optJSONObject(i) ?: continue
+                    val parsed = parseTicketJson(o) ?: continue
+                    val dupById = parsed.id in existingIds
+                    val dupByDoc = parsed.documentNumber.isNotBlank() && parsed.documentNumber in existingDocs
+                    if (!dupById && !dupByDoc) {
+                        currentTickets.add(parsed)
+                        existingIds.add(parsed.id)
+                        if (parsed.documentNumber.isNotBlank()) existingDocs.add(parsed.documentNumber)
+                        addedTickets++
                     }
                 }
             }
-        }.getOrNull()
+            if (addedTickets > 0) {
+                writeIndex(currentTickets.sortedByDescending { it.addedAtMillis })
+            }
+
+            val currentGroups = readGroups().toMutableList()
+            val existingGroupIds = currentGroups.map { it.id }.toHashSet()
+            var addedGroups = 0
+            if (groupsArr != null) {
+                for (i in 0 until groupsArr.length()) {
+                    val o = groupsArr.optJSONObject(i) ?: continue
+                    val gid = o.optString("id")
+                    val idsArr = o.optJSONArray("ticketIds") ?: continue
+                    val ids = (0 until idsArr.length()).mapNotNull { idx ->
+                        idsArr.optString(idx).takeIf { it in existingIds }
+                    }.distinct()
+                    if (gid.isNotBlank() && gid !in existingGroupIds && ids.size >= 2) {
+                        currentGroups.add(
+                            TicketTripGroup(
+                                id = gid,
+                                ticketIds = ids,
+                                createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis())
+                            )
+                        )
+                        existingGroupIds.add(gid)
+                        addedGroups++
+                    }
+                }
+            }
+            if (addedGroups > 0) {
+                writeGroups(currentGroups)
+            }
+            addedTickets to addedGroups
+        }
+
+    private fun parseAllPdfPagesFromFile(file: File): List<StoredTicket> {
+        val allSaved = ArrayList<StoredTicket>()
+        val seenDocNumbers = HashSet<String>()
+        runCatching {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    val pageCount = renderer.pageCount.coerceAtMost(20)
+                    for (pageIdx in 0 until pageCount) {
+                        val bmp = renderer.openPage(pageIdx).use { page ->
+                            val targetW = 2200f
+                            val scale = (targetW / page.width.coerceAtLeast(1)).coerceIn(2f, 4.5f)
+                            val w = (page.width * scale).toInt()
+                            val h = (page.height * scale).toInt()
+                            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { canvasBmp ->
+                                Canvas(canvasBmp).drawColor(Color.WHITE)
+                                page.render(canvasBmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            }
+                        }
+                        try {
+                            val pageTickets = parseAllAndSaveBitmap(bmp)
+                            for (t in pageTickets) {
+                                val key = t.documentNumber.ifBlank { t.id }
+                                if (seenDocNumbers.add(key)) {
+                                    allSaved.add(t)
+                                }
+                            }
+                        } finally {
+                            bmp.recycle()
+                        }
+                    }
+                }
+            }
+        }
+        return allSaved
     }
 
-    private fun decodeBitmapFromUri(uri: Uri): Bitmap? {
-        return runCatching {
-            appContext.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
+    private fun parseTicketJson(o: JSONObject): StoredTicket? {
+        val mSize = o.optInt("matrixSize", 0)
+        val mBits = o.optString("matrixBitsBase64", "")
+        val id = o.optString("id", "")
+        val title = o.optString("title", "")
+        if (id.isBlank() || title.isBlank() || mSize <= 0 || mBits.isBlank()) return null
+        val legsArr = o.optJSONArray("legs") ?: JSONArray()
+        val legs = buildList(legsArr.length()) {
+            for (j in 0 until legsArr.length()) {
+                val lo = legsArr.optJSONObject(j) ?: continue
+                add(
+                    ParsedTicketLeg(
+                        from = lo.optString("from"),
+                        to = lo.optString("to"),
+                        train = lo.optString("train"),
+                        info = lo.optString("info")
+                    )
+                )
             }
-        }.getOrNull()
+        }
+        return StoredTicket(
+            id = id,
+            title = title,
+            matrixSize = mSize,
+            matrixBitsBase64 = mBits,
+            addedAtMillis = o.optLong("addedAtMillis", System.currentTimeMillis()),
+            documentNumber = o.optString("documentNumber"),
+            origin = o.optString("origin"),
+            destination = o.optString("destination"),
+            validFromDisplay = o.optString("validFromDisplay"),
+            validToDisplay = o.optString("validToDisplay"),
+            departureEpochMillis = o.optLong("departureEpochMillis"),
+            arrivalEpochMillis = o.optLong("arrivalEpochMillis"),
+            trainsSummary = o.optString("trainsSummary"),
+            travelClass = o.optString("travelClass"),
+            priceDisplay = o.optString("priceDisplay"),
+            passengerName = o.optString("passengerName"),
+            customerCardId = o.optString("customerCardId"),
+            tariff = o.optString("tariff"),
+            legs = legs,
+            seatNote = o.optString("seatNote")
+        )
     }
 
     private fun readIndex(): List<StoredTicket> {
@@ -309,47 +425,8 @@ class TicketRepository(private val appContext: Context) {
             val arr = JSONArray(indexFile.readText())
             buildList(arr.length()) {
                 for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val mSize = o.optInt("matrixSize", 0)
-                    val mBits = o.optString("matrixBitsBase64", "")
-                    if (mSize <= 0 || mBits.isBlank()) continue
-                    val legsArr = o.optJSONArray("legs") ?: JSONArray()
-                    val legs = buildList(legsArr.length()) {
-                        for (j in 0 until legsArr.length()) {
-                            val lo = legsArr.getJSONObject(j)
-                            add(
-                                ParsedTicketLeg(
-                                    from = lo.optString("from"),
-                                    to = lo.optString("to"),
-                                    train = lo.optString("train"),
-                                    info = lo.optString("info")
-                                )
-                            )
-                        }
-                    }
-                    add(
-                        StoredTicket(
-                            id = o.getString("id"),
-                            title = o.getString("title"),
-                            matrixSize = mSize,
-                            matrixBitsBase64 = mBits,
-                            addedAtMillis = o.getLong("addedAtMillis"),
-                            documentNumber = o.optString("documentNumber"),
-                            origin = o.optString("origin"),
-                            destination = o.optString("destination"),
-                            validFromDisplay = o.optString("validFromDisplay"),
-                            validToDisplay = o.optString("validToDisplay"),
-                            departureEpochMillis = o.optLong("departureEpochMillis"),
-                            arrivalEpochMillis = o.optLong("arrivalEpochMillis"),
-                            trainsSummary = o.optString("trainsSummary"),
-                            travelClass = o.optString("travelClass"),
-                            priceDisplay = o.optString("priceDisplay"),
-                            passengerName = o.optString("passengerName"),
-                            customerCardId = o.optString("customerCardId"),
-                            tariff = o.optString("tariff"),
-                            legs = legs
-                        )
-                    )
+                    val o = arr.optJSONObject(i) ?: continue
+                    parseTicketJson(o)?.let { add(it) }
                 }
             }
         }.getOrDefault(emptyList())
@@ -390,6 +467,7 @@ class TicketRepository(private val appContext: Context) {
                     put("customerCardId", item.customerCardId)
                     put("tariff", item.tariff)
                     put("legs", legsArr)
+                    put("seatNote", item.seatNote)
                 }
             )
         }

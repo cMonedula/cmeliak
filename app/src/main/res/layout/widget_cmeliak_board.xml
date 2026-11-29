@@ -4,6 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
+    android:clipToOutline="true"
     android:orientation="vertical"
     android:padding="14dp">
 
@@ -21,7 +22,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="Odchody zo stanice"
-            android:textColor="@android:color/system_neutral1_900"
+            android:textColor="@color/widget_text_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -30,10 +31,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_pill_bg"
+            android:contentDescription="Obnoviť odchody"
             android:paddingHorizontal="9dp"
             android:paddingVertical="4dp"
             android:text="↻"
-            android:textColor="@android:color/system_accent1_600"
+            android:textColor="@color/widget_accent"
             android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -46,7 +48,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text="Načítavam tabuľu…"
-        android:textColor="@android:color/system_neutral1_900"
+        android:textColor="@color/widget_text_primary"
         android:textSize="13sp"
         android:textStyle="bold" />
 
@@ -58,7 +60,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text=""
-        android:textColor="@android:color/system_neutral2_600"
+        android:textColor="@color/widget_text_secondary"
         android:textSize="13sp" />
 
     <TextView
@@ -69,7 +71,7 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text=""
-        android:textColor="@android:color/system_neutral2_600"
+        android:textColor="@color/widget_text_secondary"
         android:textSize="13sp" />
 
     <TextView
@@ -80,6 +82,6 @@
         android:ellipsize="end"
         android:maxLines="1"
         android:text=""
-        android:textColor="@android:color/system_neutral2_600"
+        android:textColor="@color/widget_text_secondary"
         android:textSize="13sp" />
 </LinearLayout>

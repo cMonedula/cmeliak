@@ -58,6 +58,41 @@ class FavoriteRoutesStore(context: Context) {
         prefs.edit().putString(KEY_ROUTES, arr.toString()).apply()
     }
 
+    fun exportRawJson(): String {
+        return prefs.getString(KEY_ROUTES, "[]") ?: "[]"
+    }
+
+    fun importRawJsonMerge(rawJson: String): Int {
+        val incoming = runCatching { JSONArray(rawJson) }.getOrNull() ?: return 0
+        val existing = runCatching { JSONArray(exportRawJson()) }.getOrDefault(JSONArray())
+        val seen = HashSet<String>()
+        val merged = JSONArray()
+        for (i in 0 until existing.length()) {
+            val o = existing.optJSONObject(i) ?: continue
+            val key = "${o.optString("from")}_${o.optString("to")}"
+            if (seen.add(key)) merged.put(o)
+        }
+        var added = 0
+        for (i in 0 until incoming.length()) {
+            val o = incoming.optJSONObject(i) ?: continue
+            val from = o.optString("from")
+            val to = o.optString("to")
+            if (from.isBlank() || to.isBlank()) continue
+            val key = "${from}_${to}"
+            if (seen.add(key)) {
+                merged.put(
+                    JSONObject().apply {
+                        put("from", from)
+                        put("to", to)
+                    }
+                )
+                added++
+            }
+        }
+        prefs.edit().putString(KEY_ROUTES, merged.toString()).apply()
+        return added
+    }
+
     companion object {
         private const val KEY_ROUTES = "favorite_routes_json"
     }

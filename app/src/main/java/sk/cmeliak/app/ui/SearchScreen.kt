@@ -1,6 +1,14 @@
 package sk.cmeliak.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
@@ -18,24 +27,36 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import sk.cmeliak.app.gtfs.*
 import sk.cmeliak.app.trip.Carrier
 import sk.cmeliak.app.trip.CarrierLauncher
+import sk.cmeliak.app.trip.DisruptionMatcher
+import sk.cmeliak.app.trip.TrainDisruption
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class StopPickTarget { ORIGIN, VIA, DESTINATION }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
     uiState: MainUiState,
     onSelectOrigin: (Stop) -> Unit,
+    onSelectViaStop: (Stop?) -> Unit,
     onSelectDestination: (Stop) -> Unit,
     onSwapStops: () -> Unit,
     onShiftDateDays: (Long) -> Unit,
@@ -45,9 +66,13 @@ fun SearchScreen(
     onToggleSearchByArrival: () -> Unit,
     onCycleMaxWalkMeters: () -> Unit,
     onToggleExactStopsOnly: () -> Unit,
+    onCycleDiscountProfile: () -> Unit,
+    onSearchReturnForJourney: (Journey) -> Unit,
     onFindNearestStop: () -> Unit,
     onPinJourneyToNowBar: (Journey) -> Unit,
     onStopNowBar: () -> Unit,
+    onShiftNowBarDelay: (Int) -> Unit = {},
+    onResetNowBarDelay: () -> Unit = {},
     onBuyJourneyInWebShop: (Journey) -> Unit,
     onOpenJourneyItinerary: (Journey) -> Unit,
     onOpenDepartureItinerary: (StationDeparture) -> Unit,
@@ -56,9 +81,12 @@ fun SearchScreen(
     getStationDepartures: (Stop) -> List<StationDeparture>,
     searchStops: (String) -> List<Stop>
 ) {
-    var pickingForOrigin by remember { mutableStateOf<Boolean?>(null) }
+    var pickTarget by remember { mutableStateOf<StopPickTarget?>(null) }
     var editingFavorites by remember { mutableStateOf(false) }
     var departureBoardStop by remember { mutableStateOf<Stop?>(null) }
+    var inspectingStationInfo by remember { mutableStateOf<Stop?>(null) }
+    val isWide = isExpandedWidthScreen()
+    val largeFont = isLargeFontScale()
 
     Column(
         modifier = Modifier
@@ -67,13 +95,18 @@ fun SearchScreen(
     ) {
         if (uiState.isLoadingGtfs) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(12.dp))
-                    Text("Štartujem diesel-elektrický motor Čmeliaka…")
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    CmeliakLoadingVisual(
+                        modifier = Modifier
+                            .width(220.dp)
+                            .height(104.dp)
+                    )
                     Text(
-                        "Načítavam offline GTFS grafikon",
-                        style = MaterialTheme.typography.bodySmall,
+                        "Načítavam grafikon ŽSR…",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -81,13 +114,8 @@ fun SearchScreen(
             return@Column
         }
 
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(vertical = 12.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            // Search Form Card
-            item {
+        val searchControlsBlock: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 ElevatedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -95,43 +123,61 @@ fun SearchScreen(
                                 StopSelectorRow(
                                     label = "Odkiaľ",
                                     stopName = uiState.origin?.name ?: "Vybrať stanicu",
-                                    isOrigin = true,
-                                    onClick = { pickingForOrigin = true }
+                                    icon = Icons.Default.TripOrigin,
+                                    iconTint = MaterialTheme.colorScheme.primary,
+                                    onClick = { pickTarget = StopPickTarget.ORIGIN },
+                                    onOpenInfo = uiState.origin?.let { st -> { inspectingStationInfo = st } }
                                 )
-                                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                                if (uiState.viaStop != null) {
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                    StopSelectorRow(
+                                        label = "Cez (VIA)",
+                                        stopName = uiState.viaStop.name,
+                                        icon = Icons.AutoMirrored.Filled.AltRoute,
+                                        iconTint = MaterialTheme.colorScheme.secondary,
+                                        onClick = { pickTarget = StopPickTarget.VIA },
+                                        onClear = { onSelectViaStop(null) }
+                                    )
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                                 StopSelectorRow(
                                     label = "Kam",
                                     stopName = uiState.destination?.name ?: "Vybrať stanicu",
-                                    isOrigin = false,
-                                    onClick = { pickingForOrigin = false }
+                                    icon = Icons.Default.Place,
+                                    iconTint = MaterialTheme.colorScheme.tertiary,
+                                    onClick = { pickTarget = StopPickTarget.DESTINATION },
+                                    onOpenInfo = uiState.destination?.let { st -> { inspectingStationInfo = st } }
                                 )
                             }
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(6.dp))
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 FilledTonalIconButton(onClick = onSwapStops) {
-                                    Icon(Icons.Default.SwapVert, contentDescription = "Vymeniť stanice")
+                                    Icon(Icons.Default.SwapVert, contentDescription = "Vymeniť stanice Odkiaľ a Kam")
                                 }
                                 IconButton(onClick = onFindNearestStop) {
                                     Icon(
                                         Icons.Default.MyLocation,
-                                        contentDescription = "Najbližšia stanica GPS",
+                                        contentDescription = "Vybrať najbližšiu stanicu podľa GPS",
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
                         }
 
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
 
-                        // Date & Time quick controls
+                        // Date & Time quick controls with 48dp accessible touch targets & FlowRow wrap on large fonts
                         val dateFmt = remember { DateTimeFormatter.ofPattern("EEE d. M.", Locale.forLanguageTag("sk-SK")) }
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { onShiftDateDays(-1) }, modifier = Modifier.size(32.dp)) {
+                                IconButton(
+                                    onClick = { onShiftDateDays(-1) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
                                     Icon(Icons.Default.ChevronLeft, contentDescription = "Predchádzajúci deň")
                                 }
                                 Text(
@@ -139,7 +185,10 @@ fun SearchScreen(
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold
                                 )
-                                IconButton(onClick = { onShiftDateDays(1) }, modifier = Modifier.size(32.dp)) {
+                                IconButton(
+                                    onClick = { onShiftDateDays(1) },
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
                                     Icon(Icons.Default.ChevronRight, contentDescription = "Nasledujúci deň")
                                 }
                             }
@@ -150,7 +199,8 @@ fun SearchScreen(
                             ) {
                                 AssistChip(
                                     onClick = { onShiftTimeMinutes(-60) },
-                                    label = { Text("-1h") }
+                                    label = { Text("-1h") },
+                                    modifier = Modifier.semantics { contentDescription = "Posunúť čas o hodinu skôr" }
                                 )
                                 AssistChip(
                                     onClick = onResetNow,
@@ -159,41 +209,84 @@ fun SearchScreen(
                                             formatGtfsTime(uiState.departureSec),
                                             fontWeight = FontWeight.Bold
                                         )
+                                    },
+                                    modifier = Modifier.semantics {
+                                        contentDescription = "Zvolený čas ${formatGtfsTime(uiState.departureSec)}. Ťuknutím nastaviť aktuálny čas"
                                     }
                                 )
                                 AssistChip(
                                     onClick = { onShiftTimeMinutes(60) },
-                                    label = { Text("+1h") }
+                                    label = { Text("+1h") },
+                                    modifier = Modifier.semantics { contentDescription = "Posunúť čas o hodinu neskôr" }
                                 )
                             }
                         }
 
                         Spacer(Modifier.height(6.dp))
 
-                        // Search mode filters + Offline Station Departure Board trigger
+                        // Search mode filters + VIA + ZSSK Discount + Offline Station Departure Board
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             item {
                                 FilterChip(
+                                    selected = uiState.viaStop != null,
+                                    onClick = {
+                                        if (uiState.viaStop != null) onSelectViaStop(null) else pickTarget = StopPickTarget.VIA
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.AutoMirrored.Filled.AltRoute, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
+                                    label = {
+                                        Text(uiState.viaStop?.let { "Cez: ${it.name}" } ?: "Cez (VIA)")
+                                    },
+                                    modifier = Modifier.semantics {
+                                        stateDescription = if (uiState.viaStop != null) "Nastavená prestupná stanica ${uiState.viaStop.name}" else "Bez prestupnej stanice"
+                                    }
+                                )
+                            }
+                            item {
+                                FilterChip(
+                                    selected = uiState.discountProfile != ZsskDiscountProfile.STANDARD,
+                                    onClick = onCycleDiscountProfile,
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Euro, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
+                                    label = { Text(uiState.discountProfile.shortLabel) },
+                                    modifier = Modifier.semantics {
+                                        stateDescription = "Zľava pre odhad ceny: ${uiState.discountProfile.fullLabel}"
+                                    }
+                                )
+                            }
+                            item {
+                                FilterChip(
                                     selected = uiState.searchByArrival,
                                     onClick = onToggleSearchByArrival,
-                                    label = { Text(if (uiState.searchByArrival) "Príchod do" else "Odchod od") }
+                                    label = { Text(if (uiState.searchByArrival) "Príchod do" else "Odchod od") },
+                                    modifier = Modifier.semantics {
+                                        stateDescription = if (uiState.searchByArrival) "Vyhľadávanie podľa času príchodu" else "Vyhľadávanie podľa času odchodu"
+                                    }
                                 )
                             }
                             item {
                                 FilterChip(
                                     selected = uiState.directOnly,
                                     onClick = onToggleDirectOnly,
-                                    label = { Text("Len priame") }
+                                    label = { Text("Len priame") },
+                                    modifier = Modifier.semantics {
+                                        stateDescription = if (uiState.directOnly) "Zapnuté, len priame spoje" else "Vypnuté, aj s prestupmi"
+                                    }
                                 )
                             }
                             item {
                                 FilterChip(
                                     selected = uiState.exactStopsOnly,
                                     onClick = onToggleExactStopsOnly,
-                                    label = { Text("Len z uvedených bodov") }
+                                    label = { Text("Len z uvedených bodov") },
+                                    modifier = Modifier.semantics {
+                                        stateDescription = if (uiState.exactStopsOnly) "Zapnuté" else "Vypnuté"
+                                    }
                                 )
                             }
                             item {
@@ -232,10 +325,8 @@ fun SearchScreen(
                         }
                     }
                 }
-            }
 
-            // Editable Favorite Routes
-            item {
+                // Editable Favorite Routes
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -254,8 +345,15 @@ fun SearchScreen(
                             },
                             label = { Text("${pair.first.name} → ${pair.second.name}") },
                             trailingIcon = if (editingFavorites) {
-                                { Icon(Icons.Default.Close, contentDescription = "Odstrániť", modifier = Modifier.size(16.dp)) }
-                            } else null
+                                { Icon(Icons.Default.Close, contentDescription = "Odstrániť obľúbenú trasu", modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            modifier = Modifier.semantics {
+                                contentDescription = if (editingFavorites) {
+                                    "Odstrániť obľúbenú trasu z ${pair.first.name} do ${pair.second.name}"
+                                } else {
+                                    "Obľúbená trasa z ${pair.first.name} do ${pair.second.name}"
+                                }
+                            }
                         )
                     }
                     item {
@@ -283,112 +381,192 @@ fun SearchScreen(
                         )
                     }
                 }
-            }
 
-            // Active Now Bar banner if pinned
-            if (uiState.pinnedTripLabel != null) {
-                item {
+                // Active Now Bar banner if pinned (with 1-tap manual delay shift!)
+                if (uiState.pinnedTripLabel != null) {
                     Card(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Default.NotificationsActive, contentDescription = null)
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Pripnuté v Now Bar",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    uiState.pinnedTripLabel,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.NotificationsActive, contentDescription = null)
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (uiState.nowBarDelayMinutes > 0) {
+                                            "Pripnuté v Now Bar (+${uiState.nowBarDelayMinutes} min)"
+                                        } else {
+                                            "Pripnuté v Now Bar"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        uiState.pinnedTripLabel,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                TextButton(onClick = onStopNowBar) {
+                                    Text("Zrušiť")
+                                }
                             }
-                            TextButton(onClick = onStopNowBar) {
-                                Text("Zrušiť")
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Meškanie:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                    modifier = Modifier.align(Alignment.CenterVertically)
+                                )
+                                AssistChip(
+                                    onClick = { onShiftNowBarDelay(5) },
+                                    label = { Text("+5m") },
+                                    modifier = Modifier.semantics { contentDescription = "Pridať 5 minút meškania" }
+                                )
+                                AssistChip(
+                                    onClick = { onShiftNowBarDelay(10) },
+                                    label = { Text("+10m") },
+                                    modifier = Modifier.semantics { contentDescription = "Pridať 10 minút meškania" }
+                                )
+                                if (uiState.nowBarDelayMinutes > 0) {
+                                    AssistChip(
+                                        onClick = onResetNowBarDelay,
+                                        label = { Text("0m") },
+                                        modifier = Modifier.semantics { contentDescription = "Vynulovať meškanie" }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+        }
 
-            // Engineering telemetry badge
-            uiState.lastSearchResult?.let { res ->
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Nájdené spoje (${res.journeys.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = String.format(
-                                Locale.forLanguageTag("sk-SK"),
-                                "⚡ %.2f ms • %,d úsekov • offline",
-                                res.searchTimeMs,
-                                res.scannedConnections
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+        if (isWide) {
+            // Adaptive two-pane layout for tablets & unfolded foldables (>= 720dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.45f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item { searchControlsBlock() }
                 }
-
-                if (res.journeys.isEmpty()) {
-                    item {
-                        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(20.dp)) {
-                                Text(
-                                    "Pre zvolený čas a dátum sa nenašlo žiadne spojenie.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "Skús posunúť čas na skoršiu hodinu (-1h) alebo skontroluj platnosť GVD (${uiState.feedInfoText}).",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    val res = uiState.lastSearchResult
+                    if (res == null) {
+                        item {
+                            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(24.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        "Vyber stanice vľavo",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        "Výsledky vyhľadávania, odhad ceny ZSSK a rozpis spojov sa zobrazia priamo v tomto paneli.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        item { SearchResultsHeaderRow(res = res, largeFont = largeFont) }
+                        if (res.journeys.isEmpty()) {
+                            item { EmptySearchResultsCard(uiState.feedInfoText) }
+                        } else {
+                            items(res.journeys) { journey ->
+                                JourneyCard(
+                                    journey = journey,
+                                    discountProfile = uiState.discountProfile,
+                                    disruptions = uiState.disruptions,
+                                    onPinToNowBar = { onPinJourneyToNowBar(journey) },
+                                    onOpenItinerary = { onOpenJourneyItinerary(journey) },
+                                    onBuyInWebShop = { onBuyJourneyInWebShop(journey) },
+                                    onSearchReturn = { onSearchReturnForJourney(journey) }
                                 )
                             }
                         }
                     }
-                } else {
-                    items(res.journeys) { journey ->
-                        JourneyCard(
-                            journey = journey,
-                            onPinToNowBar = { onPinJourneyToNowBar(journey) },
-                            onOpenItinerary = { onOpenJourneyItinerary(journey) },
-                            onBuyInWebShop = { onBuyJourneyInWebShop(journey) }
-                        )
+                }
+            }
+        } else {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(vertical = 12.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                item { searchControlsBlock() }
+
+                uiState.lastSearchResult?.let { res ->
+                    item { SearchResultsHeaderRow(res = res, largeFont = largeFont) }
+
+                    if (res.journeys.isEmpty()) {
+                        item { EmptySearchResultsCard(uiState.feedInfoText) }
+                    } else {
+                        items(res.journeys) { journey ->
+                            JourneyCard(
+                                journey = journey,
+                                discountProfile = uiState.discountProfile,
+                                disruptions = uiState.disruptions,
+                                onPinToNowBar = { onPinJourneyToNowBar(journey) },
+                                onOpenItinerary = { onOpenJourneyItinerary(journey) },
+                                onBuyInWebShop = { onBuyJourneyInWebShop(journey) },
+                                onSearchReturn = { onSearchReturnForJourney(journey) }
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
-    if (pickingForOrigin != null) {
-        val isOrigin = pickingForOrigin == true
+    pickTarget?.let { target ->
+        val pickerTitle = when (target) {
+            StopPickTarget.ORIGIN -> "Odkiaľ cestuješ?"
+            StopPickTarget.VIA -> "Cez ktorú stanicu (VIA)?"
+            StopPickTarget.DESTINATION -> "Kam cestuješ?"
+        }
         StopPickerSheet(
-            title = if (isOrigin) "Odkiaľ cestuješ?" else "Kam cestuješ?",
+            title = pickerTitle,
             searchStops = searchStops,
             onSelect = { stop ->
-                if (isOrigin) onSelectOrigin(stop) else onSelectDestination(stop)
-                pickingForOrigin = null
+                when (target) {
+                    StopPickTarget.ORIGIN -> onSelectOrigin(stop)
+                    StopPickTarget.VIA -> onSelectViaStop(stop)
+                    StopPickTarget.DESTINATION -> onSelectDestination(stop)
+                }
+                pickTarget = null
             },
-            onDismiss = { pickingForOrigin = null }
+            onDismiss = { pickTarget = null }
         )
     }
 
@@ -402,8 +580,80 @@ fun SearchScreen(
                 departureBoardStop = null
                 onOpenDepartureItinerary(dep)
             },
+            onOpenStationInfo = {
+                departureBoardStop = null
+                inspectingStationInfo = stop
+            },
             onDismiss = { departureBoardStop = null }
         )
+    }
+
+    inspectingStationInfo?.let { stop ->
+        StationInfoSheet(
+            stop = stop,
+            onOpenDepartureBoard = { departureBoardStop = stop },
+            onDismiss = { inspectingStationInfo = null }
+        )
+    }
+}
+
+@Composable
+private fun SearchResultsHeaderRow(res: SearchResult, largeFont: Boolean) {
+    val telemetry = String.format(
+        Locale.forLanguageTag("sk-SK"),
+        "⚡ %.2f ms • %,d úsekov • offline",
+        res.searchTimeMs,
+        res.scannedConnections
+    )
+    if (largeFont) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "Nájdené spoje (${res.journeys.size})",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = telemetry,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Nájdené spoje (${res.journeys.size})",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = telemetry,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptySearchResultsCard(feedInfoText: String) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(
+                "Pre zvolený čas a dátum sa nenašlo žiadne spojenie.",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Skús posunúť čas na skoršiu hodinu (-1h), zrušiť filter VIA alebo skontroluj platnosť GVD ($feedInfoText).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -413,22 +663,27 @@ private fun StationDepartureBoardSheet(
     stop: Stop,
     departures: List<StationDeparture>,
     onSelectDeparture: (StationDeparture) -> Unit,
+    onOpenStationInfo: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val isSlovakStop = remember(stop.id) { ZsrStationInfoParser.computeZsrStationId(stop.id) != null }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.8f)
+                .fillMaxHeight(0.82f)
                 .padding(horizontal = 16.dp)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Default.DepartureBoard, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Tabuľa odchodov • ${stop.name}",
                         style = MaterialTheme.typography.titleMedium,
@@ -440,6 +695,40 @@ private fun StationDepartureBoardSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                IconButton(onClick = onOpenStationInfo) {
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = "Detail a vybavenie stanice ${stop.name}",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            if (isSlovakStop) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                ) {
+                    item {
+                        FilledTonalButton(
+                            onClick = { ZsrLiveBoardLauncher.openLiveBoard(context) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.Tv, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Živá tabuľa ŽSR (nástupištia)")
+                        }
+                    }
+                    item {
+                        OutlinedButton(
+                            onClick = { ZsrLiveBoardLauncher.openLiveTrainMap(context) },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Mapa vlakov")
+                        }
+                    }
+                }
             }
             HorizontalDivider()
             if (departures.isEmpty()) {
@@ -449,18 +738,20 @@ private fun StationDepartureBoardSheet(
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(departures) { dep ->
-                        val bgColor = remember(dep.trip.route.colorHex) {
-                            runCatching { Color(android.graphics.Color.parseColor("#${dep.trip.route.colorHex.removePrefix("#")}")) }
-                                .getOrDefault(Color(0xFF1B4332))
+                        val trainText = dep.combinedTrainLabel ?: dep.trip.route.shortName.ifBlank { dep.trip.shortName }
+                        val carrier = remember(dep.trip.route, trainText, dep.headsign) {
+                            Carrier.detect(dep.trip.route, trainText, dep.headsign)
                         }
-                        val fgColor = remember(dep.trip.route.textColorHex) {
-                            runCatching { Color(android.graphics.Color.parseColor("#${dep.trip.route.textColorHex.removePrefix("#")}")) }
-                                .getOrDefault(Color.White)
-                        }
+                        val bgColor = Color(carrier.brandBgArgb)
+                        val fgColor = Color(carrier.brandFgArgb)
+                        val borderStroke = carrier.brandBorderArgb?.let { BorderStroke(1.dp, Color(it)) }
+                        val depTimeStr = formatGtfsTime(dep.departureSec)
+                        val rowA11y = "Odchod $depTimeStr, vlak $trainText (${carrier.shortLabel}) smer ${dep.headsign}" +
+                            (dep.continuationNote?.let { ", $it" } ?: "")
                         ListItem(
                             leadingContent = {
                                 Text(
-                                    text = formatGtfsTime(dep.departureSec),
+                                    text = depTimeStr,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold
                                 )
@@ -470,12 +761,15 @@ private fun StationDepartureBoardSheet(
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
                                         color = bgColor,
-                                        contentColor = fgColor
+                                        contentColor = fgColor,
+                                        border = borderStroke
                                     ) {
                                         Text(
-                                            text = dep.combinedTrainLabel ?: dep.trip.route.shortName.ifBlank { dep.trip.shortName },
+                                            text = trainText,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
@@ -491,7 +785,11 @@ private fun StationDepartureBoardSheet(
                                 ).joinToString(" • ")
                                 if (extra.isNotBlank()) Text(extra)
                             },
-                            modifier = Modifier.clickable { onSelectDeparture(dep) }
+                            modifier = Modifier
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = rowA11y
+                                }
+                                .clickable(role = Role.Button) { onSelectDeparture(dep) }
                         )
                         HorizontalDivider()
                     }
@@ -502,101 +800,411 @@ private fun StationDepartureBoardSheet(
 }
 
 @Composable
-private fun StopSelectorRow(
-    label: String,
-    stopName: String,
-    isOrigin: Boolean,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = if (isOrigin) Icons.Default.TripOrigin else Icons.Default.Place,
-            contentDescription = null,
-            tint = if (isOrigin) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
-            modifier = Modifier.size(20.dp)
+private fun CmeliakLoadingVisual(modifier: Modifier = Modifier) {
+    val reducedMotion = rememberReducedMotionEnabled()
+    val trackPhase: Float
+    val bob: Float
+    if (reducedMotion) {
+        trackPhase = 0.25f
+        bob = 0f
+    } else {
+        val transition = rememberInfiniteTransition(label = "cmeliak_loading")
+        val animatedPhase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 700, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "track_phase"
         )
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stopName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        val animatedBob by transition.animateFloat(
+            initialValue = -1.2f,
+            targetValue = 1.2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 350, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "loco_bob"
+        )
+        trackPhase = animatedPhase
+        bob = animatedBob
+    }
+
+    val bodyColor = MaterialTheme.colorScheme.primary
+    val cabColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+    val windowColor = MaterialTheme.colorScheme.surface
+    val stripeColor = Color(0xFFFFB703)
+    val railColor = MaterialTheme.colorScheme.outlineVariant
+    val wheelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val smokeColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val railY = h * 0.84f
+
+        // Continuous rail track
+        drawLine(
+            color = railColor,
+            start = Offset(w * 0.04f, railY),
+            end = Offset(w * 0.96f, railY),
+            strokeWidth = 2.5.dp.toPx()
+        )
+
+        // Smoothly scrolling railway sleepers (moving left-to-right opposite to loco travel left, or right-to-left for travel right)
+        val sleeperSpacing = 18.dp.toPx()
+        val shift = trackPhase * sleeperSpacing
+        var sx = w * 0.06f + shift
+        while (sx < w * 0.94f) {
+            drawLine(
+                color = railColor.copy(alpha = 0.7f),
+                start = Offset(sx, railY + 2.dp.toPx()),
+                end = Offset(sx - 4.dp.toPx(), railY + 7.dp.toPx()),
+                strokeWidth = 2.dp.toPx()
+            )
+            sx += sleeperSpacing
+        }
+
+        // Subtle rising exhaust puffs drifting back from exhaust stack
+        val locoLeft = w * 0.20f
+        val locoW = w * 0.60f
+        val baseY = railY - 6.dp.toPx() + bob.dp.toPx()
+        val stackX = locoLeft + locoW * 0.28f
+        val stackTopY = baseY - 34.dp.toPx()
+
+        for (i in 0..2) {
+            val p = (trackPhase + i / 3f) % 1f
+            val puffX = stackX + p * 38.dp.toPx()
+            val puffY = stackTopY - p * 18.dp.toPx()
+            val puffR = (3.5f + p * 6.5f).dp.toPx()
+            val puffAlpha = ((1f - p) * 0.32f).coerceIn(0f, 1f)
+            drawCircle(
+                color = smokeColor.copy(alpha = puffAlpha),
+                radius = puffR,
+                center = Offset(puffX, puffY)
+            )
+        }
+
+        // Underframe / chassis
+        drawRoundRect(
+            color = wheelColor,
+            topLeft = Offset(locoLeft - 3.dp.toPx(), baseY - 7.dp.toPx()),
+            size = Size(locoW + 6.dp.toPx(), 6.dp.toPx()),
+            cornerRadius = CornerRadius(2.dp.toPx())
+        )
+
+        // Long front hood (left)
+        drawRoundRect(
+            color = bodyColor,
+            topLeft = Offset(locoLeft + 2.dp.toPx(), baseY - 26.dp.toPx()),
+            size = Size(locoW * 0.54f, 20.dp.toPx()),
+            cornerRadius = CornerRadius(3.dp.toPx())
+        )
+        // Exhaust stack
+        drawRoundRect(
+            color = wheelColor,
+            topLeft = Offset(stackX - 3.dp.toPx(), baseY - 31.dp.toPx()),
+            size = Size(6.dp.toPx(), 6.dp.toPx()),
+            cornerRadius = CornerRadius(1.5.dp.toPx())
+        )
+
+        // Tall offset driver's cab (right-center)
+        val cabX = locoLeft + locoW * 0.56f
+        val cabW = locoW * 0.25f
+        drawRoundRect(
+            color = cabColor,
+            topLeft = Offset(cabX, baseY - 37.dp.toPx()),
+            size = Size(cabW, 31.dp.toPx()),
+            cornerRadius = CornerRadius(3.dp.toPx())
+        )
+        // Cab windows
+        val winW = cabW * 0.34f
+        drawRoundRect(
+            color = windowColor,
+            topLeft = Offset(cabX + cabW * 0.12f, baseY - 32.dp.toPx()),
+            size = Size(winW, 8.dp.toPx()),
+            cornerRadius = CornerRadius(1.5.dp.toPx())
+        )
+        drawRoundRect(
+            color = windowColor,
+            topLeft = Offset(cabX + cabW * 0.54f, baseY - 32.dp.toPx()),
+            size = Size(winW, 8.dp.toPx()),
+            cornerRadius = CornerRadius(1.5.dp.toPx())
+        )
+
+        // Short rear hood (far right)
+        drawRoundRect(
+            color = bodyColor,
+            topLeft = Offset(cabX + cabW, baseY - 24.dp.toPx()),
+            size = Size(locoW * 0.17f, 18.dp.toPx()),
+            cornerRadius = CornerRadius(3.dp.toPx())
+        )
+
+        // Signature golden Čmeliak safety band across full body
+        drawRect(
+            color = stripeColor,
+            topLeft = Offset(locoLeft + 2.dp.toPx(), baseY - 13.dp.toPx()),
+            size = Size(locoW - 4.dp.toPx(), 4.dp.toPx())
+        )
+
+        // Co'Co' 6 wheels (3+3 bogies)
+        val wheelR = 4.2.dp.toPx()
+        val wheelY = railY - wheelR
+        val bogie1Start = locoLeft + locoW * 0.14f
+        val bogie2Start = locoLeft + locoW * 0.64f
+        val axleGap = 10.5.dp.toPx()
+        for (k in 0..2) {
+            drawCircle(wheelColor, wheelR, Offset(bogie1Start + k * axleGap, wheelY))
+            drawCircle(windowColor, wheelR * 0.4f, Offset(bogie1Start + k * axleGap, wheelY))
+            drawCircle(wheelColor, wheelR, Offset(bogie2Start + k * axleGap, wheelY))
+            drawCircle(windowColor, wheelR * 0.4f, Offset(bogie2Start + k * axleGap, wheelY))
         }
     }
 }
 
 @Composable
+private fun StopSelectorRow(
+    label: String,
+    stopName: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color,
+    onClick: () -> Unit,
+    onOpenInfo: (() -> Unit)? = null,
+    onClear: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$label: $stopName. Ťuknutím vyberieš stanicu."
+            }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stopName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+        if (onClear != null) {
+            IconButton(
+                onClick = onClear,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Zrušiť stanicu $label",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        } else if (onOpenInfo != null) {
+            IconButton(
+                onClick = onOpenInfo,
+                modifier = Modifier.minimumInteractiveComponentSize()
+            ) {
+                Icon(
+                    Icons.Default.Info,
+                    contentDescription = "Detail stanice $stopName",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun JourneyCard(
     journey: Journey,
+    discountProfile: ZsskDiscountProfile,
+    disruptions: List<TrainDisruption>,
     onPinToNowBar: () -> Unit,
     onOpenItinerary: () -> Unit,
-    onBuyInWebShop: () -> Unit
+    onBuyInWebShop: () -> Unit,
+    onSearchReturn: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val largeFont = isLargeFontScale()
+    val matchedDisruptions = remember(journey, disruptions) {
+        DisruptionMatcher.matchForJourney(journey, disruptions)
+    }
+    val tariff = remember(journey, discountProfile) {
+        ZsskTariffCalculator.estimateForJourney(journey, discountProfile)
+    }
     val durH = journey.durationMinutes / 60
     val durM = journey.durationMinutes % 60
     val durStr = if (durH > 0) "${durH}h ${durM}m" else "${durM} min"
+    val depStr = formatGtfsTime(journey.depSec)
+    val arrStr = formatGtfsTime(journey.arrSec)
+    val trainSummaryA11y = remember(journey) {
+        journey.legs.filterIsInstance<JourneyLeg.TrainLeg>().joinToString(", ") { it.trainLabel }
+    }
+    val transfersA11y = when (journey.transfersCount) {
+        0 -> "priamy spoj"
+        1 -> "1 prestup"
+        else -> "${journey.transfersCount} prestupy"
+    }
+    val cardA11ySummary = buildString {
+        append("Odchod $depStr z ${journey.origin.name}, príchod $arrStr do ${journey.destination.name}, ")
+        append("trvanie $durStr, $transfersA11y, ")
+        if (trainSummaryA11y.isNotBlank()) append("vlaky $trainSummaryA11y, ")
+        append(tariff.formatAccessibleDescription())
+        if (matchedDisruptions.isNotEmpty()) append(". Pozor, hlásená mimoriadnosť na trati")
+    }
 
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
     val cardContent: @Composable ColumnScope.() -> Unit = {
         Column(modifier = Modifier.padding(if (isOneUi) 16.dp else 14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = cardA11ySummary
+                        stateDescription = if (expanded) "Rozbalené" else "Zbalené"
+                    }
             ) {
-                Text(
-                    text = "${formatGtfsTime(journey.depSec)} → ${formatGtfsTime(journey.arrSec)}",
-                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.Bold
-                )
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
+                if (largeFont) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "$depStr → $arrStr",
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Text(
+                                text = if (journey.transfersCount == 0) "$durStr • priamy" else "$durStr • ${journey.transfersCount}× prestup",
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "$depStr → $arrStr",
+                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Text(
+                                text = if (journey.transfersCount == 0) "$durStr • priamy" else "$durStr • ${journey.transfersCount}× prestup",
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // Train badges + ZSSK Tariff/km estimate wrapping cleanly onto 2+ rows without squashing
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = if (journey.transfersCount == 0) "$durStr • priamy" else "$durStr • ${journey.transfersCount}× prestup",
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    journey.legs.forEachIndexed { idx, leg ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (idx > 0) {
+                                Text(
+                                    "›",
+                                    color = MaterialTheme.colorScheme.outline,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            when (leg) {
+                                is JourneyLeg.TrainLeg -> TrainBadge(leg)
+                                is JourneyLeg.WalkLeg -> {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.DirectionsWalk,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                " ${leg.distanceMeters}m",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f)
+                    ) {
+                        Text(
+                            text = tariff.formatChipText(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
-
-            // Train badges row
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                journey.legs.forEachIndexed { idx, leg ->
-                    if (idx > 0) {
-                        Text("›", color = MaterialTheme.colorScheme.outline)
-                    }
-                    when (leg) {
-                        is JourneyLeg.TrainLeg -> TrainBadge(leg)
-                        is JourneyLeg.WalkLeg -> {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.DirectionsWalk,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(" ${leg.distanceMeters}m", style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
+            if (matchedDisruptions.isNotEmpty()) {
+                val primaryAlert = matchedDisruptions.first()
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text(
+                            text = primaryAlert.shortBadge(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        if (expanded) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = primaryAlert.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
                         }
                     }
                 }
@@ -679,17 +1287,25 @@ private fun JourneyCard(
                     val hasZssk = trainCarriers.contains(Carrier.ZSSK)
                     val externalCarriers = trainCarriers.filter { !it.usesBuiltInWebShop }
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedIconButton(onClick = onPinToNowBar) {
                             Icon(
                                 Icons.Default.NotificationsActive,
-                                contentDescription = "Pripnúť do Now Bar",
+                                contentDescription = "Pripnúť spoj do Now Bar",
                                 modifier = Modifier.size(20.dp)
                             )
+                        }
+                        OutlinedButton(
+                            onClick = onSearchReturn,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Spiatočné", maxLines = 1, softWrap = false)
                         }
                         OutlinedButton(
                             onClick = onOpenItinerary,
@@ -767,23 +1383,24 @@ private fun JourneyCard(
 
 @Composable
 private fun TrainBadge(leg: JourneyLeg.TrainLeg) {
-    val bgColor = remember(leg.trip.route.colorHex) {
-        runCatching { Color(android.graphics.Color.parseColor("#${leg.trip.route.colorHex.removePrefix("#")}")) }
-            .getOrDefault(Color(0xFF1B4332))
+    val carrier = remember(leg.trip.route, leg.trainLabel, leg.trip.headsign) {
+        Carrier.detect(leg.trip.route, leg.trainLabel, leg.trip.headsign)
     }
-    val fgColor = remember(leg.trip.route.textColorHex) {
-        runCatching { Color(android.graphics.Color.parseColor("#${leg.trip.route.textColorHex.removePrefix("#")}")) }
-            .getOrDefault(Color.White)
-    }
+    val bgColor = Color(carrier.brandBgArgb)
+    val fgColor = Color(carrier.brandFgArgb)
+    val borderStroke = carrier.brandBorderArgb?.let { BorderStroke(1.dp, Color(it)) }
     Surface(
         shape = RoundedCornerShape(6.dp),
         color = bgColor,
-        contentColor = fgColor
+        contentColor = fgColor,
+        border = borderStroke
     ) {
         Text(
             text = leg.trainLabel,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
