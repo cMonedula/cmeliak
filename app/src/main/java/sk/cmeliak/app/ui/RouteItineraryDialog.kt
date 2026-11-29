@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.EditRoad
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -397,6 +398,7 @@ fun RouteItineraryDialog(
     showTicketButton: Boolean,
     onOpenTicket: (() -> Unit)? = null,
     onPinToNowBar: (() -> Unit)? = null,
+    onEditRoute: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     var showFullSchedule by remember { mutableStateOf(false) }
@@ -446,6 +448,7 @@ fun RouteItineraryDialog(
                 showTicketButton = showTicketButton,
                 onOpenTicket = onOpenTicket,
                 onPinToNowBar = onPinToNowBar,
+                onEditRoute = onEditRoute,
                 onOpenFullSchedule = { showFullSchedule = true },
                 onBack = onDismiss
             )
@@ -481,6 +484,7 @@ private fun RouteOverviewScreen(
     showTicketButton: Boolean,
     onOpenTicket: (() -> Unit)?,
     onPinToNowBar: (() -> Unit)?,
+    onEditRoute: (() -> Unit)?,
     onOpenFullSchedule: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -631,6 +635,15 @@ private fun RouteOverviewScreen(
                             leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             label = { Text("Kalendár") }
                         )
+                    }
+                    if (onEditRoute != null) {
+                        item {
+                            AssistChip(
+                                onClick = onEditRoute,
+                                leadingIcon = { Icon(Icons.Default.EditRoad, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("Upraviť trasu") }
+                            )
+                        }
                     }
                 }
             }

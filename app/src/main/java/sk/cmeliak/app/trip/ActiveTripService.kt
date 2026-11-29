@@ -46,6 +46,8 @@ import sk.cmeliak.app.gtfs.JourneyLeg
 import sk.cmeliak.app.gtfs.formatGtfsTime
 import sk.cmeliak.app.gtfs.parseGtfsTimeToSec
 import sk.cmeliak.app.tickets.ResolvedTripGroup
+import sk.cmeliak.app.tickets.RouteOverrideEngine
+import sk.cmeliak.app.tickets.RouteOverrideStore
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.ui.ItineraryBuilder
 import java.time.Instant
@@ -87,7 +89,8 @@ data class LiveStopEvent(
     val departureEpochMs: Long = epochMs,
     val lat: Double = 0.0,
     val lon: Double = 0.0,
-    val isBoardStop: Boolean = false
+    val isBoardStop: Boolean = false,
+    val segmentIndex: Int = -1
 )
 
 data class LiveTripSpec(
@@ -97,7 +100,8 @@ data class LiveTripSpec(
     val stops: List<LiveStopEvent>,
     val ticketIds: List<String> = emptyList(),
     val isDemo: Boolean = false,
-    val delayMinutes: Int = 0,
+    /** Per-train-segment delay in minutes (key = train segment index in [segments]). Never carries over! */
+    val segmentDelays: Map<Int, Int> = emptyMap(),
     val seatNote: String = ""
 ) {
     fun toJson(): String {
@@ -127,11 +131,14 @@ data class LiveTripSpec(
                     put("lat", st.lat)
                     put("lon", st.lon)
                     put("board", st.isBoardStop)
+                    put("segIdx", st.segmentIndex)
                 }
             )
         }
         val tArr = JSONArray()
         ticketIds.forEach { tArr.put(it) }
+        val delaysObj = JSONObject()
+        segmentDelays.forEach { (k, v) -> if (v > 0) delaysObj.put(k.toString(), v) }
         return JSONObject().apply {
             put("origin", originName)
             put("dest", destinationName)
@@ -139,7 +146,7 @@ data class LiveTripSpec(
             put("stops", stopArr)
             put("ticketIds", tArr)
             put("demo", isDemo)
-            put("delayMinutes", delayMinutes)
+            put("segmentDelays", delaysObj)
             put("seatNote", seatNote)
         }.toString()
     }
@@ -178,7 +185,8 @@ data class LiveTripSpec(
                             departureEpochMs = st.optLong("depTime", tMs),
                             lat = st.optDouble("lat", 0.0),
                             lon = st.optDouble("lon", 0.0),
-                            isBoardStop = st.optBoolean("board", false)
+                            isBoardStop = st.optBoolean("board", false),
+                            segmentIndex = st.optInt("segIdx", -1)
                         )
                     )
                 }
@@ -187,6 +195,23 @@ data class LiveTripSpec(
             val tids = buildList(tArr.length()) {
                 for (i in 0 until tArr.length()) add(tArr.getString(i))
             }
+            val parsedDelays = LinkedHashMap<Int, Int>()
+            val delaysObj = o.optJSONObject("segmentDelays")
+            if (delaysObj != null) {
+                val keys = delaysObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val segIdx = k.toIntOrNull()
+                    val mins = delaysObj.optInt(k, 0)
+                    if (segIdx != null && mins > 0) parsedDelays[segIdx] = mins
+                }
+            } else {
+                val legacyDelay = o.optInt("delayMinutes", 0)
+                if (legacyDelay > 0) {
+                    val firstTrain = segs.indexOfFirst { !it.isTransfer }
+                    if (firstTrain >= 0) parsedDelays[firstTrain] = legacyDelay
+                }
+            }
             LiveTripSpec(
                 originName = o.getString("origin"),
                 destinationName = o.getString("dest"),
@@ -194,7 +219,7 @@ data class LiveTripSpec(
                 stops = stops,
                 ticketIds = tids,
                 isDemo = o.optBoolean("demo", false),
-                delayMinutes = o.optInt("delayMinutes", 0),
+                segmentDelays = parsedDelays,
                 seatNote = o.optString("seatNote", "")
             )
         }.getOrNull()
@@ -212,6 +237,7 @@ class ActiveTripService : Service() {
     private var tickerJob: Job? = null
     private var activeSpec: LiveTripSpec? = null
     private val checkedStopKeys = HashSet<String>()
+    private val notifiedMissedConnKeys = HashSet<String>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -227,7 +253,12 @@ class ActiveTripService : Service() {
                 tickerJob?.cancel()
                 activeSpec = null
                 _liveDelayMinutes.value = 0
-                getSystemService(NotificationManager::class.java).cancel(DELAY_SUGGEST_NOTIFICATION_ID)
+                _liveDelayTrainLabel.value = null
+                _missedConnectionAlert.value = null
+                notifiedMissedConnKeys.clear()
+                val nm = getSystemService(NotificationManager::class.java)
+                nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
+                nm.cancel(MISSED_CONNECTION_NOTIFICATION_ID)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -235,34 +266,39 @@ class ActiveTripService : Service() {
             ACTION_SHIFT_DELAY -> {
                 val delta = intent.getIntExtra(EXTRA_DELAY_DELTA, 0)
                 val current = activeSpec ?: return START_NOT_STICKY
-                val newDelay = (current.delayMinutes + delta).coerceIn(0, 240)
-                val updated = current.copy(delayMinutes = newDelay)
+                val now = System.currentTimeMillis()
+                val (updated, _) = LiveTripTimeline.withShiftedDelay(current, now, delta)
                 activeSpec = updated
-                _liveDelayMinutes.value = newDelay
                 val nm = getSystemService(NotificationManager::class.java)
                 nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
-                nm.notify(NOTIFICATION_ID, buildRichNotification(updated, System.currentTimeMillis()))
+                nm.notify(NOTIFICATION_ID, buildRichNotification(updated, now))
                 return START_REDELIVER_INTENT
             }
             ACTION_SET_DELAY -> {
                 val exactDelay = intent.getIntExtra(EXTRA_DELAY_MINUTES, 0).coerceIn(0, 240)
+                val explicitSegIdx = intent.getIntExtra(EXTRA_DELAY_SEGMENT_INDEX, -1).takeIf { it >= 0 }
                 val current = activeSpec ?: return START_NOT_STICKY
-                val updated = current.copy(delayMinutes = exactDelay)
+                val now = System.currentTimeMillis()
+                val (updated, _) = LiveTripTimeline.withDelayForCurrentOrTarget(
+                    spec = current,
+                    nowMs = now,
+                    exactMinutes = exactDelay,
+                    explicitSegmentIndex = explicitSegIdx
+                )
                 activeSpec = updated
-                _liveDelayMinutes.value = exactDelay
                 val nm = getSystemService(NotificationManager::class.java)
                 nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
-                nm.notify(NOTIFICATION_ID, buildRichNotification(updated, System.currentTimeMillis()))
+                nm.notify(NOTIFICATION_ID, buildRichNotification(updated, now))
                 return START_REDELIVER_INTENT
             }
             ACTION_RESET_DELAY -> {
                 val current = activeSpec ?: return START_NOT_STICKY
-                val updated = current.copy(delayMinutes = 0)
+                val now = System.currentTimeMillis()
+                val (updated, _) = LiveTripTimeline.withDelayForCurrentOrTarget(current, now, 0)
                 activeSpec = updated
-                _liveDelayMinutes.value = 0
                 val nm = getSystemService(NotificationManager::class.java)
                 nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
-                nm.notify(NOTIFICATION_ID, buildRichNotification(updated, System.currentTimeMillis()))
+                nm.notify(NOTIFICATION_ID, buildRichNotification(updated, now))
                 return START_REDELIVER_INTENT
             }
             ACTION_DISMISS_DELAY_SUGGESTION -> {
@@ -280,7 +316,8 @@ class ActiveTripService : Service() {
 
         activeSpec = spec
         checkedStopKeys.clear()
-        _liveDelayMinutes.value = spec.delayMinutes
+        notifiedMissedConnKeys.clear()
+        _missedConnectionAlert.value = null
         ensureChannel()
         val initialNotification = buildRichNotification(spec, System.currentTimeMillis())
         startForeground(NOTIFICATION_ID, initialNotification)
@@ -301,9 +338,13 @@ class ActiveTripService : Service() {
                     maybeRunArrivalGpsDelayCheck(current, now)
                 }
 
-                val endMs = current.segments.last().endEpochMs + current.delayMinutes * 60_000L
-                if (now > endMs + 10 * 60_000L) {
+                val resolved = LiveTripTimeline.resolve(current, now)
+                if (now > resolved.tripEndMs + 10 * 60_000L) {
                     nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
+                    nm.cancel(MISSED_CONNECTION_NOTIFICATION_ID)
+                    _liveDelayMinutes.value = 0
+                    _liveDelayTrainLabel.value = null
+                    _missedConnectionAlert.value = null
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     break
@@ -335,32 +376,50 @@ class ActiveTripService : Service() {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         nm.createNotificationChannel(suggestChannel)
+
+        val missedConnChannel = NotificationChannel(
+            CHANNEL_MISSED_CONNECTION,
+            "Ohrozený prípoj pri meškaní",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Upozornenie, ak meškanie vlaku ohrozuje nasledujúci prestup s ponukou náhradného spoja"
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        nm.createNotificationChannel(missedConnChannel)
     }
 
     /**
      * Wakes GPS briefly (single fix, 12s timeout) ONLY when crossing a stop's expected arrival time,
-     * ONLY if the user enabled Smart GPS Delay checks, and NEVER in Battery Saver mode.
+     * ONLY if the user enabled Smart GPS Delay checks AND granted BOTH Precise + Always Background Location,
+     * and NEVER in Battery Saver mode.
      */
     private suspend fun maybeRunArrivalGpsDelayCheck(spec: LiveTripSpec, nowMs: Long) {
         if (!SmartDelayPrefs.isEnabled(this)) return
         val pm = getSystemService(PowerManager::class.java)
         if (pm?.isPowerSaveMode == true) return
+        if (!SmartDelayPrefs.hasAllRequiredPermissions(this)) return
 
-        val hasPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (!hasPerm) return
+        val resolved = LiveTripTimeline.resolve(spec, nowMs)
+        val activeSegIdx = resolved.activeSegmentIndex ?: return
+        val activeSeg = resolved.activeSegment ?: return
+        if (activeSeg.isTransfer) return
 
-        val delayMs = spec.delayMinutes * 60_000L
-        val targetIdx = spec.stops.indexOfFirst { st ->
+        // Only evaluate stops belonging to the CURRENT train segment (never carry over between trains!)
+        val legStopsRaw = spec.stops.filter { LiveTripTimeline.resolveStopSegmentIndex(it, spec.segments) == activeSegIdx }
+        if (legStopsRaw.isEmpty()) return
+
+        val legDelayMin = resolved.activeDisplayDelayMinutes
+        val legDelayMs = legDelayMin * 60_000L
+        val targetIdx = legStopsRaw.indexOfFirst { st ->
             if (st.isBoardStop || st.lat == 0.0 || st.lon == 0.0) return@indexOfFirst false
-            val expectedArr = st.epochMs + delayMs
-            val key = "${st.trainLabel}_${st.name}_${st.epochMs}"
+            val expectedArr = st.epochMs + legDelayMs
+            val key = "${activeSegIdx}_${st.trainLabel}_${st.name}_${st.epochMs}"
             key !in checkedStopKeys && nowMs in expectedArr..(expectedArr + 120_000L)
         }
         if (targetIdx < 0) return
 
-        val targetStop = spec.stops[targetIdx]
-        val stopKey = "${targetStop.trainLabel}_${targetStop.name}_${targetStop.epochMs}"
+        val targetStop = legStopsRaw[targetIdx]
+        val stopKey = "${activeSegIdx}_${targetStop.trainLabel}_${targetStop.name}_${targetStop.epochMs}"
         checkedStopKeys.add(stopKey)
 
         val loc = requestSingleLocationFix(timeoutMs = 12_000L) ?: return
@@ -373,14 +432,14 @@ class ActiveTripService : Service() {
             ageMs = ageMs
         )
         val estimate = SmartDelayEstimator.estimate(
-            stops = spec.stops,
+            stops = legStopsRaw,
             targetStopIndex = targetIdx,
             nowMs = System.currentTimeMillis(),
-            currentAppliedDelayMinutes = spec.delayMinutes,
+            currentAppliedDelayMinutes = legDelayMin,
             gps = sample
         ) ?: return
 
-        postDelayApprovalNotification(estimate)
+        postDelayApprovalNotification(estimate, activeSegIdx)
     }
 
     @SuppressLint("MissingPermission")
@@ -410,13 +469,14 @@ class ActiveTripService : Service() {
         return runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
     }
 
-    private fun postDelayApprovalNotification(estimate: DelayEstimate) {
+    private fun postDelayApprovalNotification(estimate: DelayEstimate, targetSegmentIndex: Int) {
         val approvePending = PendingIntent.getService(
             this,
             711,
             Intent(this, ActiveTripService::class.java).apply {
                 action = ACTION_SET_DELAY
                 putExtra(EXTRA_DELAY_MINUTES, estimate.estimatedTotalDelayMinutes)
+                putExtra(EXTRA_DELAY_SEGMENT_INDEX, targetSegmentIndex)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -430,6 +490,7 @@ class ActiveTripService : Service() {
                 putExtra(EXTRA_DELAY_MINUTES, estimate.estimatedTotalDelayMinutes)
                 putExtra(EXTRA_DELAY_CONFIDENCE, estimate.confidencePercent)
                 putExtra(EXTRA_DELAY_REASON, reasonText)
+                putExtra(EXTRA_DELAY_SEGMENT_INDEX, targetSegmentIndex)
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -463,19 +524,63 @@ class ActiveTripService : Service() {
         getSystemService(NotificationManager::class.java).notify(DELAY_SUGGEST_NOTIFICATION_ID, notif)
     }
 
+    private fun handleMissedConnectionAlert(alert: MissedConnectionAlert?) {
+        _missedConnectionAlert.value = alert
+        val nm = getSystemService(NotificationManager::class.java)
+        if (alert == null) {
+            notifiedMissedConnKeys.clear()
+            nm.cancel(MISSED_CONNECTION_NOTIFICATION_ID)
+            return
+        }
+        if (!notifiedMissedConnKeys.add(alert.key)) return
+
+        val zone = ZoneId.of("Europe/Bratislava")
+        val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
+        val nextDepStr = Instant.ofEpochMilli(alert.nextDepartureEpochMs).atZone(zone).format(timeFmt)
+        val searchPending = PendingIntent.getActivity(
+            this,
+            715,
+            Intent(this, MainActivity::class.java).apply {
+                action = ACTION_SEARCH_ALTERNATIVE_CONNECTION
+                putExtra(EXTRA_ALT_ORIGIN_NAME, alert.hubStationName)
+                putExtra(EXTRA_ALT_DEST_NAME, alert.destinationName)
+                putExtra(EXTRA_ALT_DEP_EPOCH_MS, alert.delayedArrivalEpochMs + 3 * 60_000L)
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val body = "Meškanie +${alert.delayMinutes} min (${alert.delayedTrainLabel}) sa prekrýva s prípojom " +
+            "${alert.missedTrainLabel} z ${alert.hubStationName} ($nextDepStr). " +
+            "Informuj sa u vlakvedúceho/sprievodcu, alebo si rovno vyber iný."
+
+        val notif = NotificationCompat.Builder(this, CHANNEL_MISSED_CONNECTION)
+            .setSmallIcon(R.drawable.ic_stat_cmeliak)
+            .setContentTitle("Stíhaš prípoj ${alert.missedTrainLabel}?")
+            .setContentText("Informuj sa u vlakvedúceho/sprievodcu, alebo si rovno vyber iný.")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(searchPending)
+            .addAction(0, "Vybrať iný prípoj", searchPending)
+            .build()
+
+        nm.notify(MISSED_CONNECTION_NOTIFICATION_ID, notif)
+    }
+
     private fun buildRichNotification(spec: LiveTripSpec, nowMs: Long): Notification {
         val zone = ZoneId.of("Europe/Bratislava")
         val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
-        val delayMs = spec.delayMinutes * 60_000L
-        val shiftedSegments = if (delayMs == 0L) spec.segments else spec.segments.map {
-            it.copy(startEpochMs = it.startEpochMs + delayMs, endEpochMs = it.endEpochMs + delayMs)
-        }
-        val shiftedStops = if (delayMs == 0L) spec.stops else spec.stops.map {
-            it.copy(epochMs = it.epochMs + delayMs)
-        }
+        val resolved = LiveTripTimeline.resolve(spec, nowMs)
+        _liveDelayMinutes.value = resolved.activeDisplayDelayMinutes
+        _liveDelayTrainLabel.value = resolved.delayTargetTrainLabel
+        handleMissedConnectionAlert(resolved.missedConnection)
 
-        val tripStartMs = shiftedSegments.first().startEpochMs
-        val tripEndMs = shiftedSegments.last().endEpochMs
+        val shiftedSegments = resolved.segments
+        val shiftedStops = resolved.stops
+
+        val tripStartMs = resolved.tripStartMs
+        val tripEndMs = resolved.tripEndMs
         val totalDurationMin = ((tripEndMs - tripStartMs) / 60_000L).toInt().coerceAtLeast(1)
 
         // Compute proportional segment lengths & transfer milestone points
@@ -511,12 +616,16 @@ class ActiveTripService : Service() {
         }
 
         // Determine current phase for concise, never-truncated title & live subtitle
-        val activeSeg = shiftedSegments.firstOrNull { nowMs in it.startEpochMs..it.endEpochMs }
-        val nextSeg = shiftedSegments.firstOrNull { it.startEpochMs > nowMs }
-        val nextStop = shiftedStops.firstOrNull { !it.isBoardStop && it.epochMs > nowMs }
+        val activeSegIdx = resolved.activeSegmentIndex
+        val activeSeg = resolved.activeSegment
+        val nextSeg = resolved.nextSegment
+        val nextStop = if (activeSegIdx != null && activeSeg != null && !activeSeg.isTransfer) {
+            shiftedStops.firstOrNull { !it.isBoardStop && it.segmentIndex == activeSegIdx && it.epochMs > nowMs }
+        } else null
 
         val firstTrain = shiftedSegments.firstOrNull { !it.isTransfer }?.trainLabel ?: "Vlak"
-        val delaySuffix = if (spec.delayMinutes > 0) " (+${spec.delayMinutes}m)" else ""
+        val currentDelayMin = resolved.activeDisplayDelayMinutes
+        val delaySuffix = if (currentDelayMin > 0) " (+${currentDelayMin}m)" else ""
         val seatSuffix = if (spec.seatNote.isNotBlank()) " • 💺 ${spec.seatNote}" else ""
         val title: String
         val subtitle: String
@@ -529,7 +638,7 @@ class ActiveTripService : Service() {
                 title = "$firstTrain → ${shortenStop(spec.destinationName)}"
                 val depStr = Instant.ofEpochMilli(tripStartMs).atZone(zone).format(timeFmt)
                 subtitle = "Odchod z ${spec.originName} o $minsToDep min ($depStr)$delaySuffix$seatSuffix"
-                shortChip = if (spec.delayMinutes > 0) "o ${minsToDep}m (+${spec.delayMinutes})" else "o ${minsToDep} min"
+                shortChip = if (currentDelayMin > 0) "o ${minsToDep}m (+${currentDelayMin})" else "o ${minsToDep} min"
                 countdownTargetMs = tripStartMs
             }
             activeSeg != null && activeSeg.isTransfer -> {
@@ -537,7 +646,7 @@ class ActiveTripService : Service() {
                 val nextTrainLabel = nextSeg?.trainLabel ?: "ďalší vlak"
                 title = "Prestup • ${shortenStop(activeSeg.fromName)}"
                 subtitle = "Ďalší spoj $nextTrainLabel o $minsLeft min$delaySuffix$seatSuffix"
-                shortChip = "$nextTrainLabel o ${minsLeft}m"
+                shortChip = if (currentDelayMin > 0) "$nextTrainLabel o ${minsLeft}m (+${currentDelayMin})" else "$nextTrainLabel o ${minsLeft}m"
                 countdownTargetMs = activeSeg.endEpochMs
             }
             activeSeg != null -> {
@@ -548,7 +657,7 @@ class ActiveTripService : Service() {
 
                 title = "${activeSeg.trainLabel} • ${shortenStop(nextStopName)}"
                 subtitle = "Ďalšia o $minsToNext min ($nextStopTimeStr)$delaySuffix • cieľ ${shortenStop(activeSeg.toName)}$seatSuffix"
-                shortChip = if (spec.delayMinutes > 0) "o ${minsToNext}m • +${spec.delayMinutes}m" else "o ${minsToNext}m • $nextStopTimeStr"
+                shortChip = if (currentDelayMin > 0) "o ${minsToNext}m • +${currentDelayMin}m" else "o ${minsToNext}m • $nextStopTimeStr"
                 countdownTargetMs = nextStopEpochMs
             }
             else -> {
@@ -742,22 +851,33 @@ class ActiveTripService : Service() {
     companion object {
         private const val CHANNEL_ID = "cmeliak_live_trip"
         private const val CHANNEL_DELAY_SUGGEST = "cmeliak_delay_suggest"
+        private const val CHANNEL_MISSED_CONNECTION = "cmeliak_missed_connection"
         private const val NOTIFICATION_ID = 7701
         private const val DELAY_SUGGEST_NOTIFICATION_ID = 7702
+        private const val MISSED_CONNECTION_NOTIFICATION_ID = 7703
         const val ACTION_STOP = "sk.cmeliak.app.trip.STOP"
         const val ACTION_SHIFT_DELAY = "sk.cmeliak.app.trip.SHIFT_DELAY"
         const val ACTION_SET_DELAY = "sk.cmeliak.app.trip.SET_DELAY"
         const val ACTION_RESET_DELAY = "sk.cmeliak.app.trip.RESET_DELAY"
         const val ACTION_DISMISS_DELAY_SUGGESTION = "sk.cmeliak.app.trip.DISMISS_DELAY"
         const val ACTION_OPEN_ADJUST_DELAY = "sk.cmeliak.app.trip.OPEN_ADJUST_DELAY"
+        const val ACTION_SEARCH_ALTERNATIVE_CONNECTION = "sk.cmeliak.app.trip.SEARCH_ALT_CONN"
+        const val EXTRA_ALT_ORIGIN_NAME = "alt_origin_name"
+        const val EXTRA_ALT_DEST_NAME = "alt_dest_name"
+        const val EXTRA_ALT_DEP_EPOCH_MS = "alt_dep_epoch_ms"
         const val EXTRA_DELAY_DELTA = "delay_delta"
         const val EXTRA_DELAY_MINUTES = "delay_minutes"
+        const val EXTRA_DELAY_SEGMENT_INDEX = "delay_segment_index"
         const val EXTRA_DELAY_CONFIDENCE = "delay_confidence"
         const val EXTRA_DELAY_REASON = "delay_reason"
         const val ACTION_OPEN_TICKETS_FROM_NOW_BAR = "sk.cmeliak.app.trip.OPEN_TICKETS"
 
         private val _liveDelayMinutes = MutableStateFlow(0)
         val liveDelayMinutes: StateFlow<Int> = _liveDelayMinutes.asStateFlow()
+        private val _liveDelayTrainLabel = MutableStateFlow<String?>(null)
+        val liveDelayTrainLabel: StateFlow<String?> = _liveDelayTrainLabel.asStateFlow()
+        private val _missedConnectionAlert = MutableStateFlow<MissedConnectionAlert?>(null)
+        val missedConnectionAlert: StateFlow<MissedConnectionAlert?> = _missedConnectionAlert.asStateFlow()
         const val EXTRA_TICKET_IDS = "ticket_ids"
         private const val EXTRA_SPEC_JSON = "spec_json"
 
@@ -790,6 +910,7 @@ class ActiveTripService : Service() {
                 val startMs = dayStart + leg.depSec * 1000L
                 val endMs = dayStart + leg.arrSec * 1000L
                 val carrier = Carrier.detect(leg.trip.route, leg.trainLabel, leg.trip.headsign)
+                val trainSegIdx = segments.size
                 segments.add(
                     LiveSegment(
                         trainLabel = leg.trainLabel,
@@ -810,7 +931,8 @@ class ActiveTripService : Service() {
                         departureEpochMs = startMs,
                         lat = leg.fromStop.lat,
                         lon = leg.fromStop.lon,
-                        isBoardStop = true
+                        isBoardStop = true,
+                        segmentIndex = trainSegIdx
                     )
                 )
                 leg.intermediateStops.forEach { st ->
@@ -822,7 +944,8 @@ class ActiveTripService : Service() {
                             departureEpochMs = dayStart + st.departureSec * 1000L,
                             lat = st.stop.lat,
                             lon = st.stop.lon,
-                            isBoardStop = false
+                            isBoardStop = false,
+                            segmentIndex = trainSegIdx
                         )
                     )
                 }
@@ -860,7 +983,10 @@ class ActiveTripService : Service() {
             graph: GtfsGraph?
         ) {
             if (tickets.isEmpty()) return
-            val model = ItineraryBuilder.fromTickets(tickets, graph)
+            val baseModel = ItineraryBuilder.fromTickets(tickets, graph)
+            val routeKey = RouteOverrideStore.routeKeyForTickets(tickets)
+            val override = RouteOverrideStore(context).load(routeKey)
+            val model = RouteOverrideEngine.applyOverrides(baseModel, override, graph)
             val zone = ZoneId.of("Europe/Bratislava")
             val baseDayStart = if (tickets.first().departureEpochMillis > 0L) {
                 Instant.ofEpochMilli(tickets.first().departureEpochMillis)
@@ -882,6 +1008,7 @@ class ActiveTripService : Service() {
                 } else startMs + ((leg.durationMinutes ?: 30) * 60_000L)
                 fallbackCursor = endMs + 10 * 60_000L
 
+                val trainSegIdx = segments.size
                 segments.add(
                     LiveSegment(
                         trainLabel = leg.trainCode,
@@ -908,7 +1035,8 @@ class ActiveTripService : Service() {
                                 departureEpochMs = depMs.coerceAtLeast(arrMs),
                                 lat = st.lat,
                                 lon = st.lon,
-                                isBoardStop = st.isBoardStop
+                                isBoardStop = st.isBoardStop,
+                                segmentIndex = trainSegIdx
                             )
                         )
                     }
@@ -970,10 +1098,10 @@ class ActiveTripService : Service() {
                     LiveSegment("Os 7320", "Zvolen os.st.", "Zvolen mesto", trEnd, seg2End, COLOR_OS, false)
                 ),
                 stops = listOf(
-                    LiveStopEvent("Kriváň", now + 6 * 60_000L, "R 916"),
-                    LiveStopEvent("Detva", now + 11 * 60_000L, "R 916"),
-                    LiveStopEvent("Zvolen os.st.", seg1End, "R 916"),
-                    LiveStopEvent("Zvolen mesto", seg2End, "Os 7320")
+                    LiveStopEvent("Kriváň", now + 6 * 60_000L, "R 916", segmentIndex = 0),
+                    LiveStopEvent("Detva", now + 11 * 60_000L, "R 916", segmentIndex = 0),
+                    LiveStopEvent("Zvolen os.st.", seg1End, "R 916", segmentIndex = 0),
+                    LiveStopEvent("Zvolen mesto", seg2End, "Os 7320", segmentIndex = 2)
                 ),
                 ticketIds = sampleTicketIds,
                 isDemo = true
@@ -988,10 +1116,13 @@ class ActiveTripService : Service() {
             context.startForegroundService(intent)
         }
 
-        fun setDelay(context: Context, minutes: Int) {
+        fun setDelay(context: Context, minutes: Int, segmentIndex: Int = -1) {
             val intent = Intent(context, ActiveTripService::class.java).apply {
                 action = ACTION_SET_DELAY
                 putExtra(EXTRA_DELAY_MINUTES, minutes.coerceIn(0, 240))
+                if (segmentIndex >= 0) {
+                    putExtra(EXTRA_DELAY_SEGMENT_INDEX, segmentIndex)
+                }
             }
             runCatching { context.startService(intent) }
         }

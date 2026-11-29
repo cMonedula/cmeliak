@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
@@ -37,11 +38,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import sk.cmeliak.app.gtfs.*
 import sk.cmeliak.app.trip.Carrier
 import sk.cmeliak.app.trip.CarrierLauncher
 import sk.cmeliak.app.trip.DisruptionMatcher
+import sk.cmeliak.app.trip.MissedConnectionAlert
 import sk.cmeliak.app.trip.TrainDisruption
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
@@ -72,7 +75,9 @@ fun SearchScreen(
     onPinJourneyToNowBar: (Journey) -> Unit,
     onStopNowBar: () -> Unit,
     onShiftNowBarDelay: (Int) -> Unit = {},
+    onSetNowBarDelay: (Int) -> Unit = {},
     onResetNowBarDelay: () -> Unit = {},
+    onSearchAlternativeConnection: (MissedConnectionAlert) -> Unit = {},
     onBuyJourneyInWebShop: (Journey) -> Unit,
     onOpenJourneyItinerary: (Journey) -> Unit,
     onOpenDepartureItinerary: (StationDeparture) -> Unit,
@@ -85,6 +90,7 @@ fun SearchScreen(
     var editingFavorites by remember { mutableStateOf(false) }
     var departureBoardStop by remember { mutableStateOf<Stop?>(null) }
     var inspectingStationInfo by remember { mutableStateOf<Stop?>(null) }
+    var showCustomDelayDialog by remember { mutableStateOf(false) }
     val isWide = isExpandedWidthScreen()
     val largeFont = isLargeFontScale()
 
@@ -382,7 +388,7 @@ fun SearchScreen(
                     }
                 }
 
-                // Active Now Bar banner if pinned (with 1-tap manual delay shift!)
+                // Active Now Bar banner if pinned (with per-leg manual delay input & ±1/±5/±10 increments!)
                 if (uiState.pinnedTripLabel != null) {
                     Card(
                         colors = CardDefaults.cardColors(
@@ -394,7 +400,7 @@ fun SearchScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -403,11 +409,12 @@ fun SearchScreen(
                                 Icon(Icons.Default.NotificationsActive, contentDescription = null)
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
+                                    val trainTag = uiState.nowBarDelayTrainLabel?.let { " • $it" }.orEmpty()
                                     Text(
                                         text = if (uiState.nowBarDelayMinutes > 0) {
-                                            "Pripnuté v Now Bar (+${uiState.nowBarDelayMinutes} min)"
+                                            "Pripnuté v Now Bar$trainTag (+${uiState.nowBarDelayMinutes} min)"
                                         } else {
-                                            "Pripnuté v Now Bar"
+                                            "Pripnuté v Now Bar$trainTag"
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold
@@ -421,15 +428,63 @@ fun SearchScreen(
                                     Text("Zrušiť")
                                 }
                             }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = uiState.nowBarDelayTrainLabel?.let { "Meškanie ($it):" } ?: "Meškanie spoja:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                )
+                                AssistChip(
+                                    onClick = { showCustomDelayDialog = true },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = if (uiState.nowBarDelayMinutes > 0) "+${uiState.nowBarDelayMinutes} min" else "Zadať min.",
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    },
+                                    modifier = Modifier.semantics {
+                                        contentDescription = "Ručne zadať presné meškanie v minútach. Aktuálne ${uiState.nowBarDelayMinutes} minút."
+                                    }
+                                )
+                            }
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = "Meškanie:",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                                    modifier = Modifier.align(Alignment.CenterVertically)
+                                val canDec = uiState.nowBarDelayMinutes > 0
+                                AssistChip(
+                                    onClick = { onShiftNowBarDelay(-10) },
+                                    enabled = canDec,
+                                    label = { Text("-10m") },
+                                    modifier = Modifier.semantics { contentDescription = "Znížiť meškanie o 10 minút" }
+                                )
+                                AssistChip(
+                                    onClick = { onShiftNowBarDelay(-5) },
+                                    enabled = canDec,
+                                    label = { Text("-5m") },
+                                    modifier = Modifier.semantics { contentDescription = "Znížiť meškanie o 5 minút" }
+                                )
+                                AssistChip(
+                                    onClick = { onShiftNowBarDelay(-1) },
+                                    enabled = canDec,
+                                    label = { Text("-1m") },
+                                    modifier = Modifier.semantics { contentDescription = "Znížiť meškanie o 1 minútu" }
+                                )
+                                AssistChip(
+                                    onClick = { onShiftNowBarDelay(1) },
+                                    label = { Text("+1m") },
+                                    modifier = Modifier.semantics { contentDescription = "Pridať 1 minútu meškania" }
                                 )
                                 AssistChip(
                                     onClick = { onShiftNowBarDelay(5) },
@@ -441,12 +496,44 @@ fun SearchScreen(
                                     label = { Text("+10m") },
                                     modifier = Modifier.semantics { contentDescription = "Pridať 10 minút meškania" }
                                 )
-                                if (uiState.nowBarDelayMinutes > 0) {
+                                if (canDec) {
                                     AssistChip(
                                         onClick = onResetNowBarDelay,
                                         label = { Text("0m") },
                                         modifier = Modifier.semantics { contentDescription = "Vynulovať meškanie" }
                                     )
+                                }
+                            }
+                            uiState.missedConnectionAlert?.let { alert ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "Stíhaš prípoj ${alert.missedTrainLabel}?",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                        Text(
+                                            text = "Meškanie sa prekrýva s prestupom v ${alert.hubStationName}. Informuj sa u vlakvedúceho/sprievodcu, alebo si rovno vyber iný.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                        FilledTonalButton(
+                                            onClick = { onSearchAlternativeConnection(alert) },
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Vybrať iný prípoj")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -593,6 +680,52 @@ fun SearchScreen(
             stop = stop,
             onOpenDepartureBoard = { departureBoardStop = stop },
             onDismiss = { inspectingStationInfo = null }
+        )
+    }
+
+    if (showCustomDelayDialog) {
+        var draft by remember(uiState.nowBarDelayMinutes) {
+            mutableStateOf(if (uiState.nowBarDelayMinutes > 0) uiState.nowBarDelayMinutes.toString() else "")
+        }
+        val trainSuffix = uiState.nowBarDelayTrainLabel?.let { " ($it)" }.orEmpty()
+        AlertDialog(
+            onDismissRequest = { showCustomDelayDialog = false },
+            title = { Text("Meškanie spoja$trainSuffix") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Zadaj presný počet minút (0–240). Meškanie platí len pre aktuálny spoj a po príchode do cieľovej stanice sa automaticky vynuluje.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { raw -> draft = raw.filter { it.isDigit() }.take(3) },
+                        label = { Text("Meškanie") },
+                        placeholder = { Text("napr. 14") },
+                        suffix = { Text("min") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val parsed = draft.toIntOrNull()?.coerceIn(0, 240) ?: 0
+                        onSetNowBarDelay(parsed)
+                        showCustomDelayDialog = false
+                    }
+                ) {
+                    Text("Nastaviť")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomDelayDialog = false }) {
+                    Text("Zrušiť")
+                }
+            }
         )
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 
 enum class AppUiStyle(val key: String, val label: String) {
     MATERIAL_YOU("material", "Material You"),
+    MATERIAL_AMOLED("material_amoled", "AMOLED"),
     ONE_UI("oneui", "One UI 9");
 
     companion object {
@@ -95,38 +96,58 @@ fun CmeliakTheme(
         else -> LightColors
     }
 
-    val colorScheme = if (uiStyle == AppUiStyle.ONE_UI) {
-        if (darkTheme) {
-            baseScheme.copy(
-                background = Color(0xFF000000),
-                surface = Color(0xFF000000),
-                surfaceDim = Color(0xFF000000),
-                surfaceBright = Color(0xFF222228),
-                surfaceContainerLowest = Color(0xFF000000),
-                surfaceContainerLow = Color(0xFF121215),
-                surfaceContainer = Color(0xFF17171B),
-                surfaceContainerHigh = Color(0xFF222228),
-                surfaceContainerHighest = Color(0xFF2D2D35),
-                surfaceVariant = Color(0xFF1E1E24),
-                outlineVariant = Color(0xFF2C2C32)
-            )
-        } else {
-            baseScheme.copy(
-                background = Color(0xFFF6F6F8),
-                surface = Color(0xFFF6F6F8),
-                surfaceDim = Color(0xFFEBEBF0),
-                surfaceBright = Color(0xFFFFFFFF),
-                surfaceContainerLowest = Color(0xFFFFFFFF),
-                surfaceContainerLow = Color(0xFFFFFFFF),
-                surfaceContainer = Color(0xFFFFFFFF),
-                surfaceContainerHigh = Color(0xFFECECF0),
-                surfaceContainerHighest = Color(0xFFE2E2E8),
-                surfaceVariant = Color(0xFFECECF0),
-                outlineVariant = Color(0xFFE0E0E6)
-            )
+    val colorScheme = when (uiStyle) {
+        AppUiStyle.ONE_UI -> {
+            if (darkTheme) {
+                baseScheme.copy(
+                    background = Color(0xFF000000),
+                    surface = Color(0xFF000000),
+                    surfaceDim = Color(0xFF000000),
+                    surfaceBright = Color(0xFF222228),
+                    surfaceContainerLowest = Color(0xFF000000),
+                    surfaceContainerLow = Color(0xFF121215),
+                    surfaceContainer = Color(0xFF17171B),
+                    surfaceContainerHigh = Color(0xFF222228),
+                    surfaceContainerHighest = Color(0xFF2D2D35),
+                    surfaceVariant = Color(0xFF1E1E24),
+                    outlineVariant = Color(0xFF2C2C32)
+                )
+            } else {
+                baseScheme.copy(
+                    background = Color(0xFFF6F6F8),
+                    surface = Color(0xFFF6F6F8),
+                    surfaceDim = Color(0xFFEBEBF0),
+                    surfaceBright = Color(0xFFFFFFFF),
+                    surfaceContainerLowest = Color(0xFFFFFFFF),
+                    surfaceContainerLow = Color(0xFFFFFFFF),
+                    surfaceContainer = Color(0xFFFFFFFF),
+                    surfaceContainerHigh = Color(0xFFECECF0),
+                    surfaceContainerHighest = Color(0xFFE2E2E8),
+                    surfaceVariant = Color(0xFFECECF0),
+                    outlineVariant = Color(0xFFE0E0E6)
+                )
+            }
         }
-    } else {
-        baseScheme
+        AppUiStyle.MATERIAL_AMOLED -> {
+            if (darkTheme) {
+                baseScheme.copy(
+                    background = Color(0xFF000000),
+                    surface = Color(0xFF000000),
+                    surfaceDim = Color(0xFF000000),
+                    surfaceBright = Color(0xFF1E1E24),
+                    surfaceContainerLowest = Color(0xFF000000),
+                    surfaceContainerLow = Color(0xFF0A0A0D),
+                    surfaceContainer = Color(0xFF111115),
+                    surfaceContainerHigh = Color(0xFF191920),
+                    surfaceContainerHighest = Color(0xFF22222A),
+                    surfaceVariant = Color(0xFF18181F),
+                    outlineVariant = Color(0xFF2A2A32)
+                )
+            } else {
+                baseScheme
+            }
+        }
+        AppUiStyle.MATERIAL_YOU -> baseScheme
     }
 
     val shapes = if (uiStyle == AppUiStyle.ONE_UI) OneUiShapes else MaterialTheme.shapes

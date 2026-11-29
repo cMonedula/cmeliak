@@ -1,6 +1,10 @@
 package sk.cmeliak.app.trip
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import sk.cmeliak.app.gtfs.haversineMeters
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -10,13 +14,37 @@ object SmartDelayPrefs {
     private const val PREFS = "cmeliak_smart_delay_prefs"
     private const val KEY_ENABLED = "smart_delay_gps_enabled"
 
+    fun hasFineLocation(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun hasBackgroundLocation(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_BACKGROUND_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            hasFineLocation(context)
+        }
+    }
+
+    fun hasAllRequiredPermissions(context: Context): Boolean {
+        return hasFineLocation(context) && hasBackgroundLocation(context)
+    }
+
     fun isEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false) &&
+            hasAllRequiredPermissions(context)
 
     fun setEnabled(context: Context, enabled: Boolean) {
+        val effective = enabled && hasAllRequiredPermissions(context)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putBoolean(KEY_ENABLED, enabled)
+            .putBoolean(KEY_ENABLED, effective)
             .apply()
     }
 }
