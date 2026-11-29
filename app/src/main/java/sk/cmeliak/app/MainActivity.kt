@@ -6,19 +6,25 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
@@ -46,19 +52,23 @@ import sk.cmeliak.app.gtfs.Journey
 import sk.cmeliak.app.gtfs.JourneyLeg
 import sk.cmeliak.app.system.CmeliakTicketWidget
 import sk.cmeliak.app.tickets.FullscreenVectorTicketDialog
+import sk.cmeliak.app.tickets.RouteOverrideStore
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.tickets.TicketVaultScreen
 import sk.cmeliak.app.trip.ActiveTripService
 import sk.cmeliak.app.trip.DisruptionSettings
 import sk.cmeliak.app.trip.DisruptionSourceConfig
 import sk.cmeliak.app.trip.DisruptionSourceSlot
+import sk.cmeliak.app.trip.SmartDelayPrefs
 import sk.cmeliak.app.trip.ZsskLauncher
 import sk.cmeliak.app.ui.DisruptionSettingsSheet
 import sk.cmeliak.app.ui.DisruptionsFeedSheet
 import sk.cmeliak.app.ui.ItineraryBuilder
 import sk.cmeliak.app.ui.ItineraryModel
 import sk.cmeliak.app.ui.MainViewModel
+import sk.cmeliak.app.ui.PendingRouteEditRequest
 import sk.cmeliak.app.ui.RailStatsSheet
+import sk.cmeliak.app.ui.RouteEditorSheet
 import sk.cmeliak.app.ui.RouteItineraryDialog
 import sk.cmeliak.app.ui.SearchScreen
 import sk.cmeliak.app.ui.theme.AppUiStyle
@@ -78,7 +88,8 @@ private enum class CmeliakTab(val title: String) {
 private data class PendingDelayAdjustment(
     val suggestedMinutes: Int,
     val confidencePercent: Int,
-    val reason: String
+    val reason: String,
+    val segmentIndex: Int = -1
 )
 
 class MainActivity : ComponentActivity() {
@@ -121,6 +132,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshSmartDelayGpsPermissionState()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIncomingTicketIntent(intent)
@@ -128,6 +144,16 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingTicketIntent(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == ActiveTripService.ACTION_SEARCH_ALTERNATIVE_CONNECTION) {
+            val orig = intent.getStringExtra(ActiveTripService.EXTRA_ALT_ORIGIN_NAME).orEmpty()
+            val dest = intent.getStringExtra(ActiveTripService.EXTRA_ALT_DEST_NAME).orEmpty()
+            val depMs = intent.getLongExtra(ActiveTripService.EXTRA_ALT_DEP_EPOCH_MS, System.currentTimeMillis())
+            if (orig.isNotBlank() && dest.isNotBlank()) {
+                viewModel.prefillAlternativeConnection(orig, dest, depMs)
+                requestedTab = CmeliakTab.SEARCH
+            }
+            return
+        }
         if (intent.action == CmeliakTicketWidget.ACTION_OPEN_NEXT_TICKET) {
             requestedTab = CmeliakTab.TICKETS
             requestedOpenNextTicket = true
@@ -137,8 +163,9 @@ class MainActivity : ComponentActivity() {
             val mins = intent.getIntExtra(ActiveTripService.EXTRA_DELAY_MINUTES, 0)
             val conf = intent.getIntExtra(ActiveTripService.EXTRA_DELAY_CONFIDENCE, 0)
             val reason = intent.getStringExtra(ActiveTripService.EXTRA_DELAY_REASON).orEmpty()
+            val segIdx = intent.getIntExtra(ActiveTripService.EXTRA_DELAY_SEGMENT_INDEX, -1)
             if (mins > 0) {
-                requestedDelayAdjustment = PendingDelayAdjustment(mins, conf, reason)
+                requestedDelayAdjustment = PendingDelayAdjustment(mins, conf, reason, segIdx)
             }
             return
         }
@@ -212,7 +239,9 @@ private fun CmeliakRoot(
     var showStatsSheet by remember { mutableStateOf(false) }
     var showDisruptionsSheet by remember { mutableStateOf(false) }
     var showDisruptionSettingsSheet by remember { mutableStateOf(false) }
+    var showGpsPermissionDialog by remember { mutableStateOf(false) }
     var activeItinerary by remember { mutableStateOf<Pair<ItineraryModel, List<StoredTicket>>?>(null) }
+    var manualRouteEditRequest by remember { mutableStateOf<PendingRouteEditRequest?>(null) }
     var quickTicketDialogTickets by remember { mutableStateOf<List<StoredTicket>?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -448,7 +477,15 @@ private fun CmeliakRoot(
                     },
                     onStopNowBar = { viewModel.stopPinnedJourney(context) },
                     onShiftNowBarDelay = { delta -> viewModel.shiftNowBarDelay(context, delta) },
+                    onSetNowBarDelay = { mins -> viewModel.setNowBarDelay(context, mins) },
                     onResetNowBarDelay = { viewModel.resetNowBarDelay(context) },
+                    onSearchAlternativeConnection = { alert ->
+                        viewModel.prefillAlternativeConnection(
+                            originName = alert.hubStationName,
+                            destName = alert.destinationName,
+                            earliestDepEpochMs = alert.delayedArrivalEpochMs + 3 * 60_000L
+                        )
+                    },
                     onBuyJourneyInWebShop = { journey ->
                         viewModel.setWebShopPrefill(journey)
                         currentTab = CmeliakTab.WEBSHOP
@@ -497,8 +534,8 @@ private fun CmeliakRoot(
                         viewModel.pinTripGroup(context, group)
                     },
                     onOpenItineraryForTickets = { tickets ->
-                        val model = ItineraryBuilder.fromTickets(tickets, viewModel.getLoadedGraph())
-                        activeItinerary = model to tickets
+                        val (_, applied) = viewModel.buildItineraryForTickets(tickets)
+                        activeItinerary = applied to tickets
                     },
                     onOpenCodeForTickets = { tickets ->
                         quickTicketDialogTickets = tickets
@@ -532,13 +569,62 @@ private fun CmeliakRoot(
                     quickTicketDialogTickets = attachedTickets
                 }
             } else null,
-            onPinToNowBar = if (attachedTickets.size == 1) {
+            onPinToNowBar = if (attachedTickets.isNotEmpty()) {
                 {
                     ensureNotificationPermission()
-                    viewModel.pinTicket(context, attachedTickets.first())
+                    if (attachedTickets.size == 1) {
+                        viewModel.pinTicket(context, attachedTickets.first())
+                    } else {
+                        ActiveTripService.startForParsedTickets(context, attachedTickets, viewModel.getLoadedGraph())
+                    }
+                }
+            } else null,
+            onEditRoute = if (attachedTickets.isNotEmpty()) {
+                {
+                    val (baseModel, _) = viewModel.buildItineraryForTickets(attachedTickets)
+                    val routeKey = RouteOverrideStore.routeKeyForTickets(attachedTickets)
+                    manualRouteEditRequest = PendingRouteEditRequest(
+                        routeKey = routeKey,
+                        tickets = attachedTickets,
+                        baseModel = baseModel,
+                        overlapWarning = null
+                    )
                 }
             } else null,
             onDismiss = { activeItinerary = null }
+        )
+    }
+
+    val activeRouteEdit = manualRouteEditRequest ?: uiState.pendingOverlapPrompt
+    activeRouteEdit?.let { req ->
+        val isFromOverlapPrompt = manualRouteEditRequest == null
+        RouteEditorSheet(
+            routeKey = req.routeKey,
+            baseModel = req.baseModel,
+            initialOverride = viewModel.routeOverrideStore.load(req.routeKey),
+            overlapWarning = req.overlapWarning,
+            graph = viewModel.getLoadedGraph(),
+            onSave = { override ->
+                viewModel.saveRouteOverride(override)
+                if (activeItinerary != null) {
+                    val (_, refreshed) = viewModel.buildItineraryForTickets(req.tickets)
+                    activeItinerary = refreshed to req.tickets
+                }
+            },
+            onReset = {
+                viewModel.clearRouteOverride(req.routeKey)
+                if (activeItinerary != null) {
+                    val (_, refreshed) = viewModel.buildItineraryForTickets(req.tickets)
+                    activeItinerary = refreshed to req.tickets
+                }
+            },
+            onDismiss = {
+                if (isFromOverlapPrompt) {
+                    viewModel.consumeOverlapPrompt()
+                } else {
+                    manualRouteEditRequest = null
+                }
+            }
         )
     }
 
@@ -558,8 +644,8 @@ private fun CmeliakRoot(
             },
             onOpenRouteItinerary = {
                 quickTicketDialogTickets = null
-                val model = ItineraryBuilder.fromTickets(latestTickets, viewModel.getLoadedGraph())
-                activeItinerary = model to latestTickets
+                val (_, applied) = viewModel.buildItineraryForTickets(latestTickets)
+                activeItinerary = applied to latestTickets
             },
             onUpdateSeatNote = { ticketId, note ->
                 viewModel.updateTicketSeatNote(ticketId, note)
@@ -607,18 +693,15 @@ private fun CmeliakRoot(
             smartDelayGpsEnabled = uiState.smartDelayGpsEnabled,
             onToggleSmartDelayGps = { enabled ->
                 if (enabled) {
-                    ensureNotificationPermission()
-                    val hasLoc = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                    if (!hasLoc) {
-                        locationPermissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION
-                            )
-                        )
+                    if (!SmartDelayPrefs.hasAllRequiredPermissions(context)) {
+                        showGpsPermissionDialog = true
+                    } else {
+                        ensureNotificationPermission()
+                        viewModel.setSmartDelayGpsEnabled(true)
                     }
+                } else {
+                    viewModel.setSmartDelayGpsEnabled(false)
                 }
-                viewModel.setSmartDelayGpsEnabled(enabled)
             },
             lockscreenPublicNowBar = uiState.lockscreenPublicNowBar,
             onToggleLockscreenPublicNowBar = viewModel::setLockscreenPublicNowBar,
@@ -655,16 +738,159 @@ private fun CmeliakRoot(
         AdjustDelaySheet(
             pending = pending,
             onApply = { minutes ->
-                viewModel.setNowBarDelay(context, minutes)
+                viewModel.setNowBarDelay(context, minutes, pending.segmentIndex)
                 onConsumeDelayAdjustment()
             },
             onDismiss = onConsumeDelayAdjustment
         )
     }
+
+    if (showGpsPermissionDialog) {
+        GpsPermissionRequiredDialog(
+            onAllPermissionsGranted = {
+                ensureNotificationPermission()
+                viewModel.setSmartDelayGpsEnabled(true)
+                showGpsPermissionDialog = false
+            },
+            onDismiss = { showGpsPermissionDialog = false }
+        )
+    }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GpsPermissionRequiredDialog(
+    onAllPermissionsGranted: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasFine by remember { mutableStateOf(SmartDelayPrefs.hasFineLocation(context)) }
+    var hasBackground by remember { mutableStateOf(SmartDelayPrefs.hasBackgroundLocation(context)) }
+
+    fun refreshPerms() {
+        hasFine = SmartDelayPrefs.hasFineLocation(context)
+        hasBackground = SmartDelayPrefs.hasBackgroundLocation(context)
+        if (hasFine && hasBackground) {
+            onAllPermissionsGranted()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshPerms()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val fineLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        refreshPerms()
+    }
+
+    val backgroundLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        refreshPerms()
+    }
+
+    fun openAppLocationSettings() {
+        runCatching {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null)
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.MyLocation, contentDescription = null) },
+        title = { Text("Vyžaduje sa Presná poloha + Povoliť vždy") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Automatickú GPS kontrolu meškania na zastávkach nie je možné zapnúť bez oboch týchto oprávnení:",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "${if (hasFine) "✅" else "❌"} Presná poloha (GPS)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Približná poloha má odchýlku niekoľko kilometrov – Čmeliak by nedokázal spoľahlivo rozlíšiť, v ktorej zastávke sa vlak nachádza.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "${if (hasBackground) "✅" else "❌"} Poloha vždy povolená (na pozadí)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Kontrola meškania prebieha v čase očakávaného príchodu aj pri zamknutej obrazovke cez Now Bar. Bez „Povoliť vždy“ Android prístup k GPS na pozadí zablokuje. GPS sa pritom zobudí len jednorazovo na pár sekúnd a v šetriči batérie nebeží.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (!hasFine) {
+                Button(
+                    onClick = {
+                        fineLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                        )
+                    }
+                ) {
+                    Text("Povoliť presnú polohu")
+                }
+            } else if (!hasBackground) {
+                Button(
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            // On Android 11+, requesting ACCESS_BACKGROUND_LOCATION opens the system Location settings page directly
+                            backgroundLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                        } else {
+                            openAppLocationSettings()
+                        }
+                    }
+                ) {
+                    Text("Nastaviť „Povoliť vždy“")
+                }
+            } else {
+                Button(onClick = onAllPermissionsGranted) {
+                    Text("Zapnúť kontrolu")
+                }
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (hasFine && !hasBackground) {
+                    TextButton(onClick = { openAppLocationSettings() }) {
+                        Text("Nastavenia appky")
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Zrušiť")
+                }
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AdjustDelaySheet(
     pending: PendingDelayAdjustment,
@@ -672,6 +898,13 @@ private fun AdjustDelaySheet(
     onDismiss: () -> Unit
 ) {
     var minutes by remember(pending) { mutableIntStateOf(pending.suggestedMinutes) }
+    var textInput by remember(pending) { mutableStateOf(pending.suggestedMinutes.toString()) }
+
+    fun updateMinutes(newVal: Int) {
+        val clamped = newVal.coerceIn(0, 240)
+        minutes = clamped
+        textInput = clamped.toString()
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -693,22 +926,30 @@ private fun AdjustDelaySheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Row(
+            OutlinedTextField(
+                value = textInput,
+                onValueChange = { raw ->
+                    val digits = raw.filter { it.isDigit() }.take(3)
+                    textInput = digits
+                    minutes = digits.toIntOrNull()?.coerceIn(0, 240) ?: 0
+                },
+                label = { Text("Meškanie v minútach (0–240)") },
+                suffix = { Text("min") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                FilledTonalButton(onClick = { minutes = (minutes - 5).coerceAtLeast(0) }) { Text("-5m") }
-                FilledTonalButton(onClick = { minutes = (minutes - 1).coerceAtLeast(0) }) { Text("-1m") }
-                Text(
-                    text = "+$minutes min",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-                FilledTonalButton(onClick = { minutes = (minutes + 1).coerceAtMost(240) }) { Text("+1m") }
-                FilledTonalButton(onClick = { minutes = (minutes + 5).coerceAtMost(240) }) { Text("+5m") }
+                FilledTonalButton(onClick = { updateMinutes(minutes - 10) }, enabled = minutes > 0) { Text("-10m") }
+                FilledTonalButton(onClick = { updateMinutes(minutes - 5) }, enabled = minutes > 0) { Text("-5m") }
+                FilledTonalButton(onClick = { updateMinutes(minutes - 1) }, enabled = minutes > 0) { Text("-1m") }
+                FilledTonalButton(onClick = { updateMinutes(minutes + 1) }) { Text("+1m") }
+                FilledTonalButton(onClick = { updateMinutes(minutes + 5) }) { Text("+5m") }
+                FilledTonalButton(onClick = { updateMinutes(minutes + 10) }) { Text("+10m") }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -724,7 +965,7 @@ private fun AdjustDelaySheet(
                     onClick = { onApply(minutes) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Zapísať +${minutes}m")
+                    Text(if (minutes == 0) "Zapísať 0m" else "Zapísať +${minutes}m")
                 }
             }
             Spacer(Modifier.height(10.dp))

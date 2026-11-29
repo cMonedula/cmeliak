@@ -21,21 +21,34 @@ import sk.cmeliak.app.system.CmeliakBackupManager
 import sk.cmeliak.app.system.CmeliakTicketWidget
 import sk.cmeliak.app.tickets.MergeSuggestion
 import sk.cmeliak.app.tickets.ResolvedTripGroup
+import sk.cmeliak.app.tickets.RouteOverrideEngine
+import sk.cmeliak.app.tickets.RouteOverrideStore
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.tickets.TicketRepository
 import sk.cmeliak.app.tickets.TicketTripGroup
+import sk.cmeliak.app.tickets.TripRouteOverride
 import sk.cmeliak.app.trip.ActiveTripService
 import sk.cmeliak.app.trip.AutoNowBarScheduler
 import sk.cmeliak.app.trip.DisruptionRepository
 import sk.cmeliak.app.trip.DisruptionSettings
 import sk.cmeliak.app.trip.LiveNotificationPrefs
+import sk.cmeliak.app.trip.MissedConnectionAlert
 import sk.cmeliak.app.trip.SmartDelayPrefs
 import sk.cmeliak.app.trip.TrainDisruption
 import sk.cmeliak.app.webview.ZsskCredentialStore
 import sk.cmeliak.app.webview.ZsskCredentials
 import java.io.InputStream
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
+
+data class PendingRouteEditRequest(
+    val routeKey: String,
+    val tickets: List<StoredTicket>,
+    val baseModel: ItineraryModel,
+    val overlapWarning: String? = null
+)
 
 data class MainUiState(
     val isLoadingGtfs: Boolean = true,
@@ -58,6 +71,9 @@ data class MainUiState(
     val mergeSuggestion: MergeSuggestion? = null,
     val pinnedTripLabel: String? = null,
     val nowBarDelayMinutes: Int = 0,
+    val nowBarDelayTrainLabel: String? = null,
+    val missedConnectionAlert: MissedConnectionAlert? = null,
+    val pendingOverlapPrompt: PendingRouteEditRequest? = null,
     val autoPinNowBar: Boolean = false,
     val smartDelayGpsEnabled: Boolean = false,
     val lockscreenPublicNowBar: Boolean = true,
@@ -74,6 +90,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val credentialStore = ZsskCredentialStore(app)
     private val favoritesStore = FavoriteRoutesStore(app)
     private val disruptionRepo = DisruptionRepository(app)
+    val routeOverrideStore = RouteOverrideStore(app)
+
+    private var pendingAltSearch: Triple<String, String, Long>? = null
 
     private var graph: GtfsGraph? = null
     private var router: CsaRouter? = null
@@ -108,6 +127,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _uiState.update { it.copy(nowBarDelayMinutes = mins) }
                 }
             }
+            viewModelScope.launch {
+                ActiveTripService.liveDelayTrainLabel.collect { train ->
+                    _uiState.update { it.copy(nowBarDelayTrainLabel = train) }
+                }
+            }
+            viewModelScope.launch {
+                ActiveTripService.missedConnectionAlert.collect { alert ->
+                    _uiState.update { it.copy(missedConnectionAlert = alert) }
+                }
+            }
             refreshDisruptions(force = false)
 
             val (g, r) = gtfsRepo.ensureLoaded()
@@ -129,6 +158,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Re-resolve trip groups now that GTFS is loaded so exact arrival->departure layovers are computed
             refreshTicketsAndGroups()
             refreshDisruptions(force = false)
+            pendingAltSearch?.let { (origName, destName, depMs) ->
+                pendingAltSearch = null
+                prefillAlternativeConnection(origName, destName, depMs)
+            }
         }
     }
 
@@ -398,8 +431,84 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val created = ticketRepo.createTripGroup(ticketIds)
             if (created != null) {
                 refreshTicketsAndGroups()
-                _snackbarEvents.tryEmit("Lístky boli zlúčené do jednej trasy!")
+                val mergedTickets = _uiState.value.tripGroups
+                    .firstOrNull { it.group.id == created.id }
+                    ?.tickets
+                    .orEmpty()
+                val overlap = RouteOverrideEngine.detectOverlap(mergedTickets, graph)
+                if (overlap != null && mergedTickets.size >= 2) {
+                    val baseModel = ItineraryBuilder.fromTickets(mergedTickets, graph)
+                    val routeKey = RouteOverrideStore.routeKeyForTickets(mergedTickets)
+                    _uiState.update {
+                        it.copy(
+                            pendingOverlapPrompt = PendingRouteEditRequest(
+                                routeKey = routeKey,
+                                tickets = mergedTickets,
+                                baseModel = baseModel,
+                                overlapWarning = overlap.reason
+                            )
+                        )
+                    }
+                } else {
+                    _snackbarEvents.tryEmit("Lístky boli zlúčené do jednej trasy!")
+                }
             }
+        }
+    }
+
+    fun consumeOverlapPrompt() {
+        _uiState.update { it.copy(pendingOverlapPrompt = null) }
+    }
+
+    fun buildItineraryForTickets(tickets: List<StoredTicket>): Pair<ItineraryModel, ItineraryModel> {
+        val base = ItineraryBuilder.fromTickets(tickets, graph)
+        val key = RouteOverrideStore.routeKeyForTickets(tickets)
+        val override = routeOverrideStore.load(key)
+        val applied = RouteOverrideEngine.applyOverrides(base, override, graph)
+        return base to applied
+    }
+
+    fun saveRouteOverride(override: TripRouteOverride) {
+        routeOverrideStore.save(override)
+        _snackbarEvents.tryEmit("Upravená trasa uložená (pôvodný lístok ostal nezmenený).")
+    }
+
+    fun clearRouteOverride(routeKey: String) {
+        routeOverrideStore.clear(routeKey)
+        _snackbarEvents.tryEmit("Obnovená pôvodná trasa podľa lístka.")
+    }
+
+    /**
+     * Prefills Search with an alternative connection from a missed transfer hub to the destination
+     * starting right after the delayed train's arrival.
+     */
+    fun prefillAlternativeConnection(originName: String, destName: String, earliestDepEpochMs: Long) {
+        val g = graph
+        if (g == null) {
+            pendingAltSearch = Triple(originName, destName, earliestDepEpochMs)
+            return
+        }
+        val origStop = g.searchStops(originName, 1).firstOrNull()
+        val destStop = g.searchStops(destName, 1).firstOrNull()
+        val zone = ZoneId.of("Europe/Bratislava")
+        val zdt = Instant.ofEpochMilli(earliestDepEpochMs).atZone(zone)
+        _uiState.update {
+            it.copy(
+                origin = origStop ?: it.origin,
+                viaStop = null,
+                destination = destStop ?: it.destination,
+                selectedDate = zdt.toLocalDate(),
+                departureSec = zdt.toLocalTime().toSecondOfDay(),
+                searchByArrival = false
+            )
+        }
+        if (origStop != null && destStop != null) {
+            runSearch()
+            _snackbarEvents.tryEmit(
+                "Hľadám iný prípoj: ${origStop.name} → ${destStop.name} od ${formatGtfsTime(zdt.toLocalTime().toSecondOfDay())}"
+            )
+        } else {
+            _snackbarEvents.tryEmit("Vyber prosím stanice pre náhradný prípoj ($originName → $destName).")
         }
     }
 
@@ -567,13 +676,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setSmartDelayGpsEnabled(enabled: Boolean) {
+    fun setSmartDelayGpsEnabled(enabled: Boolean): Boolean {
+        if (enabled && !SmartDelayPrefs.hasAllRequiredPermissions(getApplication())) {
+            _uiState.update { it.copy(smartDelayGpsEnabled = false) }
+            return false
+        }
         SmartDelayPrefs.setEnabled(getApplication(), enabled)
         _uiState.update { it.copy(smartDelayGpsEnabled = enabled) }
         _snackbarEvents.tryEmit(
             if (enabled) "GPS kontrola meškania na zastávkach zapnutá (mimo šetriča batérie)."
             else "GPS kontrola meškania vypnutá."
         )
+        return true
+    }
+
+    fun refreshSmartDelayGpsPermissionState() {
+        val effective = SmartDelayPrefs.isEnabled(getApplication())
+        if (_uiState.value.smartDelayGpsEnabled != effective) {
+            _uiState.update { it.copy(smartDelayGpsEnabled = effective) }
+        }
     }
 
     fun setLockscreenPublicNowBar(enabled: Boolean) {
@@ -585,13 +706,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun setNowBarDelay(context: Context, minutes: Int) {
+    fun setNowBarDelay(context: Context, minutes: Int, segmentIndex: Int = -1) {
         val clamped = minutes.coerceIn(0, 240)
-        ActiveTripService.setDelay(context, clamped)
-        _uiState.update { it.copy(nowBarDelayMinutes = clamped) }
+        ActiveTripService.setDelay(context, clamped, segmentIndex)
+        if (segmentIndex < 0) {
+            _uiState.update { it.copy(nowBarDelayMinutes = clamped) }
+        }
+        val trainPart = _uiState.value.nowBarDelayTrainLabel?.let { " ($it)" }.orEmpty()
         _snackbarEvents.tryEmit(
-            if (clamped == 0) "Meškanie v Now Bar vynulované."
-            else "Meškanie +$clamped min zapísané do Now Bar."
+            if (clamped == 0) "Meškanie$trainPart vynulované."
+            else "Meškanie$trainPart nastavené na +$clamped min."
         )
     }
 
@@ -599,7 +723,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ActiveTripService.shiftDelay(context, deltaMinutes)
         val next = (_uiState.value.nowBarDelayMinutes + deltaMinutes).coerceIn(0, 240)
         _uiState.update { it.copy(nowBarDelayMinutes = next) }
-        _snackbarEvents.tryEmit("Now Bar posunutý na meškanie +$next min.")
+        val trainPart = _uiState.value.nowBarDelayTrainLabel?.let { " ($it)" }.orEmpty()
+        _snackbarEvents.tryEmit(
+            if (next == 0) "Meškanie$trainPart vynulované."
+            else "Meškanie$trainPart upravené na +$next min."
+        )
     }
 
     fun resetNowBarDelay(context: Context) {

@@ -2,7 +2,7 @@
 
 Rýchla, 100 % offline-first natívna Android aplikácia (Kotlin + Jetpack Compose) pre cestovanie vlakmi po Slovensku.
 
-> **Verejný náhľad (`1.0.0-preview`):** Aplikácia je v aktívnom vývoji a testuje sa v reálnej prevádzke. Predkompilovaný inštalačný balík `.apk` nájdeš v sekcii **[Releases](../../releases)** (pre inštaláciu stačí povoliť inštaláciu z neznámych zdrojov; preview verzie môžu byť podpísané testovacím kľúčom).
+> **Verejný náhľad (`1.0.1-preview`):** Aplikácia je v aktívnom vývoji a testuje sa v reálnej prevádzke. Predkompilovaný inštalačný balík `.apk` nájdeš v sekcii **[Releases](../../releases)** (pre inštaláciu stačí povoliť inštaláciu z neznámych zdrojov; preview verzie môžu byť podpísané testovacím kľúčom).
 
 ---
 
@@ -18,7 +18,7 @@ Rýchla, 100 % offline-first natívna Android aplikácia (Kotlin + Jetpack Compo
 ### 🎫 Vektorová peňaženka lístkov
 - **Multi-import dokladov:** viacstranové PDF, dlhé skladané PNG/JPG obrázky, ZIP balíky zo ZSSK e-shopu aj priame zdieľanie z e-mailu, galérie či správcu súborov (vrátane MIUI/HyperOS).
 - **Krištáľovo čistý vektorový Aztec kód:** presná 1:1 rekonštrukcia bitovej matice (celoobrazovkový režim na 100 % jas + ochrana proti nežiaducemu invertovaniu v *Xiaomi Force Dark Mode*).
-- **Prehľadné zoradenie & zlučovanie ciest:** jasné zvýraznenie najbližšej alebo práve prebiehajúcej cesty, archív uplynutých lístkov, farebne rozlíšené zlučovanie nadväzujúcich lístkov po dňoch s výpočtom prestoja, poznámka k miestu (`💺 Miesto`) a železničný denník štatistík.
+- **Prehľadné zoradenie, zlučovanie & úprava trás:** jasné zvýraznenie najbližšej alebo práve prebiehajúcej cesty, archív uplynutých lístkov, farebne rozlíšené zlučovanie nadväzujúcich lístkov po dňoch, **skracovanie zastávok / nahrádzanie spojov v trase bez zmeny lístka** (s automatickým promptom pri prekrývajúcich sa lístkoch), poznámka k miestu (`💺 Miesto`) a železničný denník štatistík.
 - **Záloha a prenos dát (JSON):** export a bezduplicitná obnova lístkov, zlúčených trás, obľúbených spojení a nastavení (prihlasovacie údaje do ZSSK sa nikdy neexportujú).
 
 ### 📢 Živé mimoriadnosti na trati
@@ -31,9 +31,9 @@ Rýchla, 100 % offline-first natívna Android aplikácia (Kotlin + Jetpack Compo
 - **Offline mapa trasy & „Kde som? (GPS)“:** prehľad zastávok na mape Slovenska s voliteľným sledovaním polohy a rýchlosti na vyžiadanie (vypína sa okamžite po zatvorení, šetrí batériu).
 
 ### 🔔 One UI 9 Now Bar, Live Updates & Widgety
-- **Natívny Android 16/17 Live Update + vylepšený fallback (Android 10–15):** farebné segmenty podľa dopravcov, odpočet po ďalšiu zastávku, 0 % batérie **auto-pripnutie 15 min pred odchodom**, manuálny posun meškania (`+5m / +10m / 0m`) a prepínač súkromia na zamknutej obrazovke.
-- **Voliteľná šetrná GPS kontrola meškania:** v čase očakávaného príchodu jednorazovo overí polohu (nebeží v šetriči batérie, filtruje slabý signál pod 50 % istoty a meškania pod 3 min) a ponúkne schválenie alebo úpravu meškania do Now Bar.
-- **Material You / One UI 9 téma & 3 widgety:** živé prepínanie vzhľadu aplikácie aj widgetov (*Boarding Pass*, *Obľúbená trasa*, *Odchodová tabuľa*) s plnou kompatibilitou od Androidu 10 + export do Samsung Kalendára s natívnou ikonou vláčika.
+- **Natívny Android 16/17 Live Update + vylepšený fallback (Android 10–15):** farebné segmenty podľa dopravcov, odpočet po ďalšiu zastávku, 0 % batérie **auto-pripnutie 15 min pred odchodom**, nezávislé meškanie pre každý spoj s ručným zadaním minút (`-10/-5/-1/+1/+5/+10` aj presné číslo), **upozornenie na ohrozený prípoj** s predvyplnením náhradného vyhľadávania a prepínač súkromia na zamknutej obrazovke.
+- **Voliteľná šetrná GPS kontrola meškania:** v čase očakávaného príchodu jednorazovo overí polohu (vyžaduje Presnú polohu + Polohu vždy povolenú, nebeží v šetriči batérie, filtruje slabý signál pod 50 % istoty a meškania pod 3 min) a ponúkne schválenie alebo úpravu meškania do Now Bar.
+- **Material You / AMOLED / One UI 9 téma & 3 widgety:** živé prepínanie vzhľadu aplikácie aj widgetov (*Boarding Pass*, *Obľúbená trasa*, *Odchodová tabuľa*) vrátane čisto čierneho AMOLED Material režimu s plnou kompatibilitou od Androidu 10 + export do Samsung Kalendára s natívnou ikonou vláčika.
 - **Prístupnosť & tablety:** podpora TalkBack sémantiky, 48 dp dotykové plochy, škálovanie písma do 200 %, rešpektovanie redukcie animácií a dvojstĺpcové rozloženie na tabletoch a skladacích telefónoch.
 
 ---

@@ -13,7 +13,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = System.getenv("CMELIAK_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = System.getenv("CMELIAK_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.0-preview"
+        versionName = System.getenv("CMELIAK_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.1-preview"
 
         vectorDrawables {
             useSupportLibrary = true
