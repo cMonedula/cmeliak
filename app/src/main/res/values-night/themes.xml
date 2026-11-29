@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Sets android:isLightTheme="false" in system Dark Mode so Android System WebView
-         automatically activates Chromium Algorithmic Darkening on predaj.zssk.sk -->
-    <style name="Theme.Cmeliak" parent="android:Theme.Material.NoActionBar" />
+    <!-- Sets android:isLightTheme="false" in system Dark Mode while blocking OEM Force Dark inversion -->
+    <style name="Theme.Cmeliak" parent="android:Theme.Material.NoActionBar">
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
 </resources>

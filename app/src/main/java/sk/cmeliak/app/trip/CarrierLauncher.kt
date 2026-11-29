@@ -12,6 +12,9 @@ enum class Carrier(
     val fullName: String,
     val packages: List<String>,
     val webUrl: String,
+    val brandBgArgb: Long,
+    val brandFgArgb: Long,
+    val brandBorderArgb: Long? = null,
     val usesBuiltInWebShop: Boolean = false
 ) {
     ZSSK(
@@ -20,6 +23,8 @@ enum class Carrier(
         fullName = "ZSSK (IDeme vlakom)",
         packages = listOf("sk.zssk.mobapp.android"),
         webUrl = "https://predaj.zssk.sk/search",
+        brandBgArgb = 0xFFE8540D, // Authentic ZSSK Orange with strong white-text contrast
+        brandFgArgb = 0xFFFFFFFF,
         usesBuiltInWebShop = true
     ),
     REGIOJET(
@@ -27,36 +32,59 @@ enum class Carrier(
         shortLabel = "RegioJet",
         fullName = "RegioJet",
         packages = listOf("cz.studentagency.regiojet"),
-        webUrl = "https://regiojet.sk"
+        webUrl = "https://regiojet.sk",
+        brandBgArgb = 0xFFFFCC00, // Iconic RegioJet Yellow
+        brandFgArgb = 0xFF1A1A1A
     ),
     LEO_EXPRESS(
         id = "leoexpress",
         shortLabel = "Leo Express",
         fullName = "Leo Express",
         packages = listOf("cz.leoexpress.mobile", "com.leoexpress.leoexpress"),
-        webUrl = "https://www.leoexpress.com/sk"
+        webUrl = "https://www.leoexpress.com/sk",
+        brandBgArgb = 0xFF1C1C20, // Iconic Leo Express Black & Gold
+        brandFgArgb = 0xFFF7B500,
+        brandBorderArgb = 0xFFF7B500
     ),
     CD(
         id = "cd",
         shortLabel = "ČD",
         fullName = "České dráhy (Můj vlak)",
         packages = listOf("cz.cd.mujvlak"),
-        webUrl = "https://www.cd.cz/spojeni-a-jizdenka/"
+        webUrl = "https://www.cd.cz/spojeni-a-jizdenka/",
+        brandBgArgb = 0xFF0077C8, // Iconic České dráhy Blue
+        brandFgArgb = 0xFFFFFFFF
     ),
     OEBB(
         id = "oebb",
         shortLabel = "ÖBB",
         fullName = "ÖBB Tickets",
         packages = listOf("at.oebb.ts", "de.hafas.android.oebb"),
-        webUrl = "https://shop.oebbtickets.at/en/ticket"
+        webUrl = "https://shop.oebbtickets.at/en/ticket",
+        brandBgArgb = 0xFFD50027, // Iconic ÖBB Crimson Red
+        brandFgArgb = 0xFFFFFFFF
+    ),
+    MAV(
+        id = "mav",
+        shortLabel = "MÁV / GYSEV",
+        fullName = "MÁV-START / GYSEV",
+        packages = listOf("hu.mavszk.mavapp"),
+        webUrl = "https://jegy.mav.hu",
+        brandBgArgb = 0xFF004B93, // Iconic MÁV Deep Blue
+        brandFgArgb = 0xFFFFFFFF
     ),
     TREZ(
         id = "trez",
         shortLabel = "TREŽ",
         fullName = "Trenčianska elektrická železnica",
         packages = emptyList(),
-        webUrl = "https://www.trezka.sk"
+        webUrl = "https://www.trezka.sk",
+        brandBgArgb = 0xFF8B1E24, // Heritage TREŽ Maroon & Cream
+        brandFgArgb = 0xFFFFF4DC
     );
+
+    val brandBgColorInt: Int
+        get() = brandBgArgb.toInt()
 
     companion object {
         fun fromId(id: String?): Carrier =
@@ -67,7 +95,9 @@ enum class Carrier(
                 agencyId = route?.agencyId.orEmpty(),
                 agencyName = route?.agencyName.orEmpty(),
                 trainCode = trainCode.ifBlank { route?.shortName.orEmpty() },
-                headsign = headsign
+                headsign = headsign,
+                routeDesc = route?.desc.orEmpty(),
+                routeLongName = route?.longName.orEmpty()
             )
         }
 
@@ -75,12 +105,15 @@ enum class Carrier(
             agencyId: String = "",
             agencyName: String = "",
             trainCode: String = "",
-            headsign: String = ""
+            headsign: String = "",
+            routeDesc: String = "",
+            routeLongName: String = ""
         ): Carrier {
             val aid = agencyId.trim()
             val aname = agencyName.lowercase()
-            val code = trainCode.trim().uppercase()
-            val dest = headsign.lowercase()
+            val rawCode = trainCode.trim()
+            val code = rawCode.uppercase()
+            val contextText = "$headsign $routeDesc $routeLongName".lowercase()
 
             // 1. Exact GTFS agency_id / agency_name matching (ŽSR GTFS standard)
             if (aid == "1" || aname.contains("regiojet")) return REGIOJET
@@ -88,17 +121,39 @@ enum class Carrier(
             if (aid == "3" || aname.contains("trenčianska elektrická") || aname.contains("trež") || aname.contains("trezka")) return TREZ
             if (aname.contains("české dráhy") || aname.contains("ceske drahy") || aname.contains("čd")) return CD
             if (aname.contains("öbb") || aname.contains("oebb") || aname.contains("österreich")) return OEBB
+            if (aname.contains("máv") || aname.contains("mav-start") || aname.contains("gysev")) return MAV
 
             // 2. Train-code & cross-border heuristics when ŽSR lists partner trains under agency 0
-            if (code.startsWith("RJ ") || code == "RJ") return REGIOJET
+            // Lowercase "rj " in ŽSR GTFS denotes Railjet (ČD/ÖBB Metropolitan/Hungaria), NOT uppercase "RJ " RegioJet!
+            if (rawCode.startsWith("rj ") || rawCode == "rj") {
+                return if (contextText.contains("wien") || contextText.contains("viedeň") || contextText.contains("sargans") || contextText.contains("graz")) {
+                    OEBB
+                } else {
+                    CD
+                }
+            }
+            if (rawCode.startsWith("RJ ") || rawCode == "RJ") return REGIOJET
             if (code.startsWith("LE ") || code == "LE") return LEO_EXPRESS
-            if (code.startsWith("RJX") || code.startsWith("NJ ")) return OEBB
-            if ((code.startsWith("REX") || code.startsWith("EC ")) &&
-                (dest.contains("wien") || dest.contains("viedeň") || dest.contains("marchegg") || dest.contains("kittsee"))
-            ) {
+            if (code.startsWith("RJX") || code.startsWith("NJ ") || contextText.contains("railjet xpress")) return OEBB
+            if (code.startsWith("SC ") || code.contains("PENDOLINO")) return CD
+
+            val isAustriaRoute = contextText.contains("wien") ||
+                contextText.contains("viedeň") ||
+                contextText.contains("marchegg") ||
+                contextText.contains("kittsee") ||
+                contextText.contains("bruck an der leitha") ||
+                contextText.contains("sargans")
+            if (isAustriaRoute && (code.startsWith("REX") || code.startsWith("RRR") || code.startsWith("EC ") || code.startsWith("R "))) {
                 return OEBB
             }
-            if (code.startsWith("SC ") || code.contains("PENDOLINO")) return CD
+
+            val isHungaryRegional = contextText.contains("hegyeshalom") ||
+                contextText.contains("rajka") ||
+                contextText.contains("győr") ||
+                contextText.contains("gyor")
+            if (isHungaryRegional && (code.startsWith("RRR") || code.startsWith("OS"))) {
+                return MAV
+            }
 
             return ZSSK
         }

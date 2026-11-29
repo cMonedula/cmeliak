@@ -21,10 +21,26 @@ class CsaRouter(private val graph: GtfsGraph) {
         minTransferSec: Int = 180,
         directOnly: Boolean = false,
         maxWalkMeters: Int = 600,
-        exactStopsOnly: Boolean = false
+        exactStopsOnly: Boolean = false,
+        viaStopIndex: Int? = null
     ): SearchResult {
         if (originStopIndex == destStopIndex) {
             return SearchResult(emptyList(), 0.0, 0)
+        }
+        val effectiveVia = viaStopIndex?.takeIf { it != originStopIndex && it != destStopIndex }
+        if (effectiveVia != null) {
+            return searchVia(
+                originStopIndex = originStopIndex,
+                viaStopIndex = effectiveVia,
+                destStopIndex = destStopIndex,
+                date = date,
+                earliestDepSec = earliestDepSec,
+                maxResults = maxResults,
+                minTransferSec = minTransferSec,
+                directOnly = directOnly,
+                maxWalkMeters = maxWalkMeters,
+                exactStopsOnly = exactStopsOnly
+            )
         }
         val t0 = System.nanoTime()
         if (directOnly) {
@@ -64,6 +80,158 @@ class CsaRouter(private val graph: GtfsGraph) {
         )
     }
 
+    /** Finds journeys forced through an intermediate VIA station (either direct through-train or stitched legs). */
+    private fun searchVia(
+        originStopIndex: Int,
+        viaStopIndex: Int,
+        destStopIndex: Int,
+        date: LocalDate,
+        earliestDepSec: Int,
+        maxResults: Int,
+        minTransferSec: Int,
+        directOnly: Boolean,
+        maxWalkMeters: Int,
+        exactStopsOnly: Boolean
+    ): SearchResult {
+        val t0 = System.nanoTime()
+        if (directOnly) {
+            val directVia = findDirectJourneysVia(
+                originStopIndex = originStopIndex,
+                viaStopIndex = viaStopIndex,
+                destStopIndex = destStopIndex,
+                date = date,
+                earliestDepSec = earliestDepSec,
+                maxResults = maxResults
+            )
+            val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
+            return SearchResult(directVia, elapsedMs, graph.trips.size)
+        }
+
+        val connections = getConnectionsForDate(date)
+        val firstHalves = search(
+            originStopIndex = originStopIndex,
+            destStopIndex = viaStopIndex,
+            date = date,
+            earliestDepSec = earliestDepSec,
+            maxResults = (maxResults + 4).coerceAtMost(14),
+            minTransferSec = minTransferSec,
+            directOnly = false,
+            maxWalkMeters = maxWalkMeters,
+            exactStopsOnly = exactStopsOnly,
+            viaStopIndex = null
+        ).journeys
+
+        val stitched = ArrayList<Journey>(maxResults)
+        for (first in firstHalves) {
+            // 1) Check if the last train leg of `first` continues directly through `via` to `dest` (no transfer!)
+            val lastLeg = first.legs.lastOrNull()
+            if (lastLeg is JourneyLeg.TrainLeg) {
+                val continued = tryExtendLegToDestination(lastLeg, destStopIndex)
+                if (continued != null) {
+                    val combinedLegs = first.legs.dropLast(1) + continued
+                    stitched.add(Journey(date = date, legs = combinedLegs))
+                    continue
+                }
+            }
+
+            // 2) Otherwise find the earliest continuation from `via` -> `dest` after arrival + minTransferSec
+            val second = runSingleCsa(
+                connections = connections,
+                origin = viaStopIndex,
+                dest = destStopIndex,
+                date = date,
+                minDepSec = first.arrSec + minTransferSec,
+                minTransferSec = minTransferSec,
+                maxWalkMeters = maxWalkMeters,
+                exactStopsOnly = exactStopsOnly
+            ) ?: continue
+
+            val combinedLegs = first.legs + second.legs
+            if (combinedLegs.count { it is JourneyLeg.TrainLeg } <= 5) {
+                stitched.add(Journey(date = date, legs = combinedLegs))
+            }
+        }
+
+        val dedup = stitched
+            .sortedWith(compareBy({ it.depSec }, { it.arrSec }))
+            .distinctBy { j -> "${j.depSec}_${j.arrSec}_${j.legs.size}" }
+        val filtered = filterDominated(dedup).take(maxResults)
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
+        return SearchResult(
+            journeys = filtered,
+            searchTimeMs = elapsedMs,
+            scannedConnections = connections.size
+        )
+    }
+
+    private fun tryExtendLegToDestination(leg: JourneyLeg.TrainLeg, destStopIndex: Int): JourneyLeg.TrainLeg? {
+        val stops = graph.tripStops.getOrNull(leg.trip.index) ?: return null
+        val boardIdx = stops.indexOfFirst { it.stopIndex == leg.fromStop.index }
+        if (boardIdx < 0) return null
+        val viaIdx = stops.indexOfFirst { it.stopIndex == leg.toStop.index }
+        if (viaIdx <= boardIdx) return null
+        val destIdx = ((viaIdx + 1) until stops.size).firstOrNull { stops[it].stopIndex == destStopIndex } ?: return null
+        val dayShift = leg.depSec - stops[boardIdx].departureSec
+        val fullIntermediates = ((boardIdx + 1)..destIdx).map { s ->
+            val st = stops[s]
+            IntermediateStop(
+                stop = graph.stops[st.stopIndex],
+                arrivalSec = st.arrivalSec + dayShift,
+                departureSec = st.departureSec + dayShift
+            )
+        }
+        return leg.copy(
+            toStop = graph.stops[destStopIndex],
+            arrSec = stops[destIdx].arrivalSec + dayShift,
+            intermediateStops = fullIntermediates
+        )
+    }
+
+    private fun findDirectJourneysVia(
+        originStopIndex: Int,
+        viaStopIndex: Int,
+        destStopIndex: Int,
+        date: LocalDate,
+        earliestDepSec: Int,
+        maxResults: Int
+    ): List<Journey> {
+        val found = ArrayList<Journey>()
+        for (trip in graph.trips) {
+            if (!graph.isServiceActive(trip.serviceId, date)) continue
+            val stops = graph.tripStops[trip.index]
+            var boardIdx = -1
+            var viaIdx = -1
+            var alightIdx = -1
+            for (i in stops.indices) {
+                if (boardIdx < 0 && stops[i].stopIndex == originStopIndex && stops[i].departureSec >= earliestDepSec) {
+                    boardIdx = i
+                } else if (boardIdx >= 0 && viaIdx < 0 && stops[i].stopIndex == viaStopIndex) {
+                    viaIdx = i
+                } else if (viaIdx >= 0 && stops[i].stopIndex == destStopIndex) {
+                    alightIdx = i
+                    break
+                }
+            }
+            if (boardIdx >= 0 && viaIdx > boardIdx && alightIdx > viaIdx) {
+                val intermediates = ((boardIdx + 1)..alightIdx).map { s ->
+                    val st = stops[s]
+                    IntermediateStop(graph.stops[st.stopIndex], st.arrivalSec, st.departureSec)
+                }
+                val leg = JourneyLeg.TrainLeg(
+                    trip = trip,
+                    fromStop = graph.stops[originStopIndex],
+                    toStop = graph.stops[destStopIndex],
+                    depSec = stops[boardIdx].departureSec,
+                    arrSec = stops[alightIdx].arrivalSec,
+                    intermediateStops = intermediates
+                )
+                found.add(Journey(date = date, legs = listOf(leg)))
+            }
+        }
+        found.sortBy { it.depSec }
+        return found.take(maxResults)
+    }
+
     /** Finds journeys arriving at or before latestArrSec (sorted closest to deadline first). */
     fun searchByArrival(
         originStopIndex: Int,
@@ -73,7 +241,8 @@ class CsaRouter(private val graph: GtfsGraph) {
         maxResults: Int = 8,
         directOnly: Boolean = false,
         maxWalkMeters: Int = 600,
-        exactStopsOnly: Boolean = false
+        exactStopsOnly: Boolean = false,
+        viaStopIndex: Int? = null
     ): SearchResult {
         if (originStopIndex == destStopIndex) return SearchResult(emptyList(), 0.0, 0)
         val t0 = System.nanoTime()
@@ -86,7 +255,8 @@ class CsaRouter(private val graph: GtfsGraph) {
             maxResults = 24,
             directOnly = directOnly,
             maxWalkMeters = maxWalkMeters,
-            exactStopsOnly = exactStopsOnly
+            exactStopsOnly = exactStopsOnly,
+            viaStopIndex = viaStopIndex
         )
         val beforeDeadline = allCandidates.journeys
             .filter { it.arrSec <= latestArrSec }

@@ -1,11 +1,20 @@
 package sk.cmeliak.app.ui
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Paint
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.provider.CalendarContract
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Place
@@ -393,18 +403,23 @@ fun RouteItineraryDialog(
     var backProgress by remember { mutableFloatStateOf(0f) }
     var backFromLeft by remember { mutableStateOf(true) }
 
-    PredictiveBackHandler { progressFlow ->
-        try {
-            progressFlow.collect { event ->
-                backProgress = event.progress
-                backFromLeft = event.swipeEdge == BackEventCompat.EDGE_LEFT
-            }
-            backProgress = 0f
+    CompatPredictiveBackHandler(
+        onSimpleBack = {
             if (showFullSchedule) showFullSchedule = false else onDismiss()
-        } catch (_: CancellationException) {
-            backProgress = 0f
+        },
+        onPredictiveBack = { progressFlow ->
+            try {
+                progressFlow.collect { event ->
+                    backProgress = event.progress
+                    backFromLeft = event.swipeEdge == BackEventCompat.EDGE_LEFT
+                }
+                backProgress = 0f
+                if (showFullSchedule) showFullSchedule = false else onDismiss()
+            } catch (_: CancellationException) {
+                backProgress = 0f
+            }
         }
-    }
+    )
 
     val peekScale = 1f - backProgress * 0.10f
     val peekCorner = (backProgress * 28f).dp
@@ -735,20 +750,23 @@ private fun OverviewLegCard(leg: ItineraryLegModel) {
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    Icons.Default.Train,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = leg.trainCode,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                Surface(
+                    shape = RoundedCornerShape(7.dp),
+                    color = Color(leg.carrier.brandBgArgb),
+                    contentColor = Color(leg.carrier.brandFgArgb),
+                    border = leg.carrier.brandBorderArgb?.let { BorderStroke(1.dp, Color(it)) }
+                ) {
+                    Text(
+                        text = leg.trainCode,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
                 if (leg.trainName.isNotBlank()) {
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = leg.trainName,
                         style = MaterialTheme.typography.titleSmall,
@@ -855,11 +873,62 @@ private fun OverviewLegCard(leg: ItineraryLegModel) {
     }
 }
 
+@SuppressLint("MissingPermission")
 @Composable
 private fun FullScheduleScreen(
     model: ItineraryModel,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
+    var trackGps by remember { mutableStateOf(false) }
+    var liveLocation by remember { mutableStateOf<Location?>(null) }
+
+    // On-demand, battery-safe GPS: runs ONLY while this screen is open AND user toggled tracking ON
+    DisposableEffect(trackGps) {
+        if (!trackGps) {
+            liveLocation = null
+            return@DisposableEffect onDispose {}
+        }
+        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasPerm) {
+            Toast.makeText(context, "Povoľ polohu cez tlačidlo GPS na hlavnej obrazovke.", Toast.LENGTH_SHORT).show()
+            trackGps = false
+            return@DisposableEffect onDispose {}
+        }
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null) {
+            trackGps = false
+            return@DisposableEffect onDispose {}
+        }
+        val listener = LocationListener { loc -> liveLocation = loc }
+        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            .filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+        val lastKnown = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+            .maxByOrNull { it.time }
+        if (lastKnown != null) liveLocation = lastKnown
+
+        providers.forEach { p ->
+            runCatching { lm.requestLocationUpdates(p, 5_000L, 50f, listener) }
+        }
+        onDispose {
+            runCatching { lm.removeUpdates(listener) }
+        }
+    }
+
+    val activeRouteStops = remember(model) {
+        model.legs.flatMap { it.allStops }.filter { it.isActiveSegment && it.lat != 0.0 && it.lon != 0.0 }
+    }
+    val nearestInfo = remember(liveLocation, activeRouteStops) {
+        val loc = liveLocation ?: return@remember null
+        val nearest = activeRouteStops.minByOrNull { st ->
+            haversineMeters(loc.latitude, loc.longitude, st.lat, st.lon)
+        } ?: return@remember null
+        val distM = haversineMeters(loc.latitude, loc.longitude, nearest.lat, nearest.lon)
+        val speedKmh = if (loc.hasSpeed()) (loc.speed * 3.6f).toInt().coerceAtLeast(0) else null
+        Triple(nearest.name, distM, speedKmh)
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         // Colored summary top header inspired by ZSSK "Rozpis cesty"
         Surface(
@@ -910,16 +979,54 @@ private fun FullScheduleScreen(
                 .fillMaxWidth(),
             contentPadding = PaddingValues(bottom = 28.dp)
         ) {
-            // Offline Vector GPS Route Map with Slovakia 8-region basemap
+            // Offline Vector GPS Route Map with Slovakia 8-region basemap + optional on-demand GPS dot
             item {
-                OfflineRouteMapCanvas(
-                    legs = model.legs,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(225.dp)
-                        .padding(16.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                )
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    OfflineRouteMapCanvas(
+                        legs = model.legs,
+                        liveLat = liveLocation?.latitude,
+                        liveLon = liveLocation?.longitude,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(225.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = trackGps,
+                            onClick = { trackGps = !trackGps },
+                            leadingIcon = {
+                                Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = {
+                                Text(if (trackGps) "GPS zapnuté" else "Kde som? (GPS)")
+                            }
+                        )
+                        if (trackGps) {
+                            val telemetry = if (nearestInfo != null) {
+                                val (stName, distM, spd) = nearestInfo
+                                val distStr = if (distM >= 1000) String.format(Locale.forLanguageTag("sk-SK"), "%.1f km", distM / 1000.0) else "$distM m"
+                                val spdStr = spd?.let { "$it km/h • " }.orEmpty()
+                                "$spdStr$stName ($distStr)"
+                            } else {
+                                "Hľadám satelity…"
+                            }
+                            Text(
+                                text = telemetry,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
             }
 
             model.legs.forEachIndexed { idx, leg ->
@@ -1141,7 +1248,9 @@ private fun FullTrainTimelineCard(leg: ItineraryLegModel) {
 @Composable
 private fun OfflineRouteMapCanvas(
     legs: List<ItineraryLegModel>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    liveLat: Double? = null,
+    liveLon: Double? = null
 ) {
     val context = LocalContext.current
     val regions = remember { SlovakiaBasemap.loadRegions(context) }
@@ -1308,6 +1417,14 @@ private fun OfflineRouteMapCanvas(
                         drawContext.canvas.nativeCanvas.drawText(p.name, lx, ly, stopPaint)
                     }
                 }
+            }
+
+            // 4. Optional live GPS position dot (on-demand only)
+            if (liveLat != null && liveLon != null) {
+                val liveOffset = toOffset(liveLat, liveLon)
+                drawCircle(Color(0xFF3E91FF).copy(alpha = 0.25f), radius = 14.dp.toPx(), center = liveOffset)
+                drawCircle(Color.White, radius = 7.dp.toPx(), center = liveOffset)
+                drawCircle(Color(0xFF1A73E8), radius = 5.dp.toPx(), center = liveOffset)
             }
         }
 

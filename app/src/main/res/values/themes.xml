@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Cmeliak" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Cmeliak" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Prevent Xiaomi HyperOS / MIUI Force Dark from inverting Compose UI or Aztec ticket codes -->
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
 </resources>

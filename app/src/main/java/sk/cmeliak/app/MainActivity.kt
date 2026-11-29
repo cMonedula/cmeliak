@@ -31,7 +31,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import java.time.LocalDate
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -45,7 +49,12 @@ import sk.cmeliak.app.tickets.FullscreenVectorTicketDialog
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.tickets.TicketVaultScreen
 import sk.cmeliak.app.trip.ActiveTripService
+import sk.cmeliak.app.trip.DisruptionSettings
+import sk.cmeliak.app.trip.DisruptionSourceConfig
+import sk.cmeliak.app.trip.DisruptionSourceSlot
 import sk.cmeliak.app.trip.ZsskLauncher
+import sk.cmeliak.app.ui.DisruptionSettingsSheet
+import sk.cmeliak.app.ui.DisruptionsFeedSheet
 import sk.cmeliak.app.ui.ItineraryBuilder
 import sk.cmeliak.app.ui.ItineraryModel
 import sk.cmeliak.app.ui.MainViewModel
@@ -66,16 +75,26 @@ private enum class CmeliakTab(val title: String) {
     WEBSHOP("E-shop")
 }
 
+private data class PendingDelayAdjustment(
+    val suggestedMinutes: Int,
+    val confidencePercent: Int,
+    val reason: String
+)
+
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
     private var requestedTab by mutableStateOf<CmeliakTab?>(null)
     private var requestedOpenTicketIds by mutableStateOf<List<String>?>(null)
     private var requestedOpenNextTicket by mutableStateOf(false)
+    private var requestedDelayAdjustment by mutableStateOf<PendingDelayAdjustment?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.decorView.isForceDarkAllowed = false
+        }
         handleIncomingTicketIntent(intent)
 
         setContent {
@@ -94,7 +113,9 @@ class MainActivity : ComponentActivity() {
                     forcedOpenTicketIds = requestedOpenTicketIds,
                     onConsumeForcedOpenTicketIds = { requestedOpenTicketIds = null },
                     forcedOpenNextTicket = requestedOpenNextTicket,
-                    onConsumeForcedOpenNextTicket = { requestedOpenNextTicket = false }
+                    onConsumeForcedOpenNextTicket = { requestedOpenNextTicket = false },
+                    pendingDelayAdjustment = requestedDelayAdjustment,
+                    onConsumeDelayAdjustment = { requestedDelayAdjustment = null }
                 )
             }
         }
@@ -112,6 +133,15 @@ class MainActivity : ComponentActivity() {
             requestedOpenNextTicket = true
             return
         }
+        if (intent.action == ActiveTripService.ACTION_OPEN_ADJUST_DELAY) {
+            val mins = intent.getIntExtra(ActiveTripService.EXTRA_DELAY_MINUTES, 0)
+            val conf = intent.getIntExtra(ActiveTripService.EXTRA_DELAY_CONFIDENCE, 0)
+            val reason = intent.getStringExtra(ActiveTripService.EXTRA_DELAY_REASON).orEmpty()
+            if (mins > 0) {
+                requestedDelayAdjustment = PendingDelayAdjustment(mins, conf, reason)
+            }
+            return
+        }
         if (intent.action == ActiveTripService.ACTION_OPEN_TICKETS_FROM_NOW_BAR) {
             val ids = intent.getStringArrayListExtra(ActiveTripService.EXTRA_TICKET_IDS)
             if (!ids.isNullOrEmpty()) {
@@ -120,20 +150,41 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        val uri: Uri? = when (intent.action) {
-            Intent.ACTION_VIEW -> intent.data
+        val incomingUris = LinkedHashSet<Uri>()
+        when (intent.action) {
+            Intent.ACTION_VIEW -> {
+                intent.data?.let { incomingUris.add(it) }
+            }
             Intent.ACTION_SEND -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val extraStream: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
                 } else {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(Intent.EXTRA_STREAM)
                 }
+                extraStream?.let { incomingUris.add(it) }
             }
-            else -> null
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val streams: ArrayList<Uri>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                }
+                streams?.forEach { incomingUris.add(it) }
+            }
         }
-        if (uri != null) {
-            viewModel.importTicketFromUri(uri)
+        // Fallback for Xiaomi / MIUI File Manager & Gallery which sometimes pass URIs only via ClipData
+        if (incomingUris.isEmpty() && (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE || intent.action == Intent.ACTION_VIEW)) {
+            val clip = intent.clipData
+            if (clip != null) {
+                for (i in 0 until clip.itemCount) {
+                    clip.getItemAt(i)?.uri?.let { incomingUris.add(it) }
+                }
+            }
+        }
+        if (incomingUris.isNotEmpty()) {
+            viewModel.importTicketsFromUris(incomingUris.toList())
             requestedTab = CmeliakTab.TICKETS
         }
     }
@@ -150,13 +201,17 @@ private fun CmeliakRoot(
     forcedOpenTicketIds: List<String>?,
     onConsumeForcedOpenTicketIds: () -> Unit,
     forcedOpenNextTicket: Boolean,
-    onConsumeForcedOpenNextTicket: () -> Unit
+    onConsumeForcedOpenNextTicket: () -> Unit,
+    pendingDelayAdjustment: PendingDelayAdjustment?,
+    onConsumeDelayAdjustment: () -> Unit
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     var currentTab by remember { mutableStateOf(CmeliakTab.SEARCH) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showStatsSheet by remember { mutableStateOf(false) }
+    var showDisruptionsSheet by remember { mutableStateOf(false) }
+    var showDisruptionSettingsSheet by remember { mutableStateOf(false) }
     var activeItinerary by remember { mutableStateOf<Pair<ItineraryModel, List<StoredTicket>>?>(null) }
     var quickTicketDialogTickets by remember { mutableStateOf<List<StoredTicket>?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -212,6 +267,18 @@ private fun CmeliakRoot(
         ActivityResultContracts.RequestPermission()
     ) { _ -> }
 
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) viewModel.exportBackupToUri(uri)
+    }
+
+    val backupImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.importBackupFromUri(uri)
+    }
+
     fun ensureNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
@@ -244,6 +311,27 @@ private fun CmeliakRoot(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                    IconButton(onClick = {
+                        viewModel.refreshDisruptions(force = false)
+                        showDisruptionsSheet = true
+                    }) {
+                        val recentCount = uiState.disruptions.count {
+                            System.currentTimeMillis() - it.publishedEpochMs < 6 * 60 * 60_000L
+                        }
+                        if (recentCount > 0) {
+                            BadgedBox(badge = { Badge { Text("$recentCount") } }) {
+                                Icon(
+                                    Icons.Default.Campaign,
+                                    contentDescription = "Mimoriadnosti na trati"
+                                )
+                            }
+                        } else {
+                            Icon(
+                                Icons.Default.Campaign,
+                                contentDescription = "Mimoriadnosti na trati"
+                            )
+                        }
+                    }
                     IconButton(onClick = { showStatsSheet = true }) {
                         Icon(
                             Icons.Default.BarChart,
@@ -274,10 +362,17 @@ private fun CmeliakRoot(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
+            val activeTripsCount = remember(uiState.tickets, uiState.tripGroups) {
+                val now = System.currentTimeMillis()
+                val groupedIds = uiState.tripGroups.flatMap { it.tickets.map { t -> t.id } }.toSet()
+                val activeGroupsCount = uiState.tripGroups.count { !it.isExpired(now) }
+                val activeSinglesCount = uiState.tickets.count { it.id !in groupedIds && !it.isExpired(now) }
+                activeGroupsCount + activeSinglesCount
+            }
             if (uiStyle == AppUiStyle.ONE_UI) {
                 OneUiFloatingPillNavBar(
                     currentTab = currentTab,
-                    ticketCount = uiState.tickets.size,
+                    ticketCount = activeTripsCount,
                     onSelectTab = { currentTab = it }
                 )
             } else {
@@ -294,8 +389,8 @@ private fun CmeliakRoot(
                         icon = {
                             BadgedBox(
                                 badge = {
-                                    if (uiState.tickets.isNotEmpty()) {
-                                        Badge { Text("${uiState.tickets.size}") }
+                                    if (activeTripsCount > 0) {
+                                        Badge { Text("$activeTripsCount") }
                                     }
                                 }
                             ) {
@@ -319,6 +414,7 @@ private fun CmeliakRoot(
                 CmeliakTab.SEARCH -> SearchScreen(
                     uiState = uiState,
                     onSelectOrigin = viewModel::selectOrigin,
+                    onSelectViaStop = viewModel::selectViaStop,
                     onSelectDestination = viewModel::selectDestination,
                     onSwapStops = viewModel::swapStops,
                     onShiftDateDays = viewModel::shiftDateDays,
@@ -328,6 +424,8 @@ private fun CmeliakRoot(
                     onToggleSearchByArrival = viewModel::toggleSearchByArrival,
                     onCycleMaxWalkMeters = viewModel::cycleMaxWalkMeters,
                     onToggleExactStopsOnly = viewModel::toggleExactStopsOnly,
+                    onCycleDiscountProfile = viewModel::cycleDiscountProfile,
+                    onSearchReturnForJourney = viewModel::searchReturnForJourney,
                     onFindNearestStop = {
                         val hasPerm = ContextCompat.checkSelfPermission(
                             context,
@@ -349,6 +447,8 @@ private fun CmeliakRoot(
                         viewModel.pinJourney(context, journey)
                     },
                     onStopNowBar = { viewModel.stopPinnedJourney(context) },
+                    onShiftNowBarDelay = { delta -> viewModel.shiftNowBarDelay(context, delta) },
+                    onResetNowBarDelay = { viewModel.resetNowBarDelay(context) },
                     onBuyJourneyInWebShop = { journey ->
                         viewModel.setWebShopPrefill(journey)
                         currentTab = CmeliakTab.WEBSHOP
@@ -383,6 +483,7 @@ private fun CmeliakRoot(
                     tickets = uiState.tickets,
                     tripGroups = uiState.tripGroups,
                     mergeSuggestion = uiState.mergeSuggestion,
+                    disruptions = uiState.disruptions,
                     onImportTicketUri = viewModel::importTicketFromUri,
                     onDeleteTicket = viewModel::deleteTicket,
                     onCreateTripGroup = viewModel::createTripGroup,
@@ -442,22 +543,26 @@ private fun CmeliakRoot(
     }
 
     quickTicketDialogTickets?.let { tickets ->
-        val header = if (tickets.size > 1) {
-            "${tickets.first().origin} → ${tickets.last().destination}"
+        val latestTickets = tickets.map { t -> uiState.tickets.firstOrNull { it.id == t.id } ?: t }
+        val header = if (latestTickets.size > 1) {
+            "${latestTickets.first().origin} → ${latestTickets.last().destination}"
         } else {
-            tickets.first().title
+            latestTickets.first().title
         }
         FullscreenVectorTicketDialog(
-            tickets = tickets,
+            tickets = latestTickets,
             headerTitle = header,
             onPinCurrentToNowBar = {
                 ensureNotificationPermission()
-                viewModel.pinTicket(context, tickets.first())
+                viewModel.pinTicket(context, latestTickets.first())
             },
             onOpenRouteItinerary = {
                 quickTicketDialogTickets = null
-                val model = ItineraryBuilder.fromTickets(tickets, viewModel.getLoadedGraph())
-                activeItinerary = model to tickets
+                val model = ItineraryBuilder.fromTickets(latestTickets, viewModel.getLoadedGraph())
+                activeItinerary = model to latestTickets
+            },
+            onUpdateSeatNote = { ticketId, note ->
+                viewModel.updateTicketSeatNote(ticketId, note)
             },
             onDismiss = { quickTicketDialogTickets = null }
         )
@@ -471,10 +576,63 @@ private fun CmeliakRoot(
         )
     }
 
+    if (showDisruptionsSheet) {
+        DisruptionsFeedSheet(
+            disruptions = uiState.disruptions,
+            settings = uiState.disruptionSettings,
+            onRefresh = { viewModel.refreshDisruptions(force = true) },
+            onOpenSettings = { showDisruptionSettingsSheet = true },
+            onDismiss = { showDisruptionsSheet = false }
+        )
+    }
+
+    if (showDisruptionSettingsSheet) {
+        DisruptionSettingsSheet(
+            disruptionSettings = uiState.disruptionSettings,
+            disruptionsCount = uiState.disruptions.size,
+            onSave = viewModel::saveDisruptionSettings,
+            onDismiss = { showDisruptionSettingsSheet = false }
+        )
+    }
+
     if (showSettingsSheet) {
         SettingsAndTestSheet(
             uiStyle = uiStyle,
             onChangeUiStyle = onChangeUiStyle,
+            autoPinNowBar = uiState.autoPinNowBar,
+            onToggleAutoPinNowBar = { enabled ->
+                if (enabled) ensureNotificationPermission()
+                viewModel.setAutoPinNowBar(enabled)
+            },
+            smartDelayGpsEnabled = uiState.smartDelayGpsEnabled,
+            onToggleSmartDelayGps = { enabled ->
+                if (enabled) {
+                    ensureNotificationPermission()
+                    val hasLoc = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    if (!hasLoc) {
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                        )
+                    }
+                }
+                viewModel.setSmartDelayGpsEnabled(enabled)
+            },
+            lockscreenPublicNowBar = uiState.lockscreenPublicNowBar,
+            onToggleLockscreenPublicNowBar = viewModel::setLockscreenPublicNowBar,
+            onExportBackup = {
+                backupExportLauncher.launch("cmeliak_backup_${LocalDate.now()}.json")
+            },
+            onImportBackup = {
+                backupImportLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+            },
+            activeDisruptionSourcesCount = uiState.disruptionSettings.activeSources().size,
+            onOpenDisruptionSettings = {
+                showSettingsSheet = false
+                showDisruptionSettingsSheet = true
+            },
             credentials = uiState.zsskCredentials,
             isNowBarActive = uiState.pinnedTripLabel != null,
             feedInfoText = uiState.feedInfoText,
@@ -492,6 +650,85 @@ private fun CmeliakRoot(
             onDismiss = { showSettingsSheet = false }
         )
     }
+
+    pendingDelayAdjustment?.let { pending ->
+        AdjustDelaySheet(
+            pending = pending,
+            onApply = { minutes ->
+                viewModel.setNowBarDelay(context, minutes)
+                onConsumeDelayAdjustment()
+            },
+            onDismiss = onConsumeDelayAdjustment
+        )
+    }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AdjustDelaySheet(
+    pending: PendingDelayAdjustment,
+    onApply: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var minutes by remember(pending) { mutableIntStateOf(pending.suggestedMinutes) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Overené meškanie (istota ${pending.confidencePercent} %)",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (pending.reason.isNotBlank()) {
+                Text(
+                    text = pending.reason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilledTonalButton(onClick = { minutes = (minutes - 5).coerceAtLeast(0) }) { Text("-5m") }
+                FilledTonalButton(onClick = { minutes = (minutes - 1).coerceAtLeast(0) }) { Text("-1m") }
+                Text(
+                    text = "+$minutes min",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
+                FilledTonalButton(onClick = { minutes = (minutes + 1).coerceAtMost(240) }) { Text("+1m") }
+                FilledTonalButton(onClick = { minutes = (minutes + 5).coerceAtMost(240) }) { Text("+5m") }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Ignorovať")
+                }
+                Button(
+                    onClick = { onApply(minutes) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Zapísať +${minutes}m")
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
     }
 }
 
@@ -521,13 +758,13 @@ private fun OneUiFloatingPillNavBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 CmeliakTab.entries.forEach { tab ->
-                    val selected = tab == currentTab
+                    val isTabSelected = tab == currentTab
                     val bgColor by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        targetValue = if (isTabSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                         label = "oneui_nav_bg"
                     )
                     val contentColor by animateColorAsState(
-                        targetValue = if (selected) {
+                        targetValue = if (isTabSelected) {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -538,8 +775,9 @@ private fun OneUiFloatingPillNavBar(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(bgColor)
-                            .clickable {
-                                if (!selected) {
+                            .semantics { selected = isTabSelected }
+                            .clickable(role = Role.Tab) {
+                                if (!isTabSelected) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelectTab(tab)
                                 }
@@ -563,7 +801,7 @@ private fun OneUiFloatingPillNavBar(
                         Text(
                             text = tab.title,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (isTabSelected) FontWeight.Bold else FontWeight.Medium,
                             color = contentColor,
                             maxLines = 1,
                             softWrap = false
@@ -580,6 +818,16 @@ private fun OneUiFloatingPillNavBar(
 private fun SettingsAndTestSheet(
     uiStyle: AppUiStyle,
     onChangeUiStyle: (AppUiStyle) -> Unit,
+    autoPinNowBar: Boolean,
+    onToggleAutoPinNowBar: (Boolean) -> Unit,
+    smartDelayGpsEnabled: Boolean,
+    onToggleSmartDelayGps: (Boolean) -> Unit,
+    lockscreenPublicNowBar: Boolean,
+    onToggleLockscreenPublicNowBar: (Boolean) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    activeDisruptionSourcesCount: Int,
+    onOpenDisruptionSettings: () -> Unit,
     credentials: ZsskCredentials,
     isNowBarActive: Boolean,
     feedInfoText: String,
@@ -736,6 +984,51 @@ private fun SettingsAndTestSheet(
                 zsskSection()
             }
 
+            if (!isOneUi) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
+
+            // Clean 1-line jump to dedicated Disruption RSS/JSON Sources sheet
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(onClick = onOpenDisruptionSettings)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Campaign,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Zdroje mimoriadností (RSS / JSON)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "ZSSK, ČD, ostatní dopravcovia a vlastný hook ($activeDisruptionSourcesCount aktívne)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        Icons.Default.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             Text(
@@ -774,12 +1067,112 @@ private fun SettingsAndTestSheet(
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             Text(
-                "Test dynamickej notifikácie (One UI 9 Now Bar)",
+                "Záloha a prenos dát (JSON)",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                "Spustí fiktívnu 15-minútovú jazdu Os 7313 s odpočtom, progress barom a skratkou na ZSSK – bez potreby kupovať lístok.",
+                "Exportuje lístky (vrátane histórie pre štatistiky), zlúčené trasy, obľúbené spojenia a nastavenia. Heslo do ZSSK sa nikdy neexportuje.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = onExportBackup,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Exportovať", maxLines = 1, softWrap = false)
+                }
+                OutlinedButton(
+                    onClick = onImportBackup,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Obnoviť", maxLines = 1, softWrap = false)
+                }
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+            Text(
+                "One UI 9 Now Bar & Live Updates",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (isOneUi) {
+                OneUiMasterSwitchBar(
+                    title = "Auto-pripnutie lístka 15 min pred odchodom",
+                    checked = autoPinNowBar,
+                    onCheckedChange = onToggleAutoPinNowBar
+                )
+                OneUiMasterSwitchBar(
+                    title = "GPS kontrola meškania na zastávkach (mimo šetriča)",
+                    checked = smartDelayGpsEnabled,
+                    onCheckedChange = onToggleSmartDelayGps
+                )
+                OneUiMasterSwitchBar(
+                    title = "Zobraziť trasu aj na zamknutej obrazovke",
+                    checked = lockscreenPublicNowBar,
+                    onCheckedChange = onToggleLockscreenPublicNowBar
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "Auto-pripnutie lístka 15 min pred odchodom",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(checked = autoPinNowBar, onCheckedChange = onToggleAutoPinNowBar)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "GPS kontrola meškania na zastávkach",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "Jednorazovo overí polohu pri príchode (> 3 min, istota > 50 %, nebeží v šetriči).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = smartDelayGpsEnabled, onCheckedChange = onToggleSmartDelayGps)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Zobraziť trasu na zamknutej obrazovke",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "Po vypnutí sa na zamknutej obrazovke zobrazí len všeobecný stav bez názvov staníc.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = lockscreenPublicNowBar, onCheckedChange = onToggleLockscreenPublicNowBar)
+                }
+            }
+            Text(
+                "Spustí fiktívnu 15-minútovú jazdu s odpočtom, progress barom a skratkou na dopravcu – bez potreby kupovať lístok.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

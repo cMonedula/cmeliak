@@ -1,8 +1,8 @@
 package sk.cmeliak.app.tickets
 
 import android.app.Activity
+import android.os.Build
 import androidx.activity.BackEventCompat
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,11 +46,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import sk.cmeliak.app.trip.DisruptionMatcher
+import sk.cmeliak.app.trip.TrainDisruption
 import sk.cmeliak.app.trip.ZsskLauncher
+import sk.cmeliak.app.ui.CompatPredictiveBackHandler
+import sk.cmeliak.app.ui.isExpandedWidthScreen
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.ceil
 
 @Composable
@@ -57,6 +69,7 @@ fun TicketVaultScreen(
     tickets: List<StoredTicket>,
     tripGroups: List<ResolvedTripGroup>,
     mergeSuggestion: MergeSuggestion?,
+    disruptions: List<TrainDisruption> = emptyList(),
     onImportTicketUri: (android.net.Uri) -> Unit,
     onDeleteTicket: (StoredTicket) -> Unit,
     onCreateTripGroup: (List<String>) -> Unit,
@@ -81,7 +94,37 @@ fun TicketVaultScreen(
     val archivedGroups = remember(tripGroups, now) { tripGroups.filter { it.isExpired(now) } }
     val activeStandalone = remember(standaloneTickets, now) { standaloneTickets.filterNot { it.isExpired(now) } }
     val archivedStandalone = remember(standaloneTickets, now) { standaloneTickets.filter { it.isExpired(now) } }
-    val totalArchived = archivedGroups.size + archivedStandalone.size
+
+    // Unified chronological ordering:
+    // - Active trips: soonest upcoming first -> furthest future last
+    // - Archived trips: most recent past first -> oldest last
+    val activeEntries = remember(activeGroups, activeStandalone) {
+        val entries = buildList<Pair<Long, Any>> {
+            activeGroups.forEach { g ->
+                val dep = g.tickets.minOfOrNull { t -> if (t.departureEpochMillis > 0L) t.departureEpochMillis else Long.MAX_VALUE }
+                    ?: Long.MAX_VALUE
+                add(dep to g)
+            }
+            activeStandalone.forEach { t ->
+                val dep = if (t.departureEpochMillis > 0L) t.departureEpochMillis else Long.MAX_VALUE
+                add(dep to t)
+            }
+        }
+        entries.sortedBy { it.first }.map { it.second }
+    }
+    val archivedEntries = remember(archivedGroups, archivedStandalone) {
+        val entries = buildList<Pair<Long, Any>> {
+            archivedGroups.forEach { g ->
+                val dep = g.tickets.maxOfOrNull { it.departureEpochMillis } ?: 0L
+                add(dep to g)
+            }
+            archivedStandalone.forEach { t ->
+                add(t.departureEpochMillis to t)
+            }
+        }
+        entries.sortedByDescending { it.first }.map { it.second }
+    }
+    val totalArchived = archivedEntries.size
 
     val ticketPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -89,9 +132,13 @@ fun TicketVaultScreen(
         if (uri != null) onImportTicketUri(uri)
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
         Column(
             modifier = Modifier
+                .widthIn(max = 840.dp)
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
@@ -207,33 +254,146 @@ fun TicketVaultScreen(
                 contentPadding = PaddingValues(bottom = 120.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                if (!mergeMode && activeGroups.isNotEmpty()) {
-                    items(activeGroups, key = { "grp_${it.group.id}" }) { resolved ->
-                        TripGroupCard(
-                            resolved = resolved,
-                            onClick = { onOpenItineraryForTickets(resolved.tickets) },
-                            onOpenCode = { onOpenCodeForTickets(resolved.tickets) },
-                            onPinToNowBar = { onPinTripGroupToNowBar(resolved) },
-                            onDissolve = { onDissolveTripGroup(resolved.group.id) }
-                        )
-                    }
-                }
-
-                val listToShow = if (mergeMode) tickets else activeStandalone
-                items(listToShow, key = { it.id }) { ticket ->
-                    val isChecked = ticket.id in selectedForMerge
-                    StandaloneTicketCard(
-                        ticket = ticket,
-                        mergeMode = mergeMode,
-                        isChecked = isChecked,
-                        onToggleCheck = { checked ->
-                            selectedForMerge = if (checked) selectedForMerge + ticket.id else selectedForMerge - ticket.id
-                        },
-                        onClick = { onOpenCodeForTickets(listOf(ticket)) },
-                        onOpenItinerary = { onOpenItineraryForTickets(listOf(ticket)) },
-                        onPinToNowBar = { onPinTicketToNowBar(ticket) },
-                        onDelete = { onDeleteTicket(ticket) }
+                if (mergeMode) {
+                    val dayPalette = listOf(
+                        Color(0xFF3E91FF), // Blue
+                        Color(0xFF2ECC71), // Emerald
+                        Color(0xFFFFB703), // Amber
+                        Color(0xFFAB6BFF), // Purple
+                        Color(0xFFFF6B6B), // Coral
+                        Color(0xFF2EC4B6)  // Teal
                     )
+                    val zone = ZoneId.of("Europe/Bratislava")
+                    val dayHeaderFmt = DateTimeFormatter.ofPattern("EEEE dd.MM.yyyy", Locale.forLanguageTag("sk-SK"))
+
+                    // Group all tickets by calendar day: upcoming days ascending first, then past days descending
+                    val groupedByDay = tickets
+                        .groupBy { t ->
+                            if (t.departureEpochMillis > 0L) {
+                                Instant.ofEpochMilli(t.departureEpochMillis).atZone(zone).toLocalDate()
+                            } else null
+                        }
+                        .entries
+                        .sortedWith(
+                            compareBy<Map.Entry<java.time.LocalDate?, List<StoredTicket>>> { entry ->
+                                val isPast = entry.value.all { it.isExpired(now) }
+                                if (isPast) 1 else 0
+                            }.thenBy { entry ->
+                                val isPast = entry.value.all { it.isExpired(now) }
+                                val ep = entry.value.minOfOrNull { it.departureEpochMillis } ?: Long.MAX_VALUE
+                                if (isPast) -ep else ep
+                            }
+                        )
+
+                    groupedByDay.forEachIndexed { dayIdx, (localDate, dayTickets) ->
+                        val dayColor = dayPalette[dayIdx % dayPalette.size]
+                        val isPastDay = dayTickets.all { it.isExpired(now) }
+                        val dayLabel = localDate?.format(dayHeaderFmt)?.replaceFirstChar { it.uppercase() }
+                            ?: "Neznámy dátum"
+                        val sortedDayTickets = dayTickets.sortedBy {
+                            if (it.departureEpochMillis > 0L) it.departureEpochMillis else Long.MAX_VALUE
+                        }
+
+                        item(key = "merge_day_hdr_${localDate ?: "unknown"}") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = if (dayIdx == 0) 2.dp else 10.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(dayColor)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = dayLabel,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = dayColor
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = dayColor.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = if (isPastDay) "${sortedDayTickets.size} • archív" else "${sortedDayTickets.size} lístk.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = dayColor,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        items(sortedDayTickets, key = { it.id }) { ticket ->
+                            val isChecked = ticket.id in selectedForMerge
+                            StandaloneTicketCard(
+                                ticket = ticket,
+                                mergeMode = true,
+                                isChecked = isChecked,
+                                onToggleCheck = { checked ->
+                                    selectedForMerge = if (checked) selectedForMerge + ticket.id else selectedForMerge - ticket.id
+                                },
+                                onClick = { onOpenCodeForTickets(listOf(ticket)) },
+                                onOpenItinerary = { onOpenItineraryForTickets(listOf(ticket)) },
+                                onPinToNowBar = { onPinTicketToNowBar(ticket) },
+                                onDelete = { onDeleteTicket(ticket) },
+                                disruptions = disruptions,
+                                dayAccentColor = dayColor
+                            )
+                        }
+                    }
+                } else {
+                    itemsIndexed(
+                        items = activeEntries,
+                        key = { _, entry ->
+                            when (entry) {
+                                is ResolvedTripGroup -> "grp_${entry.group.id}"
+                                is StoredTicket -> entry.id
+                                else -> entry.hashCode()
+                            }
+                        }
+                    ) { idx, entry ->
+                        val isNextTrip = idx == 0
+                        when (entry) {
+                            is ResolvedTripGroup -> {
+                                val firstDep = entry.tickets.minOfOrNull { it.departureEpochMillis } ?: 0L
+                                val isInProgress = isNextTrip && firstDep in 1L..now
+                                TripGroupCard(
+                                    resolved = entry,
+                                    isNextTrip = isNextTrip,
+                                    isInProgress = isInProgress,
+                                    isArchived = false,
+                                    onClick = { onOpenItineraryForTickets(entry.tickets) },
+                                    onOpenCode = { onOpenCodeForTickets(entry.tickets) },
+                                    onPinToNowBar = { onPinTripGroupToNowBar(entry) },
+                                    onDissolve = { onDissolveTripGroup(entry.group.id) }
+                                )
+                            }
+                            is StoredTicket -> {
+                                val isInProgress = isNextTrip && entry.departureEpochMillis in 1L..now
+                                StandaloneTicketCard(
+                                    ticket = entry,
+                                    mergeMode = false,
+                                    isChecked = false,
+                                    onToggleCheck = {},
+                                    onClick = { onOpenCodeForTickets(listOf(entry)) },
+                                    onOpenItinerary = { onOpenItineraryForTickets(listOf(entry)) },
+                                    onPinToNowBar = { onPinTicketToNowBar(entry) },
+                                    onDelete = { onDeleteTicket(entry) },
+                                    disruptions = disruptions,
+                                    isNextTrip = isNextTrip,
+                                    isInProgress = isInProgress,
+                                    isArchived = false
+                                )
+                            }
+                        }
+                    }
                 }
 
                 if (!mergeMode && totalArchived > 0) {
@@ -276,26 +436,41 @@ fun TicketVaultScreen(
                     }
 
                     if (showArchive) {
-                        items(archivedGroups, key = { "arch_grp_${it.group.id}" }) { resolved ->
-                            TripGroupCard(
-                                resolved = resolved,
-                                onClick = { onOpenItineraryForTickets(resolved.tickets) },
-                                onOpenCode = { onOpenCodeForTickets(resolved.tickets) },
-                                onPinToNowBar = { onPinTripGroupToNowBar(resolved) },
-                                onDissolve = { onDissolveTripGroup(resolved.group.id) }
-                            )
-                        }
-                        items(archivedStandalone, key = { "arch_${it.id}" }) { ticket ->
-                            StandaloneTicketCard(
-                                ticket = ticket,
-                                mergeMode = false,
-                                isChecked = false,
-                                onToggleCheck = {},
-                                onClick = { onOpenCodeForTickets(listOf(ticket)) },
-                                onOpenItinerary = { onOpenItineraryForTickets(listOf(ticket)) },
-                                onPinToNowBar = { onPinTicketToNowBar(ticket) },
-                                onDelete = { onDeleteTicket(ticket) }
-                            )
+                        items(
+                            items = archivedEntries,
+                            key = { entry ->
+                                when (entry) {
+                                    is ResolvedTripGroup -> "arch_grp_${entry.group.id}"
+                                    is StoredTicket -> "arch_${entry.id}"
+                                    else -> "arch_${entry.hashCode()}"
+                                }
+                            }
+                        ) { entry ->
+                            when (entry) {
+                                is ResolvedTripGroup -> TripGroupCard(
+                                    resolved = entry,
+                                    isNextTrip = false,
+                                    isInProgress = false,
+                                    isArchived = true,
+                                    onClick = { onOpenItineraryForTickets(entry.tickets) },
+                                    onOpenCode = { onOpenCodeForTickets(entry.tickets) },
+                                    onPinToNowBar = { onPinTripGroupToNowBar(entry) },
+                                    onDissolve = { onDissolveTripGroup(entry.group.id) }
+                                )
+                                is StoredTicket -> StandaloneTicketCard(
+                                    ticket = entry,
+                                    mergeMode = false,
+                                    isChecked = false,
+                                    onToggleCheck = {},
+                                    onClick = { onOpenCodeForTickets(listOf(entry)) },
+                                    onOpenItinerary = { onOpenItineraryForTickets(listOf(entry)) },
+                                    onPinToNowBar = { onPinTicketToNowBar(entry) },
+                                    onDelete = { onDeleteTicket(entry) },
+                                    isNextTrip = false,
+                                    isInProgress = false,
+                                    isArchived = true
+                                )
+                            }
                         }
                     }
                 }
@@ -343,14 +518,45 @@ private fun StandaloneTicketCard(
     onClick: () -> Unit,
     onOpenItinerary: () -> Unit,
     onPinToNowBar: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    disruptions: List<TrainDisruption> = emptyList(),
+    dayAccentColor: Color? = null,
+    isNextTrip: Boolean = false,
+    isInProgress: Boolean = false,
+    isArchived: Boolean = false
 ) {
+    val matchedDisruptions = remember(ticket, disruptions) {
+        DisruptionMatcher.matchForTicket(ticket, disruptions)
+    }
+    val cardBg = when {
+        mergeMode && isChecked -> (dayAccentColor ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.22f)
+        isNextTrip -> MaterialTheme.colorScheme.primaryContainer
+        isArchived -> MaterialTheme.colorScheme.surfaceContainerLow
+        else -> MaterialTheme.colorScheme.surfaceContainer
+    }
+    val fgMain = when {
+        isNextTrip -> MaterialTheme.colorScheme.onPrimaryContainer
+        isArchived -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val fgSub = when {
+        isNextTrip -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isArchived) 0.72f else 1f)
+    }
+    val iconTint = if (isNextTrip) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
+
+    val a11yTicketText = buildString {
+        if (isNextTrip) append(if (isInProgress) "Práve prebiehajúca cesta. " else "Najbližšia cesta. ")
+        if (isArchived) append("Archivovaný lístok. ")
+        append("Lístok ${ticket.title.replace("→", "do")}. ")
+        if (ticket.validFromDisplay.isNotBlank()) append("Platnosť ${ticket.validFromDisplay}. ")
+        if (ticket.trainsSummary.isNotBlank()) append("Vlaky ${ticket.trainsSummary}. ")
+        if (ticket.seatNote.isNotBlank()) append("Miesto ${ticket.seatNote}. ")
+        if (matchedDisruptions.isNotEmpty()) append("Pozor, mimoriadnosť na trati.")
+    }
+
     ElevatedCard(
-        colors = if (mergeMode && isChecked) {
-            CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        } else {
-            CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-        },
+        colors = CardDefaults.elevatedCardColors(containerColor = cardBg),
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier
             .fillMaxWidth()
@@ -359,7 +565,39 @@ private fun StandaloneTicketCard(
                 if (mergeMode) onToggleCheck(!isChecked) else onClick()
             }
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        ) {
+            if (dayAccentColor != null) {
+                Box(
+                    modifier = Modifier
+                        .width(6.dp)
+                        .fillMaxHeight()
+                        .background(dayAccentColor)
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(14.dp)
+            ) {
+                if (isNextTrip && !mergeMode) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    ) {
+                        Text(
+                            text = if (isInProgress) "Práve prebieha" else "Najbližšia cesta",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -371,11 +609,18 @@ private fun StandaloneTicketCard(
                     )
                     Spacer(Modifier.width(4.dp))
                 }
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = a11yTicketText
+                        }
+                ) {
                     Text(
                         text = ticket.title,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = fgMain
                     )
                     val meta = listOfNotNull(
                         ticket.validFromDisplay.takeIf { it.isNotBlank() },
@@ -386,7 +631,7 @@ private fun StandaloneTicketCard(
                         Text(
                             text = meta,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = if (isNextTrip) fgMain else if (isArchived) fgSub else MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -395,35 +640,61 @@ private fun StandaloneTicketCard(
                         Icon(
                             Icons.Default.Map,
                             contentDescription = "Prehľad a rozpis cesty",
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = iconTint
                         )
                     }
                     IconButton(onClick = onPinToNowBar) {
                         Icon(
                             Icons.Default.NotificationsActive,
                             contentDescription = "Pripnúť do Now Bar",
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = iconTint
                         )
                     }
                     IconButton(onClick = onDelete) {
                         Icon(
                             Icons.Default.Delete,
                             contentDescription = "Odstrániť",
-                            tint = MaterialTheme.colorScheme.error
+                            tint = if (isNextTrip) fgMain.copy(alpha = 0.8f) else MaterialTheme.colorScheme.error
                         )
                     }
                 }
             }
-            if (ticket.priceDisplay.isNotBlank() || ticket.documentNumber.isNotBlank()) {
+            if (matchedDisruptions.isNotEmpty()) {
+                val alert = matchedDisruptions.first()
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text(
+                            text = alert.shortBadge(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Text(
+                            text = alert.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            maxLines = 2
+                        )
+                    }
+                }
+            }
+            if (ticket.seatNote.isNotBlank() || ticket.priceDisplay.isNotBlank() || ticket.documentNumber.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = listOfNotNull(
+                        ticket.seatNote.takeIf { it.isNotBlank() }?.let { "💺 $it" },
                         ticket.priceDisplay.takeIf { it.isNotBlank() },
                         ticket.documentNumber.takeIf { it.isNotBlank() }?.let { "TČ $it" }
                     ).joinToString("  •  "),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = fgSub
                 )
+            }
             }
         }
     }
@@ -432,14 +703,33 @@ private fun StandaloneTicketCard(
 @Composable
 private fun TripGroupCard(
     resolved: ResolvedTripGroup,
+    isNextTrip: Boolean = false,
+    isInProgress: Boolean = false,
+    isArchived: Boolean = false,
     onClick: () -> Unit,
     onOpenCode: () -> Unit,
     onPinToNowBar: () -> Unit,
     onDissolve: () -> Unit
 ) {
+    val containerColor = when {
+        isNextTrip -> MaterialTheme.colorScheme.primaryContainer
+        isArchived -> MaterialTheme.colorScheme.surfaceContainerLow
+        else -> MaterialTheme.colorScheme.surfaceContainer
+    }
+    val fgMain = when {
+        isNextTrip -> MaterialTheme.colorScheme.onPrimaryContainer
+        isArchived -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val fgSub = when {
+        isNextTrip -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (isArchived) 0.72f else 1f)
+    }
+    val iconTint = if (isNextTrip) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
+
     ElevatedCard(
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer
+            containerColor = containerColor
         ),
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier
@@ -448,6 +738,21 @@ private fun TripGroupCard(
             .clickable(onClick = onClick)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
+            if (isNextTrip) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                ) {
+                    Text(
+                        text = if (isInProgress) "Práve prebieha" else "Najbližšia cesta",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -455,15 +760,27 @@ private fun TripGroupCard(
                 Icon(
                     Icons.Default.Route,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    tint = iconTint
                 )
                 Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics(mergeDescendants = true) {
+                            val prefix = when {
+                                isNextTrip && isInProgress -> "Práve prebiehajúca zlúčená trasa. "
+                                isNextTrip -> "Najbližšia zlúčená trasa. "
+                                isArchived -> "Archivovaná trasa. "
+                                else -> "Zlúčená trasa. "
+                            }
+                            contentDescription = "$prefix${resolved.combinedTitle.replace("→", "do")}, ${resolved.tickets.size} lístky, ${resolved.viaHubsSummary}, ${resolved.firstDepartureDisplay}"
+                        }
+                ) {
                     Text(
                         text = resolved.combinedTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = fgMain
                     )
                     val subtitle = listOfNotNull(
                         "${resolved.tickets.size} lístky",
@@ -473,34 +790,34 @@ private fun TripGroupCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        color = fgSub
                     )
                 }
                 IconButton(onClick = onOpenCode) {
                     Icon(
                         Icons.Default.ConfirmationNumber,
                         contentDescription = "Zobraziť Aztec kódy",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = iconTint
                     )
                 }
                 IconButton(onClick = onPinToNowBar) {
                     Icon(
                         Icons.Default.NotificationsActive,
                         contentDescription = "Pripnúť trasu do Now Bar",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = iconTint
                     )
                 }
                 IconButton(onClick = onDissolve) {
                     Icon(
                         Icons.Default.LinkOff,
                         contentDescription = "Rozdeliť trasu späť na samostatné lístky",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = fgSub
                     )
                 }
             }
 
             Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f))
+            HorizontalDivider(color = fgMain.copy(alpha = 0.14f))
             Spacer(Modifier.height(8.dp))
 
             resolved.tickets.forEachIndexed { idx, t ->
@@ -508,7 +825,7 @@ private fun TripGroupCard(
                 Text(
                     text = "${idx + 1}. ${t.title}  •  $timePart (${t.trainsSummary.ifBlank { t.travelClass }})",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = fgMain
                 )
                 if (idx < resolved.tickets.lastIndex) {
                     val next = resolved.tickets[idx + 1]
@@ -525,7 +842,7 @@ private fun TripGroupCard(
                     Text(
                         text = layoverText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                        color = fgSub,
                         modifier = Modifier.padding(vertical = 2.dp)
                     )
                 }
@@ -540,30 +857,48 @@ fun FullscreenVectorTicketDialog(
     headerTitle: String,
     onPinCurrentToNowBar: () -> Unit,
     onOpenRouteItinerary: (() -> Unit)? = null,
+    onUpdateSeatNote: (String, String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val hostView = LocalView.current
+    val isWide = isExpandedWidthScreen()
     var activeIndex by remember(tickets) { mutableIntStateOf(0) }
     val ticket = tickets.getOrElse(activeIndex) { tickets.first() }
+    var editingSeat by remember(ticket.id) { mutableStateOf(false) }
+    var seatDraft by remember(ticket.id, ticket.seatNote) { mutableStateOf(ticket.seatNote) }
     val bits = remember(ticket.id, ticket.matrixBitsBase64) { ticket.decodeMatrix() }
     var scale by remember(ticket.id) { mutableFloatStateOf(1f) }
     var offsetX by remember(ticket.id) { mutableFloatStateOf(0f) }
     var offsetY by remember(ticket.id) { mutableFloatStateOf(0f) }
     var isPureFullscreen by remember(ticket.id) { mutableStateOf(false) }
 
-    // Android 17 Predictive Back peek state
+    // Android 14+ Predictive Back peek state (with classic BackHandler fallback on API 29-33)
     var backProgress by remember { mutableFloatStateOf(0f) }
     var backFromLeft by remember { mutableStateOf(true) }
 
-    DisposableEffect(Unit) {
+    // Prevent Xiaomi HyperOS / MIUI Force Dark Mode from inverting the white Aztec quiet zone!
+    DisposableEffect(hostView) {
+        val prevForceDark = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            hostView.isForceDarkAllowed
+        } else true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            hostView.isForceDarkAllowed = false
+        }
         val window = (context as? Activity)?.window
         val prevBrightness = window?.attributes?.screenBrightness ?: -1f
         if (window != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.decorView.isForceDarkAllowed = false
+            }
             val lp = window.attributes
             lp.screenBrightness = 1.0f
             window.attributes = lp
         }
         onDispose {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                hostView.isForceDarkAllowed = prevForceDark
+            }
             if (window != null) {
                 val lp = window.attributes
                 lp.screenBrightness = prevBrightness
@@ -572,22 +907,27 @@ fun FullscreenVectorTicketDialog(
         }
     }
 
-    PredictiveBackHandler { progressFlow ->
-        try {
-            progressFlow.collect { event ->
-                backProgress = event.progress
-                backFromLeft = event.swipeEdge == BackEventCompat.EDGE_LEFT
+    CompatPredictiveBackHandler(
+        onSimpleBack = {
+            if (isPureFullscreen) isPureFullscreen = false else onDismiss()
+        },
+        onPredictiveBack = { progressFlow ->
+            try {
+                progressFlow.collect { event ->
+                    backProgress = event.progress
+                    backFromLeft = event.swipeEdge == BackEventCompat.EDGE_LEFT
+                }
+                backProgress = 0f
+                if (isPureFullscreen) {
+                    isPureFullscreen = false
+                } else {
+                    onDismiss()
+                }
+            } catch (_: CancellationException) {
+                backProgress = 0f
             }
-            backProgress = 0f
-            if (isPureFullscreen) {
-                isPureFullscreen = false
-            } else {
-                onDismiss()
-            }
-        } catch (_: CancellationException) {
-            backProgress = 0f
         }
-    }
+    )
 
     // Fullscreen overlay inside edge-to-edge root with live Predictive Back peek transform
     val peekScale = 1f - backProgress * 0.10f
@@ -671,22 +1011,16 @@ fun FullscreenVectorTicketDialog(
                     }
                 }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+                val aztecCard: @Composable (Modifier) -> Unit = { cardModifier ->
                     Surface(
                         color = Color.White,
                         shape = RoundedCornerShape(16.dp),
                         shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
+                        modifier = cardModifier
                             .clip(RoundedCornerShape(16.dp))
+                            .semantics {
+                                contentDescription = "Aztec kód lístka ${ticket.title}. Ťuknutím zobrazíš na celú obrazovku."
+                            }
                             .pointerInput(ticket.id) {
                                 detectTapGestures(onTap = { isPureFullscreen = true })
                             }
@@ -725,17 +1059,64 @@ fun FullscreenVectorTicketDialog(
                             )
                         }
                     }
+                }
 
+                val detailsColumn: @Composable ColumnScope.() -> Unit = {
                     OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = ticket.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = ticket.title,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AssistChip(
+                                    onClick = {
+                                        seatDraft = ticket.seatNote
+                                        editingSeat = !editingSeat
+                                    },
+                                    label = {
+                                        Text(
+                                            if (ticket.seatNote.isNotBlank()) "💺 ${ticket.seatNote}" else "💺 Miesto",
+                                            maxLines = 1
+                                        )
+                                    }
+                                )
+                            }
+                            if (editingSeat) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = seatDraft,
+                                        onValueChange = { seatDraft = it },
+                                        label = { Text("Vozeň / miesto (napr. Voz. 355, m. 42)") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Button(
+                                        onClick = {
+                                            onUpdateSeatNote(ticket.id, seatDraft)
+                                            editingSeat = false
+                                        }
+                                    ) {
+                                        Text("OK")
+                                    }
+                                }
+                            }
+                            if (ticket.seatNote.isNotBlank() && !editingSeat) {
+                                DetailRow("Kde sedím", ticket.seatNote)
+                            }
                             if (ticket.validFromDisplay.isNotBlank()) {
                                 DetailRow("Platnosť od", ticket.validFromDisplay)
                             }
@@ -790,7 +1171,7 @@ fun FullscreenVectorTicketDialog(
                     ) {
                         FilledTonalIconButton(
                             onClick = onPinCurrentToNowBar,
-                            modifier = Modifier.size(44.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 Icons.Default.NotificationsActive,
@@ -808,6 +1189,40 @@ fun FullscreenVectorTicketDialog(
                                 Text("Rozpis cesty", maxLines = 1, softWrap = false)
                             }
                         }
+                    }
+                }
+
+                if (isWide) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 24.dp, vertical = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        aztecCard(Modifier.weight(0.45f))
+                        Column(
+                            modifier = Modifier
+                                .weight(0.55f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            content = detailsColumn
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .navigationBarsPadding()
+                            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        aztecCard(Modifier.fillMaxWidth())
+                        detailsColumn()
                     }
                 }
             }
