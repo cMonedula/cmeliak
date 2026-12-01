@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="calendar_ics" path="calendar/" />
+    <cache-path name="pending_imports" path="pending_imports/" />
 </paths>

@@ -1,5 +1,7 @@
 package sk.cmeliak.app.trip
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -85,5 +87,125 @@ class SmartDelayEstimatorTest {
             gps = GpsSample(lat = 48.300, lon = 19.100, accuracyMeters = 25f, speedMps = 20f, ageMs = 2_000L)
         )
         assertNull(offTrack)
+    }
+
+    @Test
+    fun respectsCustomConfidenceThreshold() {
+        // accuracy=150m (-25), age=20s (-15), speed=null (-5) => 55% confidence
+        val mediumGps = GpsSample(lat = 48.545, lon = 19.402, accuracyMeters = 150f, speedMps = null, ageMs = 20_000L)
+        val rejected = SmartDelayEstimator.estimate(
+            stops = sampleStops,
+            targetStopIndex = 3,
+            nowMs = min(45),
+            currentAppliedDelayMinutes = 0,
+            gps = mediumGps,
+            minConfidencePercent = 70
+        )
+        assertNull(rejected)
+
+        val accepted = SmartDelayEstimator.estimate(
+            stops = sampleStops,
+            targetStopIndex = 3,
+            nowMs = min(45),
+            currentAppliedDelayMinutes = 0,
+            gps = mediumGps,
+            minConfidencePercent = 50
+        )
+        assertNotNull(accepted)
+        assertEquals(55, accepted!!.confidencePercent)
+    }
+
+    @Test
+    fun respectsCustomMinDelayMinutesThreshold() {
+        // 2 minutes past Detva departure (min 26 -> min 28) while still right at Detva
+        val gpsAtDetva = GpsSample(lat = 48.545, lon = 19.402, accuracyMeters = 15f, speedMps = 0f, ageMs = 2_000L)
+        val rejected = SmartDelayEstimator.estimate(
+            stops = sampleStops,
+            targetStopIndex = 2,
+            nowMs = min(28),
+            currentAppliedDelayMinutes = 0,
+            gps = gpsAtDetva,
+            phase = DelayCheckPhase.DEPARTURE_STUCK,
+            minDelayMinutes = 5,
+            minConfidencePercent = 50
+        )
+        assertNull(rejected)
+
+        val accepted = SmartDelayEstimator.estimate(
+            stops = sampleStops,
+            targetStopIndex = 2,
+            nowMs = min(28),
+            currentAppliedDelayMinutes = 0,
+            gps = gpsAtDetva,
+            phase = DelayCheckPhase.DEPARTURE_STUCK,
+            minDelayMinutes = 2,
+            minConfidencePercent = 50
+        )
+        assertNotNull(accepted)
+        assertEquals(2, accepted!!.estimatedTotalDelayMinutes)
+    }
+
+    @Test
+    fun detectsDepartureDelayAtBoardingStopWhenStillAtStation() {
+        val gpsAtOrigin = GpsSample(lat = 48.332, lon = 19.667, accuracyMeters = 20f, speedMps = 0f, ageMs = 2_000L)
+        val est = SmartDelayEstimator.estimate(
+            stops = sampleStops,
+            targetStopIndex = 0,
+            nowMs = min(6),
+            currentAppliedDelayMinutes = 0,
+            gps = gpsAtOrigin,
+            phase = DelayCheckPhase.DEPARTURE_STUCK,
+            minDelayMinutes = 4,
+            minConfidencePercent = 50
+        )
+        assertNotNull(est)
+        assertEquals(6, est!!.estimatedTotalDelayMinutes)
+        assertEquals("Lučenec", est.expectedStopName)
+        assertEquals("Lučenec", est.nearestActualStopName)
+    }
+
+    @Test
+    fun buildCheckScheduleGeneratesArrivalAndDepartureChecksWithSegmentDelay() {
+        val spec = LiveTripSpec(
+            originName = "Lučenec",
+            destinationName = "Banská Bystrica",
+            segments = listOf(
+                LiveSegment("R 916", "Lučenec", "Banská Bystrica", min(0), min(75), 0xFFFF671F.toInt(), false)
+            ),
+            stops = sampleStops.map { it.copy(segmentIndex = 0) },
+            segmentDelays = mapOf(0 to 5)
+        )
+        val schedule = SmartDelayEstimator.buildCheckSchedule(spec, minDelayMinutes = 3)
+        // Boarding stop Lučenec: no ARRIVAL, has DEPARTURE (min 0+5=5) & DEPARTURE_STUCK (min 0+5+3=8)
+        assertFalse(schedule.any { it.stopName == "Lučenec" && it.phase == DelayCheckPhase.ARRIVAL })
+        assertEquals(
+            min(5),
+            schedule.first { it.stopName == "Lučenec" && it.phase == DelayCheckPhase.DEPARTURE }.triggerEpochMs
+        )
+        assertEquals(
+            min(8),
+            schedule.first { it.stopName == "Lučenec" && it.phase == DelayCheckPhase.DEPARTURE_STUCK }.triggerEpochMs
+        )
+
+        // Intermediate stop Zvolen os.st. (arr 45, dep 55 + delay 5): ARRIVAL at 50, DEPARTURE at 60, STUCK at 63
+        assertEquals(
+            min(50),
+            schedule.first { it.stopName == "Zvolen os.st." && it.phase == DelayCheckPhase.ARRIVAL }.triggerEpochMs
+        )
+        assertEquals(
+            min(60),
+            schedule.first { it.stopName == "Zvolen os.st." && it.phase == DelayCheckPhase.DEPARTURE }.triggerEpochMs
+        )
+        assertEquals(
+            min(63),
+            schedule.first { it.stopName == "Zvolen os.st." && it.phase == DelayCheckPhase.DEPARTURE_STUCK }.triggerEpochMs
+        )
+
+        // Terminal stop Banská Bystrica: ARRIVAL at 75+5=80, no DEPARTURE or STUCK
+        assertEquals(
+            min(80),
+            schedule.first { it.stopName == "Banská Bystrica" && it.phase == DelayCheckPhase.ARRIVAL }.triggerEpochMs
+        )
+        assertFalse(schedule.any { it.stopName == "Banská Bystrica" && it.phase != DelayCheckPhase.ARRIVAL })
     }
 }

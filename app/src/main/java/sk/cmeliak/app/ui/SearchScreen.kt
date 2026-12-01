@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Accessible
 import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
@@ -48,9 +51,12 @@ import sk.cmeliak.app.trip.MissedConnectionAlert
 import sk.cmeliak.app.trip.TrainDisruption
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private enum class StopPickTarget { ORIGIN, VIA, DESTINATION }
 
@@ -63,15 +69,23 @@ fun SearchScreen(
     onSelectDestination: (Stop) -> Unit,
     onSwapStops: () -> Unit,
     onShiftDateDays: (Long) -> Unit,
+    onSelectDate: (LocalDate) -> Unit = {},
     onResetNow: () -> Unit,
     onShiftTimeMinutes: (Int) -> Unit,
+    onSelectTimeMinutes: (Int, Int) -> Unit = { _, _ -> },
     onToggleDirectOnly: () -> Unit,
     onToggleSearchByArrival: () -> Unit,
     onCycleMaxWalkMeters: () -> Unit,
     onToggleExactStopsOnly: () -> Unit,
+    onUpdateSearchFilters: ((SearchFilterOptions) -> SearchFilterOptions) -> Unit = {},
+    onResetSearchFilters: () -> Unit = {},
+    onSetReturnTripEnabled: (Boolean) -> Unit = {},
+    onSelectReturnDate: (LocalDate) -> Unit = {},
+    onSelectReturnTimeMinutes: (Int, Int) -> Unit = { _, _ -> },
     onCycleDiscountProfile: () -> Unit,
     onSearchReturnForJourney: (Journey) -> Unit,
     onFindNearestStop: () -> Unit,
+    onFindNearestStopForTarget: (Boolean, Boolean) -> Unit = { _, _ -> onFindNearestStop() },
     onPinJourneyToNowBar: (Journey) -> Unit,
     onStopNowBar: () -> Unit,
     onShiftNowBarDelay: (Int) -> Unit = {},
@@ -91,8 +105,19 @@ fun SearchScreen(
     var departureBoardStop by remember { mutableStateOf<Stop?>(null) }
     var inspectingStationInfo by remember { mutableStateOf<Stop?>(null) }
     var showCustomDelayDialog by remember { mutableStateOf(false) }
+    var showAdvancedSheet by remember { mutableStateOf(false) }
+    var pickingDateForReturn by remember { mutableStateOf<Boolean?>(null) }
+    var pickingTimeForReturn by remember { mutableStateOf<Boolean?>(null) }
+    var viewingReturnResults by remember { mutableStateOf(false) }
     val isWide = isExpandedWidthScreen()
     val largeFont = isLargeFontScale()
+    val filters = uiState.searchFilters
+    val activeAdvancedCount = remember(filters, uiState.returnTripEnabled) {
+        filters.countActiveAdvancedFilters(uiState.returnTripEnabled)
+    }
+    LaunchedEffect(uiState.returnTripEnabled) {
+        if (!uiState.returnTripEnabled) viewingReturnResults = false
+    }
 
     Column(
         modifier = Modifier
@@ -172,7 +197,7 @@ fun SearchScreen(
 
                         Spacer(Modifier.height(10.dp))
 
-                        // Date & Time quick controls with 48dp accessible touch targets & FlowRow wrap on large fonts
+                        // Date & Time quick controls + tap-to-pick exact calendar/clock
                         val dateFmt = remember { DateTimeFormatter.ofPattern("EEE d. M.", Locale.forLanguageTag("sk-SK")) }
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -186,10 +211,21 @@ fun SearchScreen(
                                 ) {
                                     Icon(Icons.Default.ChevronLeft, contentDescription = "Predchádzajúci deň")
                                 }
-                                Text(
-                                    text = uiState.selectedDate.format(dateFmt),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
+                                AssistChip(
+                                    onClick = { pickingDateForReturn = false },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
+                                    label = {
+                                        Text(
+                                            text = uiState.selectedDate.format(dateFmt),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    },
+                                    modifier = Modifier.semantics {
+                                        contentDescription = "Zvolený dátum ${uiState.selectedDate.format(dateFmt)}. Ťuknutím otvoríš kalendár"
+                                    }
                                 )
                                 IconButton(
                                     onClick = { onShiftDateDays(1) },
@@ -209,7 +245,7 @@ fun SearchScreen(
                                     modifier = Modifier.semantics { contentDescription = "Posunúť čas o hodinu skôr" }
                                 )
                                 AssistChip(
-                                    onClick = onResetNow,
+                                    onClick = { pickingTimeForReturn = false },
                                     label = {
                                         Text(
                                             formatGtfsTime(uiState.departureSec),
@@ -217,7 +253,7 @@ fun SearchScreen(
                                         )
                                     },
                                     modifier = Modifier.semantics {
-                                        contentDescription = "Zvolený čas ${formatGtfsTime(uiState.departureSec)}. Ťuknutím nastaviť aktuálny čas"
+                                        contentDescription = "Zvolený čas ${formatGtfsTime(uiState.departureSec)}. Ťuknutím nastavíš presný čas"
                                     }
                                 )
                                 AssistChip(
@@ -228,13 +264,53 @@ fun SearchScreen(
                             }
                         }
 
+                        if (uiState.returnTripEnabled) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Návrat:",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                AssistChip(
+                                    onClick = { pickingDateForReturn = true },
+                                    label = { Text(uiState.returnDate.format(dateFmt)) }
+                                )
+                                AssistChip(
+                                    onClick = { pickingTimeForReturn = true },
+                                    label = { Text(formatGtfsTime(uiState.returnDepartureSec), fontWeight = FontWeight.Bold) }
+                                )
+                                Spacer(Modifier.weight(1f))
+                                IconButton(
+                                    onClick = { onSetReturnTripEnabled(false) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Zrušiť spiatočnú cestu", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+
                         Spacer(Modifier.height(6.dp))
 
-                        // Search mode filters + VIA + ZSSK Discount + Offline Station Departure Board
+                        // Clean primary filter bar with Rozšírené možnosti entry point
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            item {
+                                FilterChip(
+                                    selected = uiState.searchByArrival,
+                                    onClick = onToggleSearchByArrival,
+                                    label = { Text(if (uiState.searchByArrival) "Príchod do" else "Odchod od") },
+                                    modifier = Modifier.semantics {
+                                        stateDescription = if (uiState.searchByArrival) "Vyhľadávanie podľa času príchodu" else "Vyhľadávanie podľa času odchodu"
+                                    }
+                                )
+                            }
                             item {
                                 FilterChip(
                                     selected = uiState.viaStop != null,
@@ -267,49 +343,22 @@ fun SearchScreen(
                             }
                             item {
                                 FilterChip(
-                                    selected = uiState.searchByArrival,
-                                    onClick = onToggleSearchByArrival,
-                                    label = { Text(if (uiState.searchByArrival) "Príchod do" else "Odchod od") },
-                                    modifier = Modifier.semantics {
-                                        stateDescription = if (uiState.searchByArrival) "Vyhľadávanie podľa času príchodu" else "Vyhľadávanie podľa času odchodu"
-                                    }
-                                )
-                            }
-                            item {
-                                FilterChip(
-                                    selected = uiState.directOnly,
-                                    onClick = onToggleDirectOnly,
-                                    label = { Text("Len priame") },
-                                    modifier = Modifier.semantics {
-                                        stateDescription = if (uiState.directOnly) "Zapnuté, len priame spoje" else "Vypnuté, aj s prestupmi"
-                                    }
-                                )
-                            }
-                            item {
-                                FilterChip(
-                                    selected = uiState.exactStopsOnly,
-                                    onClick = onToggleExactStopsOnly,
-                                    label = { Text("Len z uvedených bodov") },
-                                    modifier = Modifier.semantics {
-                                        stateDescription = if (uiState.exactStopsOnly) "Zapnuté" else "Vypnuté"
-                                    }
-                                )
-                            }
-                            item {
-                                FilterChip(
-                                    selected = uiState.maxWalkMeters != 600,
-                                    onClick = onCycleMaxWalkMeters,
+                                    selected = activeAdvancedCount > 0,
+                                    onClick = { showAdvancedSheet = true },
                                     leadingIcon = {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.DirectionsWalk,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
+                                        Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                                     },
                                     label = {
                                         Text(
-                                            if (uiState.maxWalkMeters == 0) "Pešo: 0 m" else "Pešo max ${uiState.maxWalkMeters} m"
+                                            if (activeAdvancedCount > 0) {
+                                                "Rozšírené ($activeAdvancedCount)"
+                                            } else {
+                                                "Rozšírené možnosti"
+                                            }
                                         )
+                                    },
+                                    modifier = Modifier.semantics {
+                                        stateDescription = if (activeAdvancedCount > 0) "Aktívne rozšírené filtre: $activeAdvancedCount" else "Štandardné vyhľadávanie"
                                     }
                                 )
                             }
@@ -564,8 +613,22 @@ fun SearchScreen(
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val res = uiState.lastSearchResult
-                    if (res == null) {
+                    val activeRes = if (uiState.returnTripEnabled && viewingReturnResults) {
+                        uiState.lastReturnSearchResult
+                    } else {
+                        uiState.lastSearchResult
+                    }
+                    if (uiState.returnTripEnabled && uiState.lastSearchResult != null) {
+                        item {
+                            ReturnResultsDirectionTabs(
+                                outboundCount = uiState.lastSearchResult.journeys.size,
+                                returnCount = uiState.lastReturnSearchResult?.journeys?.size ?: 0,
+                                viewingReturn = viewingReturnResults,
+                                onSelectReturn = { viewingReturnResults = it }
+                            )
+                        }
+                    }
+                    if (activeRes == null) {
                         item {
                             OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                                 Column(
@@ -586,11 +649,11 @@ fun SearchScreen(
                             }
                         }
                     } else {
-                        item { SearchResultsHeaderRow(res = res, largeFont = largeFont) }
-                        if (res.journeys.isEmpty()) {
+                        item { SearchResultsHeaderRow(res = activeRes, largeFont = largeFont) }
+                        if (activeRes.journeys.isEmpty()) {
                             item { EmptySearchResultsCard(uiState.feedInfoText) }
                         } else {
-                            items(res.journeys) { journey ->
+                            items(activeRes.journeys) { journey ->
                                 JourneyCard(
                                     journey = journey,
                                     discountProfile = uiState.discountProfile,
@@ -613,7 +676,23 @@ fun SearchScreen(
             ) {
                 item { searchControlsBlock() }
 
-                uiState.lastSearchResult?.let { res ->
+                val activeRes = if (uiState.returnTripEnabled && viewingReturnResults) {
+                    uiState.lastReturnSearchResult
+                } else {
+                    uiState.lastSearchResult
+                }
+                if (uiState.returnTripEnabled && uiState.lastSearchResult != null) {
+                    item {
+                        ReturnResultsDirectionTabs(
+                            outboundCount = uiState.lastSearchResult.journeys.size,
+                            returnCount = uiState.lastReturnSearchResult?.journeys?.size ?: 0,
+                            viewingReturn = viewingReturnResults,
+                            onSelectReturn = { viewingReturnResults = it }
+                        )
+                    }
+                }
+
+                activeRes?.let { res ->
                     item { SearchResultsHeaderRow(res = res, largeFont = largeFont) }
 
                     if (res.journeys.isEmpty()) {
@@ -645,6 +724,13 @@ fun SearchScreen(
         StopPickerSheet(
             title = pickerTitle,
             searchStops = searchStops,
+            onPickNearestStop = {
+                onFindNearestStopForTarget(
+                    target == StopPickTarget.ORIGIN,
+                    target == StopPickTarget.VIA
+                )
+                pickTarget = null
+            },
             onSelect = { stop ->
                 when (target) {
                     StopPickTarget.ORIGIN -> onSelectOrigin(stop)
@@ -654,6 +740,92 @@ fun SearchScreen(
                 pickTarget = null
             },
             onDismiss = { pickTarget = null }
+        )
+    }
+
+    pickingDateForReturn?.let { isReturn ->
+        val currentLocal = if (isReturn) uiState.returnDate else uiState.selectedDate
+        val initialMillis = currentLocal.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val dateState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { pickingDateForReturn = null },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val ms = dateState.selectedDateMillis
+                        if (ms != null) {
+                            val chosen = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                            if (isReturn) onSelectReturnDate(chosen) else onSelectDate(chosen)
+                        }
+                        pickingDateForReturn = null
+                    }
+                ) {
+                    Text("Použiť")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingDateForReturn = null }) {
+                    Text("Zrušiť")
+                }
+            }
+        ) {
+            DatePicker(state = dateState)
+        }
+    }
+
+    pickingTimeForReturn?.let { isReturn ->
+        val baseSec = if (isReturn) uiState.returnDepartureSec else uiState.departureSec
+        val timeState = rememberTimePickerState(
+            initialHour = (baseSec / 3600).coerceIn(0, 23),
+            initialMinute = ((baseSec % 3600) / 60).coerceIn(0, 59),
+            is24Hour = true
+        )
+        AlertDialog(
+            onDismissRequest = { pickingTimeForReturn = null },
+            title = { Text(if (isReturn) "Čas návratu" else "Čas cesty") },
+            text = { TimePicker(state = timeState) },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!isReturn) {
+                        TextButton(
+                            onClick = {
+                                onResetNow()
+                                pickingTimeForReturn = null
+                            }
+                        ) {
+                            Text("Teraz")
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            if (isReturn) {
+                                onSelectReturnTimeMinutes(timeState.hour, timeState.minute)
+                            } else {
+                                onSelectTimeMinutes(timeState.hour, timeState.minute)
+                            }
+                            pickingTimeForReturn = null
+                        }
+                    ) {
+                        Text("Použiť")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingTimeForReturn = null }) {
+                    Text("Zrušiť")
+                }
+            }
+        )
+    }
+
+    if (showAdvancedSheet) {
+        AdvancedSearchOptionsSheet(
+            filters = filters,
+            returnTripEnabled = uiState.returnTripEnabled,
+            onUpdateFilters = onUpdateSearchFilters,
+            onToggleReturnTrip = onSetReturnTripEnabled,
+            onResetDefaults = onResetSearchFilters,
+            onDismiss = { showAdvancedSheet = false }
         )
     }
 
@@ -1194,6 +1366,7 @@ private fun JourneyCard(
         append("trvanie $durStr, $transfersA11y, ")
         if (trainSummaryA11y.isNotBlank()) append("vlaky $trainSummaryA11y, ")
         append(tariff.formatAccessibleDescription())
+        if (journey.isWheelchairAccessible) append(", bezbariérový spoj")
         if (matchedDisruptions.isNotEmpty()) append(". Pozor, hlásená mimoriadnosť na trati")
     }
 
@@ -1312,6 +1485,21 @@ private fun JourneyCard(
                             softWrap = false,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
+                    }
+                    if (journey.isWheelchairAccessible) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Accessible,
+                                contentDescription = "Bezbariérový spoj",
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    .size(15.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1544,6 +1732,7 @@ private fun TrainBadge(leg: JourneyLeg.TrainLeg) {
 private fun StopPickerSheet(
     title: String,
     searchStops: (String) -> List<Stop>,
+    onPickNearestStop: () -> Unit = {},
     onSelect: (Stop) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1567,7 +1756,15 @@ private fun StopPickerSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
+            AssistChip(
+                onClick = onPickNearestStop,
+                leadingIcon = {
+                    Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+                label = { Text("Použiť najbližšiu stanicu (GPS)") }
+            )
+            Spacer(Modifier.height(6.dp))
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(results, key = { it.id }) { stop ->
                     ListItem(
@@ -1587,5 +1784,302 @@ private fun StopPickerSheet(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReturnResultsDirectionTabs(
+    outboundCount: Int,
+    returnCount: Int,
+    viewingReturn: Boolean,
+    onSelectReturn: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        FilterChip(
+            selected = !viewingReturn,
+            onClick = { onSelectReturn(false) },
+            label = { Text("Cesta tam ($outboundCount)") },
+            modifier = Modifier.weight(1f)
+        )
+        FilterChip(
+            selected = viewingReturn,
+            onClick = { onSelectReturn(true) },
+            label = { Text("Spiatočná cesta ($returnCount)") },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AdvancedSearchOptionsSheet(
+    filters: SearchFilterOptions,
+    returnTripEnabled: Boolean,
+    onUpdateFilters: ((SearchFilterOptions) -> SearchFilterOptions) -> Unit,
+    onToggleReturnTrip: (Boolean) -> Unit,
+    onResetDefaults: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                "Rozšírené možnosti vyhľadávania",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+
+            // Return trip & transfer section
+            Text(
+                "Prestupy a trasa",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+            SwitchSettingRow(
+                title = "Spiatočná cesta",
+                subtitle = "Vyhľadať zároveň aj spoje naspäť",
+                checked = returnTripEnabled,
+                onCheckedChange = onToggleReturnTrip
+            )
+            SwitchSettingRow(
+                title = "Iba priame spojenie",
+                checked = filters.effectiveDirectOnly,
+                onCheckedChange = { direct ->
+                    onUpdateFilters {
+                        it.copy(
+                            directOnly = direct,
+                            maxTransfers = if (direct) 0 else it.maxTransfers.coerceAtLeast(1)
+                        )
+                    }
+                }
+            )
+            Text("Maximálny počet prestupov", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                (0..4).forEach { count ->
+                    FilterChip(
+                        selected = filters.effectiveMaxTransfers == count,
+                        onClick = {
+                            onUpdateFilters {
+                                it.copy(
+                                    maxTransfers = count,
+                                    directOnly = count == 0
+                                )
+                            }
+                        },
+                        label = { Text("$count") }
+                    )
+                }
+            }
+
+            Text(
+                "Čas na prestup: od ${filters.minTransferMinutes} min do ${
+                    if (filters.maxTransferMinutes >= 60) "${filters.maxTransferMinutes / 60} hod" else "${filters.maxTransferMinutes} min"
+                }",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            Text("Minimálne čakanie", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                SearchFilterOptions.MIN_TRANSFER_PRESETS.forEach { mins ->
+                    FilterChip(
+                        selected = filters.minTransferMinutes == mins,
+                        onClick = {
+                            onUpdateFilters {
+                                it.copy(
+                                    minTransferMinutes = mins,
+                                    maxTransferMinutes = it.maxTransferMinutes.coerceAtLeast(mins)
+                                )
+                            }
+                        },
+                        label = { Text("$mins min") }
+                    )
+                }
+            }
+            Text("Maximálne čakanie", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                SearchFilterOptions.MAX_TRANSFER_PRESETS.forEach { mins ->
+                    val label = if (mins >= 60) "${mins / 60} hod" else "$mins min"
+                    FilterChip(
+                        selected = filters.maxTransferMinutes == mins,
+                        onClick = {
+                            onUpdateFilters {
+                                it.copy(
+                                    maxTransferMinutes = mins,
+                                    minTransferMinutes = it.minTransferMinutes.coerceAtMost(mins)
+                                )
+                            }
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            SwitchSettingRow(
+                title = "Len z uvedených staníc",
+                subtitle = "Nepoužiť peší prechod pri štarte ani v cieli",
+                checked = filters.exactStopsOnly,
+                onCheckedChange = { exact -> onUpdateFilters { it.copy(exactStopsOnly = exact) } }
+            )
+
+            HorizontalDivider()
+
+            // Walking transfer section (200 m .. 1400 m in 200 m increments)
+            Text(
+                "Peší prechod",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+            SwitchSettingRow(
+                title = "Povoliť peší prechod",
+                subtitle = "Medzi blízkymi stanicami (napr. Zvolen os.st. ↔ Zvolen mesto)",
+                checked = filters.allowWalkTransfers,
+                onCheckedChange = { allow -> onUpdateFilters { it.copy(allowWalkTransfers = allow) } }
+            )
+            if (filters.allowWalkTransfers) {
+                Text(
+                    "Max. pešia vzdialenosť: ${filters.maxWalkMeters} m",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                Slider(
+                    value = filters.maxWalkMeters.coerceIn(200, 1400).toFloat(),
+                    onValueChange = { raw ->
+                        val snapped = ((raw / 200f).roundToInt() * 200).coerceIn(200, 1400)
+                        onUpdateFilters { it.copy(maxWalkMeters = snapped) }
+                    },
+                    valueRange = 200f..1400f,
+                    steps = 5
+                )
+            }
+
+            HorizontalDivider()
+
+            // Accessibility section
+            Text(
+                "Služby vo vlaku",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+            SwitchSettingRow(
+                title = "Preprava osôb na vozíku",
+                subtitle = "Len bezbariérové spoje podľa dát ŽSR",
+                checked = filters.wheelchairOnly,
+                onCheckedChange = { wc -> onUpdateFilters { it.copy(wheelchairOnly = wc) } }
+            )
+
+            HorizontalDivider()
+
+            // Train types section
+            val allSelected = filters.allowedCategories.size == TrainCategory.entries.size
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "Typy spojov",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                TextButton(
+                    onClick = {
+                        onUpdateFilters {
+                            it.copy(
+                                allowedCategories = if (allSelected) emptySet() else TrainCategory.entries.toSet()
+                            )
+                        }
+                    }
+                ) {
+                    Text(if (allSelected) "Zrušiť výber" else "Označiť všetko")
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TrainCategory.entries.forEach { cat ->
+                    val checked = cat in filters.allowedCategories
+                    FilterChip(
+                        selected = checked,
+                        onClick = {
+                            onUpdateFilters {
+                                val next = if (checked) it.allowedCategories - cat else it.allowedCategories + cat
+                                it.copy(allowedCategories = next)
+                            }
+                        },
+                        leadingIcon = if (checked) {
+                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        label = { Text("${cat.titleSk} (${cat.codeLabel})") }
+                    )
+                }
+            }
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onResetDefaults,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Obnoviť predvolené", maxLines = 1)
+                }
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Hotovo")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchSettingRow(
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

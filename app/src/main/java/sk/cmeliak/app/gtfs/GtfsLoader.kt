@@ -25,7 +25,8 @@ object GtfsLoader {
             val routeId: String,
             val serviceId: String,
             val headsign: String,
-            val shortName: String
+            val shortName: String,
+            val wheelchairAccessible: Boolean
         )
         val rawTrips = ArrayList<RawTrip>(2500)
 
@@ -173,6 +174,7 @@ object GtfsLoader {
                                 val sIdx = col["service_id"] ?: 2
                                 val hIdx = col["trip_headsign"] ?: 3
                                 val snIdx = col["trip_short_name"] ?: 4
+                                val wcIdx = col["wheelchair_accessible"] ?: -1
                                 reader.forEachCsvRow { row ->
                                     if (row.size > sIdx) {
                                         rawTrips.add(
@@ -181,7 +183,8 @@ object GtfsLoader {
                                                 routeId = row[rIdx],
                                                 serviceId = row[sIdx],
                                                 headsign = row.getOrElse(hIdx) { "" },
-                                                shortName = row.getOrElse(snIdx) { "" }
+                                                shortName = row.getOrElse(snIdx) { "" },
+                                                wheelchairAccessible = wcIdx in row.indices && row[wcIdx].trim() == "1"
                                             )
                                         )
                                     }
@@ -246,7 +249,8 @@ object GtfsLoader {
                     route = route,
                     serviceId = rt.serviceId,
                     headsign = rt.headsign,
-                    shortName = rt.shortName
+                    shortName = rt.shortName,
+                    wheelchairAccessible = rt.wheelchairAccessible
                 )
             )
             tripIdToIndex[rt.id] = idx
@@ -270,7 +274,7 @@ object GtfsLoader {
             list
         }
 
-        // Precompute walking footpaths between nearby stations (<= 1100 m, e.g. Zvolen os.st. <-> Zvolen mesto)
+        // Precompute walking footpaths between nearby stations (<= 1400 m, e.g. Zvolen os.st. <-> Zvolen mesto)
         val footpaths = Array(stops.size) { ArrayList<Footpath>() }
         for (i in stops.indices) {
             val a = stops[i]
@@ -278,9 +282,9 @@ object GtfsLoader {
             for (j in i + 1 until stops.size) {
                 val b = stops[j]
                 if (b.lat == 0.0) continue
-                if (abs(a.lat - b.lat) > 0.012 || abs(a.lon - b.lon) > 0.018) continue
+                if (abs(a.lat - b.lat) > 0.016 || abs(a.lon - b.lon) > 0.025) continue
                 val dist = haversineMeters(a.lat, a.lon, b.lat, b.lon)
-                if (dist in 1..1100) {
+                if (dist in 1..1400) {
                     val walkSec = maxOf(180, (dist / 1.15).toInt() + 90)
                     footpaths[i].add(Footpath(b.index, walkSec, dist))
                     footpaths[j].add(Footpath(a.index, walkSec, dist))

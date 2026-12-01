@@ -31,7 +31,8 @@ data class TripInfo(
     val route: RouteInfo,
     val serviceId: String,
     val headsign: String,
-    val shortName: String
+    val shortName: String,
+    val wheelchairAccessible: Boolean = false
 )
 
 data class StopTimeEntry(
@@ -203,6 +204,11 @@ data class Journey(
     val transfersCount: Int get() = (legs.count { it is JourneyLeg.TrainLeg } - 1).coerceAtLeast(0)
     val origin: Stop get() = legs.first().fromStop
     val destination: Stop get() = legs.last().toStop
+    val isWheelchairAccessible: Boolean
+        get() {
+            val trainLegs = legs.filterIsInstance<JourneyLeg.TrainLeg>()
+            return trainLegs.isNotEmpty() && trainLegs.all { it.trip.wheelchairAccessible }
+        }
 }
 
 data class StationDeparture(

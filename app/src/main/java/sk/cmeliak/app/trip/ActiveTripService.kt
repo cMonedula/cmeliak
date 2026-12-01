@@ -2,6 +2,7 @@ package sk.cmeliak.app.trip
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,10 +11,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.location.Location
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -26,7 +29,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +39,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 import org.json.JSONArray
@@ -238,11 +245,14 @@ class ActiveTripService : Service() {
     private var activeSpec: LiveTripSpec? = null
     private val checkedStopKeys = HashSet<String>()
     private val notifiedMissedConnKeys = HashSet<String>()
+    private val gpsCheckMutex = Mutex()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
         tickerJob?.cancel()
+        cancelGpsAlarm()
+        isRunning = false
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -251,7 +261,9 @@ class ActiveTripService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 tickerJob?.cancel()
+                cancelGpsAlarm()
                 activeSpec = null
+                isRunning = false
                 _liveDelayMinutes.value = 0
                 _liveDelayTrainLabel.value = null
                 _missedConnectionAlert.value = null
@@ -272,6 +284,7 @@ class ActiveTripService : Service() {
                 val nm = getSystemService(NotificationManager::class.java)
                 nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
                 nm.notify(NOTIFICATION_ID, buildRichNotification(updated, now))
+                scheduleNextGpsAlarm(updated, now)
                 return START_REDELIVER_INTENT
             }
             ACTION_SET_DELAY -> {
@@ -289,6 +302,7 @@ class ActiveTripService : Service() {
                 val nm = getSystemService(NotificationManager::class.java)
                 nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
                 nm.notify(NOTIFICATION_ID, buildRichNotification(updated, now))
+                scheduleNextGpsAlarm(updated, now)
                 return START_REDELIVER_INTENT
             }
             ACTION_RESET_DELAY -> {
@@ -299,10 +313,32 @@ class ActiveTripService : Service() {
                 val nm = getSystemService(NotificationManager::class.java)
                 nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
                 nm.notify(NOTIFICATION_ID, buildRichNotification(updated, now))
+                scheduleNextGpsAlarm(updated, now)
                 return START_REDELIVER_INTENT
             }
             ACTION_DISMISS_DELAY_SUGGESTION -> {
                 getSystemService(NotificationManager::class.java).cancel(DELAY_SUGGEST_NOTIFICATION_ID)
+                return START_REDELIVER_INTENT
+            }
+            ACTION_GPS_CHECK_TICK -> {
+                val current = activeSpec ?: return START_NOT_STICKY
+                val now = System.currentTimeMillis()
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, buildRichNotification(current, now))
+                if (!current.isDemo) {
+                    serviceScope.launch {
+                        maybeRunScheduledGpsDelayCheck(current, System.currentTimeMillis())
+                    }
+                }
+                return START_REDELIVER_INTENT
+            }
+            ACTION_REFRESH_GPS_TRACKING -> {
+                val current = activeSpec ?: return START_NOT_STICKY
+                val now = System.currentTimeMillis()
+                startForegroundCompat(buildRichNotification(current, now))
+                if (!current.isDemo) {
+                    scheduleNextGpsAlarm(current, now)
+                }
                 return START_REDELIVER_INTENT
             }
         }
@@ -315,12 +351,17 @@ class ActiveTripService : Service() {
         }
 
         activeSpec = spec
+        isRunning = true
         checkedStopKeys.clear()
         notifiedMissedConnKeys.clear()
         _missedConnectionAlert.value = null
         ensureChannel()
-        val initialNotification = buildRichNotification(spec, System.currentTimeMillis())
-        startForeground(NOTIFICATION_ID, initialNotification)
+        val nowStart = System.currentTimeMillis()
+        val initialNotification = buildRichNotification(spec, nowStart)
+        startForegroundCompat(initialNotification)
+        if (!spec.isDemo) {
+            scheduleNextGpsAlarm(spec, nowStart)
+        }
 
         tickerJob?.cancel()
         tickerJob = serviceScope.launch {
@@ -335,11 +376,13 @@ class ActiveTripService : Service() {
                 nm.notify(NOTIFICATION_ID, updated)
 
                 if (!current.isDemo) {
-                    maybeRunArrivalGpsDelayCheck(current, now)
+                    maybeRunScheduledGpsDelayCheck(current, now)
                 }
 
                 val resolved = LiveTripTimeline.resolve(current, now)
                 if (now > resolved.tripEndMs + 10 * 60_000L) {
+                    cancelGpsAlarm()
+                    isRunning = false
                     nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
                     nm.cancel(MISSED_CONNECTION_NOTIFICATION_ID)
                     _liveDelayMinutes.value = 0
@@ -352,6 +395,19 @@ class ActiveTripService : Service() {
             }
         }
         return START_REDELIVER_INTENT
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val fgsType = if (SmartDelayPrefs.isEnabled(this) && SmartDelayPrefs.hasFineLocation(this)) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            }
+            startForeground(NOTIFICATION_ID, notification, fgsType)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
     }
 
     private fun ensureChannel() {
@@ -388,85 +444,209 @@ class ActiveTripService : Service() {
         nm.createNotificationChannel(missedConnChannel)
     }
 
-    /**
-     * Wakes GPS briefly (single fix, 12s timeout) ONLY when crossing a stop's expected arrival time,
-     * ONLY if the user enabled Smart GPS Delay checks AND granted BOTH Precise + Always Background Location,
-     * and NEVER in Battery Saver mode.
-     */
-    private suspend fun maybeRunArrivalGpsDelayCheck(spec: LiveTripSpec, nowMs: Long) {
-        if (!SmartDelayPrefs.isEnabled(this)) return
-        val pm = getSystemService(PowerManager::class.java)
-        if (pm?.isPowerSaveMode == true) return
-        if (!SmartDelayPrefs.hasAllRequiredPermissions(this)) return
-
-        val resolved = LiveTripTimeline.resolve(spec, nowMs)
-        val activeSegIdx = resolved.activeSegmentIndex ?: return
-        val activeSeg = resolved.activeSegment ?: return
-        if (activeSeg.isTransfer) return
-
-        // Only evaluate stops belonging to the CURRENT train segment (never carry over between trains!)
-        val legStopsRaw = spec.stops.filter { LiveTripTimeline.resolveStopSegmentIndex(it, spec.segments) == activeSegIdx }
-        if (legStopsRaw.isEmpty()) return
-
-        val legDelayMin = resolved.activeDisplayDelayMinutes
-        val legDelayMs = legDelayMin * 60_000L
-        val targetIdx = legStopsRaw.indexOfFirst { st ->
-            if (st.isBoardStop || st.lat == 0.0 || st.lon == 0.0) return@indexOfFirst false
-            val expectedArr = st.epochMs + legDelayMs
-            val key = "${activeSegIdx}_${st.trainLabel}_${st.name}_${st.epochMs}"
-            key !in checkedStopKeys && nowMs in expectedArr..(expectedArr + 120_000L)
+    private fun scheduleNextGpsAlarm(spec: LiveTripSpec, nowMs: Long) {
+        if (spec.isDemo || !SmartDelayPrefs.isEnabled(this) || !SmartDelayPrefs.hasAllRequiredPermissions(this)) {
+            cancelGpsAlarm()
+            return
         }
-        if (targetIdx < 0) return
+        val minDelayMinutes = SmartDelayPrefs.getMinDelayMinutes(this)
+        val nextCheck = SmartDelayEstimator.buildCheckSchedule(spec, minDelayMinutes)
+            .firstOrNull { ch -> ch.key !in checkedStopKeys && ch.triggerEpochMs > nowMs - 240_000L }
+        if (nextCheck == null) {
+            cancelGpsAlarm()
+            return
+        }
 
-        val targetStop = legStopsRaw[targetIdx]
-        val stopKey = "${activeSegIdx}_${targetStop.trainLabel}_${targetStop.name}_${targetStop.epochMs}"
-        checkedStopKeys.add(stopKey)
-
-        val loc = requestSingleLocationFix(timeoutMs = 12_000L) ?: return
-        val ageMs = ((SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000L).coerceAtLeast(0L)
-        val sample = GpsSample(
-            lat = loc.latitude,
-            lon = loc.longitude,
-            accuracyMeters = if (loc.hasAccuracy()) loc.accuracy else 100f,
-            speedMps = if (loc.hasSpeed()) loc.speed else null,
-            ageMs = ageMs
+        val am = getSystemService(AlarmManager::class.java) ?: return
+        val pi = PendingIntent.getService(
+            this,
+            GPS_ALARM_REQ_CODE,
+            Intent(this, ActiveTripService::class.java).apply { action = ACTION_GPS_CHECK_TICK },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val estimate = SmartDelayEstimator.estimate(
-            stops = legStopsRaw,
-            targetStopIndex = targetIdx,
-            nowMs = System.currentTimeMillis(),
-            currentAppliedDelayMinutes = legDelayMin,
-            gps = sample
-        ) ?: return
+        val triggerAt = nextCheck.triggerEpochMs.coerceAtLeast(nowMs + 1_000L)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms()) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+            }
+        }
+    }
 
-        postDelayApprovalNotification(estimate, activeSegIdx)
+    private fun cancelGpsAlarm() {
+        val am = getSystemService(AlarmManager::class.java) ?: return
+        val pi = PendingIntent.getService(
+            this,
+            GPS_ALARM_REQ_CODE,
+            Intent(this, ActiveTripService::class.java).apply { action = ACTION_GPS_CHECK_TICK },
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pi != null) {
+            am.cancel(pi)
+            pi.cancel()
+        }
+    }
+
+    /**
+     * Wakes CPU + GPS briefly on scheduled arrival and departure times of each stop
+     * when Smart GPS Delay checks are enabled with Precise + Always Background Location,
+     * and never in Battery Saver mode.
+     */
+    private suspend fun maybeRunScheduledGpsDelayCheck(spec: LiveTripSpec, nowMs: Long) {
+        gpsCheckMutex.withLock {
+            val latestSpec = activeSpec ?: spec
+            if (!SmartDelayPrefs.isEnabled(this) || !SmartDelayPrefs.hasAllRequiredPermissions(this)) {
+                cancelGpsAlarm()
+                return
+            }
+            val pm = getSystemService(PowerManager::class.java)
+            if (pm?.isPowerSaveMode == true) {
+                scheduleNextGpsAlarm(latestSpec, nowMs)
+                return
+            }
+
+            val minDelayMinutes = SmartDelayPrefs.getMinDelayMinutes(this)
+            val minConfidencePercent = SmartDelayPrefs.getMinConfidencePercent(this)
+            val schedule = SmartDelayEstimator.buildCheckSchedule(latestSpec, minDelayMinutes)
+            val dueCheck = schedule.firstOrNull { ch ->
+                ch.key !in checkedStopKeys && nowMs in ch.triggerEpochMs..(ch.triggerEpochMs + 240_000L)
+            }
+            if (dueCheck == null) {
+                scheduleNextGpsAlarm(latestSpec, nowMs)
+                return
+            }
+
+            checkedStopKeys.add(dueCheck.key)
+            val legStopsRaw = latestSpec.stops.filter {
+                LiveTripTimeline.resolveStopSegmentIndex(it, latestSpec.segments) == dueCheck.segmentIndex &&
+                    it.lat != 0.0 && it.lon != 0.0
+            }
+            if (dueCheck.stopIndexInLeg !in legStopsRaw.indices) {
+                scheduleNextGpsAlarm(latestSpec, System.currentTimeMillis())
+                return
+            }
+
+            val wl = runCatching {
+                pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cmeliak:GpsDelayCheck")?.apply {
+                    setReferenceCounted(false)
+                    acquire(25_000L)
+                }
+            }.getOrNull()
+
+            try {
+                val loc = requestSingleLocationFix(timeoutMs = 20_000L) ?: return
+                val ageMs = ((SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000L)
+                    .coerceAtLeast(0L)
+                val sample = GpsSample(
+                    lat = loc.latitude,
+                    lon = loc.longitude,
+                    accuracyMeters = if (loc.hasAccuracy()) loc.accuracy else 100f,
+                    speedMps = if (loc.hasSpeed()) loc.speed else null,
+                    ageMs = ageMs
+                )
+                val legDelayMin = (latestSpec.segmentDelays[dueCheck.segmentIndex] ?: 0).coerceIn(0, 240)
+                val estimate = SmartDelayEstimator.estimate(
+                    stops = legStopsRaw,
+                    targetStopIndex = dueCheck.stopIndexInLeg,
+                    nowMs = System.currentTimeMillis(),
+                    currentAppliedDelayMinutes = legDelayMin,
+                    gps = sample,
+                    phase = dueCheck.phase,
+                    minDelayMinutes = minDelayMinutes,
+                    minConfidencePercent = minConfidencePercent
+                ) ?: return
+
+                postDelayApprovalNotification(estimate, dueCheck.segmentIndex)
+            } finally {
+                if (wl?.isHeld == true) {
+                    runCatching { wl.release() }
+                }
+                scheduleNextGpsAlarm(activeSpec ?: latestSpec, System.currentTimeMillis())
+            }
+        }
     }
 
     @SuppressLint("MissingPermission")
     private suspend fun requestSingleLocationFix(timeoutMs: Long): Location? {
         val lm = getSystemService(LocationManager::class.java) ?: return null
-        val provider = when {
-            runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) -> LocationManager.GPS_PROVIDER
-            runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) -> LocationManager.NETWORK_PROVIDER
-            else -> return null
+        val gpsEnabled = runCatching { lm.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false)
+        val secondaryProvider = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                runCatching { lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false) ->
+                LocationManager.FUSED_PROVIDER
+            runCatching { lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) ->
+                LocationManager.NETWORK_PROVIDER
+            else -> null
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return withTimeoutOrNull(timeoutMs) {
-                suspendCancellableCoroutine { cont ->
-                    val cs = CancellationSignal()
-                    cont.invokeOnCancellation { cs.cancel() }
-                    runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && (gpsEnabled || secondaryProvider != null)) {
+            val liveFix = coroutineScope {
+                val gpsDeferred = if (gpsEnabled) {
+                    async { querySingleProviderFix(lm, LocationManager.GPS_PROVIDER, timeoutMs) }
+                } else null
+                val fallbackDeferred = if (secondaryProvider != null) {
+                    async { querySingleProviderFix(lm, secondaryProvider, minOf(timeoutMs, 10_000L)) }
+                } else null
+
+                val gpsLoc = gpsDeferred?.await()
+                if (gpsLoc != null && (!gpsLoc.hasAccuracy() || gpsLoc.accuracy <= 80f)) {
+                    fallbackDeferred?.cancel()
+                    return@coroutineScope gpsLoc
+                }
+                val fbLoc = fallbackDeferred?.await()
+                when {
+                    gpsLoc != null && fbLoc != null ->
+                        if (fbLoc.accuracy < gpsLoc.accuracy) fbLoc else gpsLoc
+                    else -> gpsLoc ?: fbLoc
+                }
+            }
+            if (liveFix != null) return liveFix
+        }
+
+        // Last-resort check of recent cached fix (<= 30 s old)
+        val nowElapsed = SystemClock.elapsedRealtimeNanos()
+        val candidates = listOfNotNull(
+            LocationManager.GPS_PROVIDER.takeIf { gpsEnabled },
+            secondaryProvider
+        ).mapNotNull { prov ->
+            runCatching { lm.getLastKnownLocation(prov) }.getOrNull()
+        }.filter { loc ->
+            ((nowElapsed - loc.elapsedRealtimeNanos) / 1_000_000L) in 0L..30_000L
+        }
+        return candidates.minByOrNull { if (it.hasAccuracy()) it.accuracy else Float.MAX_VALUE }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun querySingleProviderFix(
+        lm: LocationManager,
+        provider: String,
+        timeoutMs: Long
+    ): Location? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine { cont ->
+                val cs = CancellationSignal()
+                cont.invokeOnCancellation { cs.cancel() }
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val req = LocationRequest.Builder(0L)
+                            .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+                            .setDurationMillis(timeoutMs)
+                            .build()
+                        lm.getCurrentLocation(provider, req, cs, mainExecutor) { location ->
+                            if (cont.isActive) cont.resume(location)
+                        }
+                    } else {
                         lm.getCurrentLocation(provider, cs, mainExecutor) { location ->
                             if (cont.isActive) cont.resume(location)
                         }
-                    }.onFailure {
-                        if (cont.isActive) cont.resume(null)
                     }
+                }.onFailure {
+                    if (cont.isActive) cont.resume(null)
                 }
             }
         }
-        return runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
     }
 
     private fun postDelayApprovalNotification(estimate: DelayEstimate, targetSegmentIndex: Int) {
@@ -481,7 +661,11 @@ class ActiveTripService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val reasonText = "Podľa GPS si pri stanici ${estimate.nearestActualStopName} namiesto ${estimate.expectedStopName}."
+        val reasonText = if (estimate.expectedStopName == estimate.nearestActualStopName) {
+            "Podľa GPS vlak stále stojí v stanici ${estimate.nearestActualStopName} po čase odchodu."
+        } else {
+            "Podľa GPS si pri stanici ${estimate.nearestActualStopName} namiesto ${estimate.expectedStopName}."
+        }
         val adjustPending = PendingIntent.getActivity(
             this,
             712,
@@ -855,11 +1039,14 @@ class ActiveTripService : Service() {
         private const val NOTIFICATION_ID = 7701
         private const val DELAY_SUGGEST_NOTIFICATION_ID = 7702
         private const val MISSED_CONNECTION_NOTIFICATION_ID = 7703
+        private const val GPS_ALARM_REQ_CODE = 7709
         const val ACTION_STOP = "sk.cmeliak.app.trip.STOP"
         const val ACTION_SHIFT_DELAY = "sk.cmeliak.app.trip.SHIFT_DELAY"
         const val ACTION_SET_DELAY = "sk.cmeliak.app.trip.SET_DELAY"
         const val ACTION_RESET_DELAY = "sk.cmeliak.app.trip.RESET_DELAY"
         const val ACTION_DISMISS_DELAY_SUGGESTION = "sk.cmeliak.app.trip.DISMISS_DELAY"
+        const val ACTION_GPS_CHECK_TICK = "sk.cmeliak.app.trip.GPS_CHECK_TICK"
+        const val ACTION_REFRESH_GPS_TRACKING = "sk.cmeliak.app.trip.REFRESH_GPS_TRACKING"
         const val ACTION_OPEN_ADJUST_DELAY = "sk.cmeliak.app.trip.OPEN_ADJUST_DELAY"
         const val ACTION_SEARCH_ALTERNATIVE_CONNECTION = "sk.cmeliak.app.trip.SEARCH_ALT_CONN"
         const val EXTRA_ALT_ORIGIN_NAME = "alt_origin_name"
@@ -878,6 +1065,17 @@ class ActiveTripService : Service() {
         val liveDelayTrainLabel: StateFlow<String?> = _liveDelayTrainLabel.asStateFlow()
         private val _missedConnectionAlert = MutableStateFlow<MissedConnectionAlert?>(null)
         val missedConnectionAlert: StateFlow<MissedConnectionAlert?> = _missedConnectionAlert.asStateFlow()
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
+        fun refreshGpsTracking(context: Context) {
+            if (!isRunning) return
+            val intent = Intent(context, ActiveTripService::class.java).apply {
+                action = ACTION_REFRESH_GPS_TRACKING
+            }
+            runCatching { context.startService(intent) }
+        }
         const val EXTRA_TICKET_IDS = "ticket_ids"
         private const val EXTRA_SPEC_JSON = "spec_json"
 

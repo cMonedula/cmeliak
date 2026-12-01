@@ -28,12 +28,14 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -67,10 +69,14 @@ import kotlin.math.ceil
 @Composable
 fun TicketVaultScreen(
     tickets: List<StoredTicket>,
+    pendingImports: List<PendingTicketImport> = emptyList(),
     tripGroups: List<ResolvedTripGroup>,
     mergeSuggestion: MergeSuggestion?,
     disruptions: List<TrainDisruption> = emptyList(),
     onImportTicketUri: (android.net.Uri) -> Unit,
+    onRetryPendingImport: (String) -> Unit = {},
+    onOpenPendingImport: (String) -> Unit = {},
+    onDiscardPendingImport: (String) -> Unit = {},
     onDeleteTicket: (StoredTicket) -> Unit,
     onCreateTripGroup: (List<String>) -> Unit,
     onDissolveTripGroup: (String) -> Unit,
@@ -216,6 +222,15 @@ fun TicketVaultScreen(
                     }
                 }
             }
+        }
+
+        if (pendingImports.isNotEmpty() && !mergeMode) {
+            PendingImportsCard(
+                pendingImports = pendingImports,
+                onRetry = onRetryPendingImport,
+                onOpen = onOpenPendingImport,
+                onDiscard = onDiscardPendingImport
+            )
         }
 
         if (tickets.isEmpty()) {
@@ -695,6 +710,121 @@ private fun StandaloneTicketCard(
                     color = fgSub
                 )
             }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingImportsCard(
+    pendingImports: List<PendingTicketImport>,
+    onRetry: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onDiscard: (String) -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Description,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Čakajúce stiahnuté súbory (${pendingImports.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+            Text(
+                text = "Appka tieto súbory nezahodila; pri ďalšom štarte ich skúsi prečítať znova, alebo ich môžeš otvoriť ručne.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+            )
+            pendingImports.forEach { item ->
+                val sizeKb = ((item.sizeBytes + 512L) / 1024L).coerceAtLeast(1L)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.fileName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "${item.source} • ${sizeKb} KB • pokusov: ${item.retryCount}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            IconButton(
+                                onClick = { onDiscard(item.id) },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Zahodiť súbor",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { onRetry(item.id) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Skúsiť znova")
+                            }
+                            OutlinedButton(
+                                onClick = { onOpen(item.id) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Otvoriť")
+                            }
+                        }
+                    }
+                }
             }
         }
     }

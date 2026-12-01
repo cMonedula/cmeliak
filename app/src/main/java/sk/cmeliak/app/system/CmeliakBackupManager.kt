@@ -47,6 +47,8 @@ object CmeliakBackupManager {
                 put("discountProfile", ZsskDiscountProfile.load(context).id)
                 put("autoPinNowBar", AutoNowBarScheduler.isEnabled(context))
                 put("smartDelayGps", SmartDelayPrefs.isEnabled(context))
+                put("smartDelayMinConfidence", SmartDelayPrefs.getMinConfidencePercent(context))
+                put("smartDelayMinDelayMinutes", SmartDelayPrefs.getMinDelayMinutes(context))
                 put("lockscreenPublic", LiveNotificationPrefs.isLockscreenPublic(context))
             }
 
@@ -104,6 +106,18 @@ object CmeliakBackupManager {
                 }
                 if (settingsObj.has("smartDelayGps")) {
                     SmartDelayPrefs.setEnabled(context, settingsObj.optBoolean("smartDelayGps", false))
+                }
+                if (settingsObj.has("smartDelayMinConfidence")) {
+                    SmartDelayPrefs.setMinConfidencePercent(
+                        context,
+                        settingsObj.optInt("smartDelayMinConfidence", SmartDelayPrefs.DEFAULT_MIN_CONFIDENCE_PERCENT)
+                    )
+                }
+                if (settingsObj.has("smartDelayMinDelayMinutes")) {
+                    SmartDelayPrefs.setMinDelayMinutes(
+                        context,
+                        settingsObj.optInt("smartDelayMinDelayMinutes", SmartDelayPrefs.DEFAULT_MIN_DELAY_MINUTES)
+                    )
                 }
                 if (settingsObj.has("lockscreenPublic")) {
                     LiveNotificationPrefs.setLockscreenPublic(context, settingsObj.optBoolean("lockscreenPublic", true))

@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import sk.cmeliak.app.gtfs.Journey
 import sk.cmeliak.app.gtfs.JourneyLeg
 import sk.cmeliak.app.system.CmeliakTicketWidget
@@ -240,6 +241,7 @@ private fun CmeliakRoot(
     var showDisruptionsSheet by remember { mutableStateOf(false) }
     var showDisruptionSettingsSheet by remember { mutableStateOf(false) }
     var showGpsPermissionDialog by remember { mutableStateOf(false) }
+    var pendingNearestTarget by remember { mutableStateOf<Pair<Boolean, Boolean>>(true to false) }
     var activeItinerary by remember { mutableStateOf<Pair<ItineraryModel, List<StoredTicket>>?>(null) }
     var manualRouteEditRequest by remember { mutableStateOf<PendingRouteEditRequest?>(null) }
     var quickTicketDialogTickets by remember { mutableStateOf<List<StoredTicket>?>(null) }
@@ -288,7 +290,11 @@ private fun CmeliakRoot(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         if (grants.values.any { it }) {
-            viewModel.setOriginFromLastKnownLocation(context)
+            viewModel.selectNearestStop(
+                context = context,
+                isOrigin = pendingNearestTarget.first,
+                isVia = pendingNearestTarget.second
+            )
         }
     }
 
@@ -447,21 +453,46 @@ private fun CmeliakRoot(
                     onSelectDestination = viewModel::selectDestination,
                     onSwapStops = viewModel::swapStops,
                     onShiftDateDays = viewModel::shiftDateDays,
+                    onSelectDate = viewModel::setDate,
                     onResetNow = viewModel::resetToNow,
                     onShiftTimeMinutes = viewModel::shiftTimeMinutes,
+                    onSelectTimeMinutes = viewModel::setTimeMinutes,
                     onToggleDirectOnly = viewModel::toggleDirectOnly,
                     onToggleSearchByArrival = viewModel::toggleSearchByArrival,
                     onCycleMaxWalkMeters = viewModel::cycleMaxWalkMeters,
                     onToggleExactStopsOnly = viewModel::toggleExactStopsOnly,
+                    onUpdateSearchFilters = viewModel::updateSearchFilters,
+                    onResetSearchFilters = viewModel::resetSearchFilters,
+                    onSetReturnTripEnabled = viewModel::setReturnTripEnabled,
+                    onSelectReturnDate = viewModel::setReturnDate,
+                    onSelectReturnTimeMinutes = viewModel::setReturnTimeMinutes,
                     onCycleDiscountProfile = viewModel::cycleDiscountProfile,
                     onSearchReturnForJourney = viewModel::searchReturnForJourney,
                     onFindNearestStop = {
+                        pendingNearestTarget = true to false
                         val hasPerm = ContextCompat.checkSelfPermission(
                             context,
                             Manifest.permission.ACCESS_COARSE_LOCATION
                         ) == PackageManager.PERMISSION_GRANTED
                         if (hasPerm) {
-                            viewModel.setOriginFromLastKnownLocation(context)
+                            viewModel.selectNearestStop(context, isOrigin = true, isVia = false)
+                        } else {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    Manifest.permission.ACCESS_FINE_LOCATION
+                                )
+                            )
+                        }
+                    },
+                    onFindNearestStopForTarget = { isOrigin, isVia ->
+                        pendingNearestTarget = isOrigin to isVia
+                        val hasPerm = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasPerm) {
+                            viewModel.selectNearestStop(context, isOrigin = isOrigin, isVia = isVia)
                         } else {
                             locationPermissionLauncher.launch(
                                 arrayOf(
@@ -518,10 +549,14 @@ private fun CmeliakRoot(
 
                 CmeliakTab.TICKETS -> TicketVaultScreen(
                     tickets = uiState.tickets,
+                    pendingImports = uiState.pendingImports,
                     tripGroups = uiState.tripGroups,
                     mergeSuggestion = uiState.mergeSuggestion,
                     disruptions = uiState.disruptions,
                     onImportTicketUri = viewModel::importTicketFromUri,
+                    onRetryPendingImport = viewModel::retryPendingImport,
+                    onOpenPendingImport = { pendingId -> viewModel.openPendingImportExternally(context, pendingId) },
+                    onDiscardPendingImport = viewModel::discardPendingImport,
                     onDeleteTicket = viewModel::deleteTicket,
                     onCreateTripGroup = viewModel::createTripGroup,
                     onDissolveTripGroup = viewModel::dissolveTripGroup,
@@ -703,6 +738,10 @@ private fun CmeliakRoot(
                     viewModel.setSmartDelayGpsEnabled(false)
                 }
             },
+            smartDelayMinConfidencePercent = uiState.smartDelayMinConfidencePercent,
+            onChangeSmartDelayMinConfidence = viewModel::setSmartDelayMinConfidence,
+            smartDelayMinDelayMinutes = uiState.smartDelayMinDelayMinutes,
+            onChangeSmartDelayMinDelayMinutes = viewModel::setSmartDelayMinDelayMinutes,
             lockscreenPublicNowBar = uiState.lockscreenPublicNowBar,
             onToggleLockscreenPublicNowBar = viewModel::setLockscreenPublicNowBar,
             onExportBackup = {
@@ -1063,6 +1102,10 @@ private fun SettingsAndTestSheet(
     onToggleAutoPinNowBar: (Boolean) -> Unit,
     smartDelayGpsEnabled: Boolean,
     onToggleSmartDelayGps: (Boolean) -> Unit,
+    smartDelayMinConfidencePercent: Int,
+    onChangeSmartDelayMinConfidence: (Int) -> Unit,
+    smartDelayMinDelayMinutes: Int,
+    onChangeSmartDelayMinDelayMinutes: (Int) -> Unit,
     lockscreenPublicNowBar: Boolean,
     onToggleLockscreenPublicNowBar: (Boolean) -> Unit,
     onExportBackup: () -> Unit,
@@ -1386,7 +1429,7 @@ private fun SettingsAndTestSheet(
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Jednorazovo overí polohu pri príchode (> 3 min, istota > 50 %, nebeží v šetriči).",
+                            "Overuje polohu pri ohlásenom príchode aj odchode zo stanice (mimo šetriča batérie).",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1410,6 +1453,58 @@ private fun SettingsAndTestSheet(
                         )
                     }
                     Switch(checked = lockscreenPublicNowBar, onCheckedChange = onToggleLockscreenPublicNowBar)
+                }
+            }
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                tonalElevation = 1.dp,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        "Prahové hodnoty pre GPS notifikáciu",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Minimálna istota: $smartDelayMinConfidencePercent %",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Slider(
+                        value = smartDelayMinConfidencePercent.toFloat(),
+                        onValueChange = { raw ->
+                            val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(
+                                SmartDelayPrefs.MIN_CONFIDENCE_LOWER,
+                                SmartDelayPrefs.MIN_CONFIDENCE_UPPER
+                            )
+                            onChangeSmartDelayMinConfidence(snapped)
+                        },
+                        valueRange = SmartDelayPrefs.MIN_CONFIDENCE_LOWER.toFloat()..SmartDelayPrefs.MIN_CONFIDENCE_UPPER.toFloat(),
+                        steps = 14
+                    )
+                    Text(
+                        "Minimálne meškanie pre upozornenie: $smartDelayMinDelayMinutes min",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Slider(
+                        value = smartDelayMinDelayMinutes.toFloat(),
+                        onValueChange = { raw ->
+                            onChangeSmartDelayMinDelayMinutes(
+                                raw.roundToInt().coerceIn(
+                                    SmartDelayPrefs.MIN_DELAY_LOWER,
+                                    SmartDelayPrefs.MIN_DELAY_UPPER
+                                )
+                            )
+                        },
+                        valueRange = SmartDelayPrefs.MIN_DELAY_LOWER.toFloat()..SmartDelayPrefs.MIN_DELAY_UPPER.toFloat(),
+                        steps = 28
+                    )
                 }
             }
             Text(
