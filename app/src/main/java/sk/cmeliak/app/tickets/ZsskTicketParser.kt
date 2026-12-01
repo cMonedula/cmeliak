@@ -1,6 +1,7 @@
 package sk.cmeliak.app.tickets
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.util.Base64
 import com.google.zxing.Binarizer
@@ -117,6 +118,76 @@ object ZsskTicketParser {
         return found
     }
 
+    /**
+     * Deep fallback extraction when standard crops fail: tries finer overlapping grid crops,
+     * 2x upscaling for low-resolution screenshots, and 90°/180°/270° rotated scans.
+     */
+    fun parseAllFromBitmapDeep(sourceBitmap: Bitmap): List<ExtractedAztecTicket> {
+        val fast = parseAllFromBitmap(sourceBitmap)
+        if (fast.isNotEmpty()) return fast
+
+        val w = sourceBitmap.width
+        val h = sourceBitmap.height
+        if (w < 40 || h < 40) return emptyList()
+
+        val decoder = Decoder()
+        val found = ArrayList<ExtractedAztecTicket>()
+        val seenKeys = HashSet<String>()
+
+        fun addIfNew(ticket: ExtractedAztecTicket?) {
+            if (ticket == null) return
+            val key = ticket.data.documentNumber.takeIf { it.isNotBlank() } ?: ticket.matrixBitsBase64
+            if (seenKeys.add(key)) {
+                found.add(ticket)
+            }
+        }
+
+        // Overlapping 3x3 grid + half-page regions + full image
+        val gridRects = ArrayList<Rect>()
+        for (row in 0 until 3) {
+            val top = (h * (row * 0.25f)).toInt()
+            val bottom = (h * (row * 0.25f + 0.50f)).toInt().coerceAtMost(h)
+            for (col in 0 until 3) {
+                val left = (w * (col * 0.25f)).toInt()
+                val right = (w * (col * 0.25f + 0.50f)).toInt().coerceAtMost(w)
+                gridRects.add(Rect(left, top, right, bottom))
+            }
+        }
+        gridRects.add(Rect(0, 0, w / 2 + w / 8, h))
+        gridRects.add(Rect((w * 0.375f).toInt(), 0, w, h))
+        gridRects.add(Rect(0, 0, w, h))
+
+        for (rect in gridRects) {
+            addIfNew(detectSingleInRect(sourceBitmap, rect, decoder))
+        }
+        if (found.isNotEmpty()) return found
+
+        // 2x nearest-neighbor upscale for low-resolution mobile screenshots / embedded thumbnails
+        if (minOf(w, h) < 900 && maxOf(w, h) <= 2200) {
+            val upscaled = Bitmap.createScaledBitmap(sourceBitmap, w * 2, h * 2, false)
+            try {
+                parseAllFromBitmap(upscaled).forEach(::addIfNew)
+            } finally {
+                if (upscaled !== sourceBitmap) upscaled.recycle()
+            }
+            if (found.isNotEmpty()) return found
+        }
+
+        // Rotated attempts (90, 180, 270 degrees) in case a screenshot or PDF scan is sideways/upside-down
+        for (deg in listOf(90f, 180f, 270f)) {
+            val m = Matrix().apply { postRotate(deg) }
+            val rotated = Bitmap.createBitmap(sourceBitmap, 0, 0, w, h, m, true)
+            try {
+                parseAllFromBitmap(rotated).forEach(::addIfNew)
+            } finally {
+                if (rotated !== sourceBitmap) rotated.recycle()
+            }
+            if (found.isNotEmpty()) return found
+        }
+
+        return found
+    }
+
     private fun detectSingleInRect(
         sourceBitmap: Bitmap,
         rect: Rect,
@@ -138,6 +209,8 @@ object ZsskTicketParser {
             HybridBinarizer(rgbSource),
             GlobalHistogramBinarizer(rgbSource)
         )
+        var bestCandidate: ExtractedAztecTicket? = null
+        var bestErrors = Int.MAX_VALUE
         for (bin in binarizers) {
             val bb = BinaryBitmap(bin)
             val blackMatrix = runCatching { bb.blackMatrix }.getOrNull() ?: continue
@@ -145,21 +218,42 @@ object ZsskTicketParser {
             for (mirror in listOf(false, true)) {
                 val detectorResult = runCatching { Detector(blackMatrix).detect(mirror) }.getOrNull()
                     ?: continue
-                val decoderResult = runCatching { decoder.decode(detectorResult) }.getOrNull()
+                val repaired = AztecMatrixRepairer.decodeAndRepair(detectorResult, decoder)
                     ?: continue
 
+                val decoderResult = repaired.decoderResult
                 val rawBytes = decoderResult.text.toByteArray(StandardCharsets.ISO_8859_1)
                 val parsed = parseAztecPayloadBytes(rawBytes)
-                val bits = detectorResult.bits
+                val bits = repaired.cleanBits
                 val packed = packBitMatrix(bits)
-                return ExtractedAztecTicket(
+                val ticket = ExtractedAztecTicket(
                     data = parsed,
                     matrixSize = bits.width,
                     matrixBitsBase64 = Base64.encodeToString(packed, Base64.NO_WRAP)
                 )
+                // If zero errors (either originally or after Reed-Solomon repair), return immediately!
+                if (repaired.wasRepaired || (decoderResult.errorsCorrected ?: 0) == 0) {
+                    return ticket
+                }
+                val errCount = decoderResult.errorsCorrected ?: Int.MAX_VALUE
+                if (errCount < bestErrors) {
+                    bestErrors = errCount
+                    bestCandidate = ticket
+                }
             }
         }
-        return null
+        return bestCandidate
+    }
+
+    fun packBooleanArray(size: Int, bits: BooleanArray): ByteArray {
+        val totalBits = size * size
+        val bytes = ByteArray((totalBits + 7) / 8)
+        for (i in 0 until minOf(totalBits, bits.size)) {
+            if (bits[i]) {
+                bytes[i ushr 3] = (bytes[i ushr 3].toInt() or (1 shl (i and 7))).toByte()
+            }
+        }
+        return bytes
     }
 
     fun packBitMatrix(matrix: BitMatrix): ByteArray {

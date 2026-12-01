@@ -1,8 +1,38 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.isFile) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+val resolvedKeystorePath = System.getenv("CMELIAK_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    ?: keystoreProps.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+val resolvedStorePassword = System.getenv("CMELIAK_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: keystoreProps.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+val resolvedKeyAlias = System.getenv("CMELIAK_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    ?: keystoreProps.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+val resolvedKeyPassword = System.getenv("CMELIAK_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: keystoreProps.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
+val hasSharedKeystore = resolvedKeystorePath != null &&
+    file(resolvedKeystorePath).isFile &&
+    !resolvedStorePassword.isNullOrBlank() &&
+    !resolvedKeyAlias.isNullOrBlank() &&
+    !resolvedKeyPassword.isNullOrBlank()
+
+// Monotonic 10-second timestamp offset since 2026-11 so any newer dev or release APK cleanly upgrades any older build
+val autoVersionCode = (((System.currentTimeMillis() / 1000L) - 1_793_000_000L) / 10L)
+    .toInt()
+    .coerceAtLeast(100)
+val resolvedVersionCode = System.getenv("CMELIAK_VERSION_CODE")?.toIntOrNull() ?: autoVersionCode
+val resolvedVersionName = System.getenv("CMELIAK_VERSION_NAME")?.takeIf { it.isNotBlank() }
+    ?: "1.0.2-dev.$resolvedVersionCode"
 
 android {
     namespace = "sk.cmeliak.app"
@@ -12,8 +42,8 @@ android {
         applicationId = "sk.cmeliak.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = System.getenv("CMELIAK_VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = System.getenv("CMELIAK_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.0.1-preview"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
 
         vectorDrawables {
             useSupportLibrary = true
@@ -21,24 +51,27 @@ android {
     }
 
     signingConfigs {
-        create("release") {
-            val ksPath = System.getenv("CMELIAK_KEYSTORE_PATH")
-            if (!ksPath.isNullOrBlank()) {
-                storeFile = file(ksPath)
-                storePassword = System.getenv("CMELIAK_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("CMELIAK_KEY_ALIAS")
-                keyPassword = System.getenv("CMELIAK_KEY_PASSWORD")
+        if (hasSharedKeystore) {
+            create("shared") {
+                storeFile = file(resolvedKeystorePath!!)
+                storePassword = resolvedStorePassword
+                keyAlias = resolvedKeyAlias
+                keyPassword = resolvedKeyPassword
             }
         }
     }
 
     buildTypes {
+        getByName("debug") {
+            if (hasSharedKeystore) {
+                signingConfig = signingConfigs.getByName("shared")
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            val hasReleaseKeystore = !System.getenv("CMELIAK_KEYSTORE_PATH").isNullOrBlank()
-            signingConfig = if (hasReleaseKeystore) {
-                signingConfigs.getByName("release")
+            signingConfig = if (hasSharedKeystore) {
+                signingConfigs.getByName("shared")
             } else {
                 signingConfigs.getByName("debug")
             }

@@ -99,6 +99,8 @@ data class ResolvedTripGroup(
 
 class TicketRepository(private val appContext: Context) {
 
+    private val ioLock = Any()
+
     private val ticketsDir: File
         get() = File(appContext.filesDir, "tickets_vec").apply { mkdirs() }
 
@@ -108,8 +110,34 @@ class TicketRepository(private val appContext: Context) {
     private val groupsFile: File
         get() = File(ticketsDir, "trip_groups.json")
 
+    private val pendingDir: File
+        get() = File(appContext.cacheDir, "pending_imports").apply { mkdirs() }
+
+    private val pendingIndexFile: File
+        get() = File(pendingDir, "pending_index.json")
+
     suspend fun listTickets(): List<StoredTicket> = withContext(Dispatchers.IO) {
-        readIndex().sortedByDescending { it.addedAtMillis }
+        synchronized(ioLock) {
+            val loaded = readIndex()
+            var repairedAny = false
+            val healed = loaded.map { ticket ->
+                val rawBits = runCatching { ticket.decodeMatrix() }.getOrNull()
+                val fixedBits = if (rawBits != null) {
+                    AztecMatrixRepairer.repairStoredBitsIfNeeded(ticket.matrixSize, rawBits)
+                } else null
+                if (fixedBits != null) {
+                    repairedAny = true
+                    val packed = ZsskTicketParser.packBooleanArray(ticket.matrixSize, fixedBits)
+                    ticket.copy(matrixBitsBase64 = Base64.encodeToString(packed, Base64.NO_WRAP))
+                } else {
+                    ticket
+                }
+            }
+            if (repairedAny) {
+                writeIndex(healed)
+            }
+            healed.sortedByDescending { it.addedAtMillis }
+        }
     }
 
     suspend fun listTripGroups(): List<TicketTripGroup> = withContext(Dispatchers.IO) {
@@ -148,38 +176,61 @@ class TicketRepository(private val appContext: Context) {
      * Imports ALL tickets from a PDF (all pages), image (single or vertically stacked multi-ticket PNG/JPG),
      * or ZIP archive. Extracts exact vector Aztec BitMatrices (~600B each) and discards original files.
      */
-    suspend fun importFromUri(uri: Uri): List<StoredTicket> = withContext(Dispatchers.IO) {
+    suspend fun importFromUri(uri: Uri): List<StoredTicket> =
+        importFromUriDetailed(uri).outcomes.map { it.ticket }
+
+    suspend fun importFromUriDetailed(
+        uri: Uri,
+        source: String = "Súbor"
+    ): TicketImportBatchResult = withContext(Dispatchers.IO) {
         val bytes = runCatching {
             appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-        }.getOrNull() ?: return@withContext emptyList()
-        importBytesAutoDetect(bytes)
+        }.getOrNull() ?: return@withContext TicketImportBatchResult(emptyList(), null)
+        importBytesDetailed(bytes, source = source, savePendingOnFailure = true)
     }
 
     /** Auto-detects PDF, PNG/JPG, or ZIP archive (multi-ticket download from ZSSK) from raw bytes. */
-    suspend fun importBytesAutoDetect(bytes: ByteArray): List<StoredTicket> = withContext(Dispatchers.IO) {
-        if (bytes.size < 16) return@withContext emptyList()
+    suspend fun importBytesAutoDetect(bytes: ByteArray): List<StoredTicket> =
+        importBytesDetailed(bytes, source = "Import", savePendingOnFailure = false).outcomes.map { it.ticket }
+
+    suspend fun importBytesDetailed(
+        bytes: ByteArray,
+        source: String = "Import",
+        savePendingOnFailure: Boolean = true
+    ): TicketImportBatchResult = withContext(Dispatchers.IO) {
+        if (bytes.size < 16) return@withContext TicketImportBatchResult(emptyList(), null)
+        val outcomes = ArrayList<TicketImportOutcome>()
         val isZip = bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
         if (isZip) {
-            val results = ArrayList<StoredTicket>()
             runCatching {
                 java.util.zip.ZipInputStream(bytes.inputStream()).use { zis ->
                     var entry = zis.nextEntry
                     while (entry != null) {
                         if (!entry.isDirectory) {
                             val inner = zis.readBytes()
-                            results.addAll(importSingleFileBytes(inner))
+                            outcomes.addAll(importSingleFileBytes(inner))
                         }
                         zis.closeEntry()
                         entry = zis.nextEntry
                     }
                 }
             }
-            return@withContext results
+        } else {
+            outcomes.addAll(importSingleFileBytes(bytes))
         }
-        importSingleFileBytes(bytes)
+
+        if (outcomes.isEmpty() && savePendingOnFailure) {
+            val kind = TicketImportFallbackHelper.detectSupportedFileKind(bytes)
+            if (kind != null) {
+                val (ext, mime) = kind
+                val pending = savePendingImport(bytes, ext, mime, source)
+                return@withContext TicketImportBatchResult(emptyList(), pending)
+            }
+        }
+        TicketImportBatchResult(outcomes, null)
     }
 
-    private fun importSingleFileBytes(bytes: ByteArray): List<StoredTicket> {
+    private fun importSingleFileBytes(bytes: ByteArray): List<TicketImportOutcome> {
         if (bytes.size < 16) return emptyList()
         val isPdf = bytes[0] == '%'.code.toByte() &&
             bytes[1] == 'P'.code.toByte() &&
@@ -190,7 +241,7 @@ class TicketRepository(private val appContext: Context) {
             val tempPdf = File.createTempFile("zssk_dl_", ".pdf", appContext.cacheDir)
             return try {
                 tempPdf.writeBytes(bytes)
-                parseAllPdfPagesFromFile(tempPdf)
+                parseAllPdfPagesFromFile(tempPdf, rawPdfBytes = bytes)
             } finally {
                 runCatching { tempPdf.delete() }
             }
@@ -198,7 +249,8 @@ class TicketRepository(private val appContext: Context) {
 
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return emptyList()
         return try {
-            parseAllAndSaveBitmap(bitmap)
+            val fast = parseAllAndSaveBitmap(bitmap, deepFallback = false)
+            fast.ifEmpty { parseAllAndSaveBitmap(bitmap, deepFallback = true) }
         } finally {
             bitmap.recycle()
         }
@@ -208,50 +260,67 @@ class TicketRepository(private val appContext: Context) {
         importBytesAutoDetect(inputStream.readBytes()).firstOrNull()
     }
 
-    private fun parseAllAndSaveBitmap(sourceBitmap: Bitmap): List<StoredTicket> {
-        val extractedList = ZsskTicketParser.parseAllFromBitmap(sourceBitmap)
+    private fun parseAllAndSaveBitmap(
+        sourceBitmap: Bitmap,
+        deepFallback: Boolean = false
+    ): List<TicketImportOutcome> {
+        val extractedList = if (deepFallback) {
+            ZsskTicketParser.parseAllFromBitmapDeep(sourceBitmap)
+        } else {
+            ZsskTicketParser.parseAllFromBitmap(sourceBitmap)
+        }
         if (extractedList.isEmpty()) return emptyList()
 
-        val current = readIndex().toMutableList()
-        val saved = ArrayList<StoredTicket>(extractedList.size)
-        val baseTime = System.currentTimeMillis()
+        return synchronized(ioLock) {
+            val current = readIndex().toMutableList()
+            val outcomes = ArrayList<TicketImportOutcome>(extractedList.size)
+            val baseTime = System.currentTimeMillis()
 
-        extractedList.forEachIndexed { idx, extracted ->
-            val d = extracted.data
-            val existingSeat = if (d.documentNumber.isNotBlank()) {
-                current.firstOrNull { it.documentNumber == d.documentNumber }?.seatNote.orEmpty()
-            } else ""
-            val item = StoredTicket(
-                id = UUID.randomUUID().toString(),
-                title = d.displayTitle,
-                matrixSize = extracted.matrixSize,
-                matrixBitsBase64 = extracted.matrixBitsBase64,
-                addedAtMillis = baseTime + idx,
-                documentNumber = d.documentNumber,
-                origin = d.origin,
-                destination = d.destination,
-                validFromDisplay = d.validFromDisplay,
-                validToDisplay = d.validToDisplay,
-                departureEpochMillis = d.departureEpochMillis,
-                arrivalEpochMillis = d.arrivalEpochMillis,
-                trainsSummary = d.trainsSummary,
-                travelClass = d.travelClass,
-                priceDisplay = d.priceDisplay,
-                passengerName = d.passengerName,
-                customerCardId = d.customerCardId,
-                tariff = d.tariff,
-                legs = d.legs,
-                seatNote = existingSeat
-            )
-            if (item.documentNumber.isNotBlank()) {
-                current.removeAll { it.documentNumber == item.documentNumber }
+            extractedList.forEachIndexed { idx, extracted ->
+                val d = extracted.data
+                val docNum = d.documentNumber.trim()
+                val existingIdx = if (docNum.isNotBlank()) {
+                    current.indexOfFirst { it.documentNumber.trim() == docNum }
+                } else -1
+
+                if (existingIdx >= 0) {
+                    val outcome = TicketImportFallbackHelper.mergeWithExistingByDocNumber(
+                        existing = current[existingIdx],
+                        extracted = extracted
+                    )
+                    current[existingIdx] = outcome.ticket
+                    outcomes.add(outcome)
+                } else {
+                    val item = StoredTicket(
+                        id = UUID.randomUUID().toString(),
+                        title = d.displayTitle,
+                        matrixSize = extracted.matrixSize,
+                        matrixBitsBase64 = extracted.matrixBitsBase64,
+                        addedAtMillis = baseTime + idx,
+                        documentNumber = docNum,
+                        origin = d.origin,
+                        destination = d.destination,
+                        validFromDisplay = d.validFromDisplay,
+                        validToDisplay = d.validToDisplay,
+                        departureEpochMillis = d.departureEpochMillis,
+                        arrivalEpochMillis = d.arrivalEpochMillis,
+                        trainsSummary = d.trainsSummary,
+                        travelClass = d.travelClass,
+                        priceDisplay = d.priceDisplay,
+                        passengerName = d.passengerName,
+                        customerCardId = d.customerCardId,
+                        tariff = d.tariff,
+                        legs = d.legs,
+                        seatNote = ""
+                    )
+                    current.add(0, item)
+                    outcomes.add(TicketImportOutcome(item, TicketImportAction.ADDED))
+                }
             }
-            current.add(0, item)
-            saved.add(item)
-        }
 
-        writeIndex(current)
-        return saved
+            writeIndex(current)
+            outcomes
+        }
     }
 
     suspend fun updateSeatNote(ticketId: String, seatNote: String) = withContext(Dispatchers.IO) {
@@ -339,8 +408,65 @@ class TicketRepository(private val appContext: Context) {
             addedTickets to addedGroups
         }
 
-    private fun parseAllPdfPagesFromFile(file: File): List<StoredTicket> {
-        val allSaved = ArrayList<StoredTicket>()
+    private fun parseAllPdfPagesFromFile(
+        file: File,
+        rawPdfBytes: ByteArray? = null
+    ): List<TicketImportOutcome> {
+        val fast = renderAndParsePdf(
+            file = file,
+            targetW = 2600f,
+            renderMode = PdfRenderer.Page.RENDER_MODE_FOR_PRINT,
+            deepFallback = false
+        )
+        if (fast.isNotEmpty()) return fast
+
+        // Fallback 1: extract raw embedded JPEGs straight from PDF bytes (bypasses PdfRenderer scaling/blur)
+        if (rawPdfBytes != null) {
+            val embeddedJpegs = TicketImportFallbackHelper.extractEmbeddedJpegsFromPdf(rawPdfBytes)
+            if (embeddedJpegs.isNotEmpty()) {
+                val jpegOutcomes = ArrayList<TicketImportOutcome>()
+                val seenKeys = HashSet<String>()
+                for (jpegBytes in embeddedJpegs) {
+                    val bmp = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size) ?: continue
+                    try {
+                        for (outcome in parseAllAndSaveBitmap(bmp, deepFallback = true)) {
+                            val key = outcome.ticket.documentNumber.ifBlank { outcome.ticket.id }
+                            if (seenKeys.add(key)) {
+                                jpegOutcomes.add(outcome)
+                            }
+                        }
+                    } finally {
+                        bmp.recycle()
+                    }
+                }
+                if (jpegOutcomes.isNotEmpty()) return jpegOutcomes
+            }
+        }
+
+        // Fallback 2: alternative PdfRenderer resolutions and deep crop/rotation passes
+        val profiles = listOf(
+            3400f to PdfRenderer.Page.RENDER_MODE_FOR_PRINT,
+            1800f to PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
+        )
+        for ((targetW, mode) in profiles) {
+            val res = renderAndParsePdf(
+                file = file,
+                targetW = targetW,
+                renderMode = mode,
+                deepFallback = true
+            )
+            if (res.isNotEmpty()) return res
+        }
+        return emptyList()
+    }
+
+    private fun renderAndParsePdf(
+        file: File,
+        targetW: Float,
+        renderMode: Int,
+        deepFallback: Boolean
+    ): List<TicketImportOutcome> {
+        val allSaved = ArrayList<TicketImportOutcome>()
         val seenDocNumbers = HashSet<String>()
         runCatching {
             ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
@@ -348,21 +474,20 @@ class TicketRepository(private val appContext: Context) {
                     val pageCount = renderer.pageCount.coerceAtMost(20)
                     for (pageIdx in 0 until pageCount) {
                         val bmp = renderer.openPage(pageIdx).use { page ->
-                            val targetW = 2200f
-                            val scale = (targetW / page.width.coerceAtLeast(1)).coerceIn(2f, 4.5f)
+                            val scale = (targetW / page.width.coerceAtLeast(1)).coerceIn(2.0f, 5.0f)
                             val w = (page.width * scale).toInt()
                             val h = (page.height * scale).toInt()
                             Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { canvasBmp ->
                                 Canvas(canvasBmp).drawColor(Color.WHITE)
-                                page.render(canvasBmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                page.render(canvasBmp, null, null, renderMode)
                             }
                         }
                         try {
-                            val pageTickets = parseAllAndSaveBitmap(bmp)
-                            for (t in pageTickets) {
-                                val key = t.documentNumber.ifBlank { t.id }
+                            val pageTickets = parseAllAndSaveBitmap(bmp, deepFallback = deepFallback)
+                            for (o in pageTickets) {
+                                val key = o.ticket.documentNumber.ifBlank { o.ticket.id }
                                 if (seenDocNumbers.add(key)) {
-                                    allSaved.add(t)
+                                    allSaved.add(o)
                                 }
                             }
                         } finally {
@@ -373,6 +498,200 @@ class TicketRepository(private val appContext: Context) {
             }
         }
         return allSaved
+    }
+
+    suspend fun listPendingImports(): List<PendingTicketImport> = withContext(Dispatchers.IO) {
+        synchronized(ioLock) {
+            pruneAndReadPendingLocked()
+        }
+    }
+
+    suspend fun retryPendingImport(pendingId: String): TicketImportBatchResult = withContext(Dispatchers.IO) {
+        val target = synchronized(ioLock) {
+            pruneAndReadPendingLocked().firstOrNull { it.id == pendingId }
+        } ?: return@withContext TicketImportBatchResult(emptyList(), null)
+
+        val file = File(pendingDir, target.fileName)
+        if (!file.isFile) {
+            discardPendingImport(pendingId)
+            return@withContext TicketImportBatchResult(emptyList(), null)
+        }
+        val bytes = runCatching { file.readBytes() }.getOrNull()
+        if (bytes == null) {
+            discardPendingImport(pendingId)
+            return@withContext TicketImportBatchResult(emptyList(), null)
+        }
+
+        val res = importBytesDetailed(bytes, source = target.source, savePendingOnFailure = false)
+        synchronized(ioLock) {
+            val current = pruneAndReadPendingLocked().toMutableList()
+            if (res.outcomes.isNotEmpty()) {
+                current.removeAll { it.id == pendingId }
+                runCatching { file.delete() }
+            } else {
+                val now = System.currentTimeMillis()
+                for (i in current.indices) {
+                    if (current[i].id == pendingId) {
+                        current[i] = current[i].copy(
+                            retryCount = current[i].retryCount + 1,
+                            lastAttemptMillis = now
+                        )
+                    }
+                }
+            }
+            writePendingIndex(current)
+        }
+        res
+    }
+
+    suspend fun retryAllPendingImports(): List<TicketImportOutcome> = withContext(Dispatchers.IO) {
+        val snapshot = synchronized(ioLock) { pruneAndReadPendingLocked() }
+        if (snapshot.isEmpty()) return@withContext emptyList()
+        val recovered = ArrayList<TicketImportOutcome>()
+        for (item in snapshot) {
+            val res = retryPendingImport(item.id)
+            recovered.addAll(res.outcomes)
+        }
+        recovered
+    }
+
+    suspend fun discardPendingImport(pendingId: String) = withContext(Dispatchers.IO) {
+        synchronized(ioLock) {
+            val current = pruneAndReadPendingLocked().toMutableList()
+            val removed = current.filter { it.id == pendingId }
+            current.removeAll { it.id == pendingId }
+            removed.forEach { runCatching { File(pendingDir, it.fileName).delete() } }
+            writePendingIndex(current)
+        }
+    }
+
+    fun getPendingImportFile(pendingId: String): Pair<File, PendingTicketImport>? = synchronized(ioLock) {
+        val item = pruneAndReadPendingLocked().firstOrNull { it.id == pendingId } ?: return null
+        val file = File(pendingDir, item.fileName)
+        if (!file.isFile) null else (file to item)
+    }
+
+    private fun savePendingImport(
+        bytes: ByteArray,
+        extension: String,
+        mimeType: String,
+        source: String
+    ): PendingTicketImport = synchronized(ioLock) {
+        val now = System.currentTimeMillis()
+        val sha = TicketImportFallbackHelper.sha256Hex(bytes)
+        val current = pruneAndReadPendingLocked().toMutableList()
+        val existingIdx = current.indexOfFirst { it.sha256 == sha && File(pendingDir, it.fileName).isFile }
+        if (existingIdx >= 0) {
+            val updated = current[existingIdx].copy(
+                retryCount = current[existingIdx].retryCount + 1,
+                lastAttemptMillis = now,
+                source = source
+            )
+            current[existingIdx] = updated
+            writePendingIndex(current)
+            return updated
+        }
+
+        val id = UUID.randomUUID().toString()
+        val shortStamp = java.time.Instant.ofEpochMilli(now)
+            .atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("ddMMyy_HHmmss"))
+        val fileName = "listok_${shortStamp}_${id.take(4)}.$extension"
+        val targetFile = File(pendingDir, fileName)
+        targetFile.writeBytes(bytes)
+
+        val item = PendingTicketImport(
+            id = id,
+            fileName = fileName,
+            mimeType = mimeType,
+            sizeBytes = bytes.size.toLong(),
+            createdAtMillis = now,
+            retryCount = 1,
+            lastAttemptMillis = now,
+            source = source,
+            sha256 = sha
+        )
+        current.add(0, item)
+        while (current.size > PENDING_MAX_COUNT) {
+            val dropped = current.removeAt(current.lastIndex)
+            runCatching { File(pendingDir, dropped.fileName).delete() }
+        }
+        writePendingIndex(current)
+        item
+    }
+
+    private fun pruneAndReadPendingLocked(): List<PendingTicketImport> {
+        val cutoff = System.currentTimeMillis() - PENDING_MAX_AGE_MS
+        val loaded = readPendingIndex()
+        val kept = ArrayList<PendingTicketImport>(loaded.size)
+        var changed = false
+        for (item in loaded) {
+            val f = File(pendingDir, item.fileName)
+            if (item.createdAtMillis < cutoff || !f.isFile) {
+                runCatching { f.delete() }
+                changed = true
+            } else {
+                kept.add(item)
+            }
+        }
+        if (changed) {
+            writePendingIndex(kept)
+        }
+        return kept
+    }
+
+    private fun readPendingIndex(): List<PendingTicketImport> {
+        if (!pendingIndexFile.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(pendingIndexFile.readText())
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id")
+                    val fileName = o.optString("fileName")
+                    val mimeType = o.optString("mimeType")
+                    if (id.isBlank() || fileName.isBlank() || mimeType.isBlank()) continue
+                    add(
+                        PendingTicketImport(
+                            id = id,
+                            fileName = fileName,
+                            mimeType = mimeType,
+                            sizeBytes = o.optLong("sizeBytes", 0L),
+                            createdAtMillis = o.optLong("createdAtMillis", 0L),
+                            retryCount = o.optInt("retryCount", 1),
+                            lastAttemptMillis = o.optLong("lastAttemptMillis", 0L),
+                            source = o.optString("source", "Import"),
+                            sha256 = o.optString("sha256", "")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun writePendingIndex(items: List<PendingTicketImport>) {
+        val arr = JSONArray()
+        for (item in items) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("fileName", item.fileName)
+                    put("mimeType", item.mimeType)
+                    put("sizeBytes", item.sizeBytes)
+                    put("createdAtMillis", item.createdAtMillis)
+                    put("retryCount", item.retryCount)
+                    put("lastAttemptMillis", item.lastAttemptMillis)
+                    put("source", item.source)
+                    put("sha256", item.sha256)
+                }
+            )
+        }
+        pendingIndexFile.writeText(arr.toString())
+    }
+
+    companion object {
+        private const val PENDING_MAX_AGE_MS = 7L * 24 * 60 * 60_000L
+        private const val PENDING_MAX_COUNT = 10
     }
 
     private fun parseTicketJson(o: JSONObject): StoredTicket? {
