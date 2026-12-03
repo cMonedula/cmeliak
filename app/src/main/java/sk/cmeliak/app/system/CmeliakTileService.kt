@@ -8,6 +8,7 @@ import android.service.quicksettings.TileService
 import kotlinx.coroutines.runBlocking
 import sk.cmeliak.app.MainActivity
 import sk.cmeliak.app.tickets.TicketRepository
+import sk.cmeliak.app.trip.LiveNotificationPrefs
 
 /**
  * One UI 9 / Android 17 Quick Settings Tile ("Čmeliak Lístok").
@@ -26,13 +27,20 @@ class CmeliakTileService : TileService() {
             .sortedBy { if (it.departureEpochMillis > 0L) it.departureEpochMillis else Long.MAX_VALUE }
             .firstOrNull()
 
+        val hideOnLockscreen = isLocked && !LiveNotificationPrefs.isLockscreenPublic(applicationContext)
         tile.label = "Čmeliak Lístok"
         if (active != null) {
             tile.state = Tile.STATE_ACTIVE
-            tile.subtitle = active.title
+            tile.subtitle = if (hideOnLockscreen) "Aktívny lístok" else active.title
         } else {
             tile.state = Tile.STATE_INACTIVE
-            tile.subtitle = if (tickets.isNotEmpty()) "Archív (${tickets.size})" else "Otvoriť trezor"
+            tile.subtitle = if (hideOnLockscreen) {
+                "Otvoriť trezor"
+            } else if (tickets.isNotEmpty()) {
+                "Archív (${tickets.size})"
+            } else {
+                "Otvoriť trezor"
+            }
         }
         tile.updateTile()
     }

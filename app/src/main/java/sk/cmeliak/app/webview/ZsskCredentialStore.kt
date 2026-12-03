@@ -11,6 +11,11 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+data class ZsskAccountStatus(
+    val isConfigured: Boolean = false,
+    val autoLogin: Boolean = true
+)
+
 data class ZsskCredentials(
     val email: String = "",
     val password: String = "",
@@ -18,6 +23,9 @@ data class ZsskCredentials(
 ) {
     val isConfigured: Boolean
         get() = email.isNotBlank() && password.isNotBlank()
+
+    override fun toString(): String =
+        "ZsskCredentials(email=<redacted>, password=<redacted>, autoLogin=$autoLogin)"
 }
 
 /**
@@ -27,6 +35,13 @@ data class ZsskCredentials(
 class ZsskCredentialStore(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun loadStatus(): ZsskAccountStatus {
+        val hasEmail = !prefs.getString(KEY_EMAIL, null).isNullOrBlank()
+        val hasPass = !prefs.getString(KEY_PASS, null).isNullOrBlank()
+        val autoLogin = prefs.getBoolean(KEY_AUTO_LOGIN, true)
+        return ZsskAccountStatus(isConfigured = hasEmail && hasPass, autoLogin = autoLogin)
+    }
 
     fun load(): ZsskCredentials {
         val emailEnc = prefs.getString(KEY_EMAIL, null)
@@ -85,7 +100,9 @@ class ZsskCredentialStore(context: Context) {
     private fun decrypt(encoded: String): String {
         return runCatching {
             val combined = Base64.decode(encoded, Base64.NO_WRAP)
+            if (combined.size < 2) return ""
             val ivLen = combined[0].toInt() and 0xFF
+            if (ivLen !in 12..16 || combined.size < 1 + ivLen + 16) return ""
             val iv = combined.copyOfRange(1, 1 + ivLen)
             val ciphertext = combined.copyOfRange(1 + ivLen, combined.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)

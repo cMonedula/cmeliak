@@ -31,6 +31,19 @@ data class ResolvedLiveTrip(
         get() = nextSegmentIndex?.let { segments.getOrNull(it) }
 }
 
+data class ProgressBarSegmentSpec(
+    val length: Int,
+    val colorInt: Int,
+    val isTransfer: Boolean
+)
+
+data class LiveProgressBarLayout(
+    val segments: List<ProgressBarSegmentSpec>,
+    val pointPositions: List<Int>,
+    val totalUnits: Int,
+    val currentProgressUnits: Int
+)
+
 /**
  * Pure per-segment timeline & delay resolver for multi-leg train journeys.
  *
@@ -43,6 +56,36 @@ data class ResolvedLiveTrip(
  *   transfer / next train and displayed delay resets to the next train's own delay (0 min by default).
  */
 object LiveTripTimeline {
+
+    /** Rounded up from the documented ZSSK record (Os 3429, May 2019, 472 min -> 480 min / 8 h). */
+    const val MAX_DELAY_MINUTES = 480
+    const val DELAY_CONTROLS_WINDOW_MINUTES = 60
+    const val SHORT_TRANSFER_MAX_MINUTES = 5
+
+    /** Delay controls stay hidden when 60 or more minutes remain before the first train departs. */
+    fun shouldShowDelayControls(
+        firstTrainStartEpochMs: Long?,
+        nowMs: Long,
+        isDemo: Boolean = false
+    ): Boolean {
+        if (isDemo) return true
+        if (firstTrainStartEpochMs == null || firstTrainStartEpochMs <= 0L) return true
+        return (firstTrainStartEpochMs - nowMs) < DELAY_CONTROLS_WINDOW_MINUTES * 60_000L
+    }
+
+    fun buildTripMatchKey(
+        originName: String,
+        destinationName: String,
+        firstTrainStartEpochMs: Long,
+        trainLabels: List<String>
+    ): String {
+        val depMinute = firstTrainStartEpochMs / 60_000L
+        val trains = trainLabels
+            .map { it.trim().uppercase() }
+            .filter { it.isNotBlank() }
+            .joinToString(",")
+        return "${originName.trim().lowercase()}|${destinationName.trim().lowercase()}|$depMinute|$trains"
+    }
 
     fun resolve(spec: LiveTripSpec, nowMs: Long): ResolvedLiveTrip {
         if (spec.segments.isEmpty()) {
@@ -64,7 +107,7 @@ object LiveTripTimeline {
             if (seg.isTransfer) {
                 seg
             } else {
-                val delayMs = (spec.segmentDelays[idx] ?: 0).coerceIn(0, 240) * 60_000L
+                val delayMs = (spec.segmentDelays[idx] ?: 0).coerceIn(0, MAX_DELAY_MINUTES) * 60_000L
                 seg.copy(
                     startEpochMs = seg.startEpochMs + delayMs,
                     endEpochMs = seg.endEpochMs + delayMs
@@ -87,7 +130,7 @@ object LiveTripTimeline {
         val resolvedStops = spec.stops.map { st ->
             val segIdx = resolveStopSegmentIndex(st, spec.segments)
             val delayMs = if (segIdx >= 0) {
-                (spec.segmentDelays[segIdx] ?: 0).coerceIn(0, 240) * 60_000L
+                (spec.segmentDelays[segIdx] ?: 0).coerceIn(0, MAX_DELAY_MINUTES) * 60_000L
             } else 0L
             st.copy(
                 epochMs = st.epochMs + delayMs,
@@ -136,7 +179,7 @@ object LiveTripTimeline {
         }
 
         val displayDelay = if (targetTrainIdx != null) {
-            (spec.segmentDelays[targetTrainIdx] ?: 0).coerceIn(0, 240)
+            (spec.segmentDelays[targetTrainIdx] ?: 0).coerceIn(0, MAX_DELAY_MINUTES)
         } else 0
 
         val targetLabel = targetTrainIdx?.let { resolvedSegs[it].trainLabel }
@@ -175,7 +218,7 @@ object LiveTripTimeline {
         for (i in resolvedSegments.indices) {
             val seg = resolvedSegments[i]
             if (seg.isTransfer) continue
-            val delayMin = (segmentDelays[i] ?: 0).coerceIn(0, 240)
+            val delayMin = (segmentDelays[i] ?: 0).coerceIn(0, MAX_DELAY_MINUTES)
             if (delayMin <= 0) continue
             if (nowMs >= seg.endEpochMs) continue // Already arrived
 
@@ -214,7 +257,7 @@ object LiveTripTimeline {
             ?: resolved.delayTargetSegmentIndex
             ?: return spec to 0
 
-        val clamped = exactMinutes.coerceIn(0, 240)
+        val clamped = exactMinutes.coerceIn(0, MAX_DELAY_MINUTES)
         val updatedMap = spec.segmentDelays.toMutableMap()
         if (clamped == 0) {
             updatedMap.remove(targetIdx)
@@ -246,5 +289,97 @@ object LiveTripTimeline {
             !segments[i].isTransfer && segments[i].trainLabel == stop.trainLabel
         }
         return byLabel ?: -1
+    }
+
+    /**
+     * Converts a resolved multi-leg timeline into ProgressStyle bar segments and transfer points:
+     * - Short transfers (<= 5 min or < 3% of total trip duration, plus back-to-back 0-min transfers)
+     *   render ONLY as a Point marker without inflating the bar with an artificial grey sliver.
+     * - Longer transfers/layovers render ONLY as a proportional bar segment without redundant Points.
+     */
+    fun buildProgressBarLayout(resolved: ResolvedLiveTrip, nowMs: Long): LiveProgressBarLayout {
+        if (resolved.segments.isEmpty()) {
+            return LiveProgressBarLayout(
+                segments = emptyList(),
+                pointPositions = emptyList(),
+                totalUnits = 1,
+                currentProgressUnits = 0
+            )
+        }
+
+        val totalTripMin = ((resolved.tripEndMs - resolved.tripStartMs) / 60_000L).toInt().coerceAtLeast(1)
+        var accUnits = 0
+        var progress = 0
+        val outSegments = ArrayList<ProgressBarSegmentSpec>(resolved.segments.size)
+        val outPoints = LinkedHashSet<Int>()
+
+        for (i in resolved.segments.indices) {
+            val seg = resolved.segments[i]
+            val rawMin = ((seg.endEpochMs - seg.startEpochMs) / 60_000L).toInt().coerceAtLeast(0)
+
+            if (!seg.isTransfer) {
+                if (i > 0 && !resolved.segments[i - 1].isTransfer && accUnits > 0) {
+                    outPoints.add(accUnits)
+                }
+                val len = rawMin.coerceAtLeast(2)
+                outSegments.add(
+                    ProgressBarSegmentSpec(
+                        length = len,
+                        colorInt = seg.colorInt,
+                        isTransfer = false
+                    )
+                )
+                if (nowMs >= seg.endEpochMs) {
+                    progress = accUnits + len
+                } else if (nowMs >= seg.startEpochMs) {
+                    val frac = (nowMs - seg.startEpochMs).toDouble() /
+                        (seg.endEpochMs - seg.startEpochMs).coerceAtLeast(1L).toDouble()
+                    progress = accUnits + (len * frac).toInt()
+                }
+                accUnits += len
+            } else {
+                val isShortTransfer = rawMin <= SHORT_TRANSFER_MAX_MINUTES || (rawMin * 100 < totalTripMin * 3)
+                if (isShortTransfer) {
+                    if (accUnits > 0) {
+                        outPoints.add(accUnits)
+                    }
+                    if (nowMs >= seg.startEpochMs && nowMs < seg.endEpochMs) {
+                        progress = accUnits
+                    }
+                } else {
+                    val len = rawMin.coerceAtLeast(2)
+                    outSegments.add(
+                        ProgressBarSegmentSpec(
+                            length = len,
+                            colorInt = seg.colorInt,
+                            isTransfer = true
+                        )
+                    )
+                    if (nowMs >= seg.endEpochMs) {
+                        progress = accUnits + len
+                    } else if (nowMs >= seg.startEpochMs) {
+                        val frac = (nowMs - seg.startEpochMs).toDouble() /
+                            (seg.endEpochMs - seg.startEpochMs).coerceAtLeast(1L).toDouble()
+                        progress = accUnits + (len * frac).toInt()
+                    }
+                    accUnits += len
+                }
+            }
+        }
+
+        val totalUnits = accUnits.coerceAtLeast(1)
+        val finalProgress = when {
+            nowMs <= resolved.tripStartMs -> 0
+            nowMs >= resolved.tripEndMs -> totalUnits
+            else -> progress.coerceIn(0, totalUnits)
+        }
+        val validPoints = outPoints.filter { it in 1 until totalUnits }
+
+        return LiveProgressBarLayout(
+            segments = outSegments,
+            pointPositions = validPoints,
+            totalUnits = totalUnits,
+            currentProgressUnits = finalProgress
+        )
     }
 }

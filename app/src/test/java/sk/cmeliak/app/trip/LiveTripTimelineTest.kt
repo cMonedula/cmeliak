@@ -130,4 +130,179 @@ class LiveTripTimelineTest {
         assertEquals("Banská Bystrica", alert.destinationName)
         assertEquals(5, alert.overlapMinutes)
     }
+
+    @Test
+    fun allZsskTrainsUseUniformOrangeBrandColorWhileForeignCarriersKeepBrandColors() {
+        val zsskCodes = listOf("Os 7320", "R 916", "REX 1742", "Ex 605", "EC 274", "IC 521")
+        zsskCodes.forEach { code ->
+            assertEquals(
+                ActiveTripService.COLOR_ZSSK_INT,
+                ActiveTripService.colorForTrain(code, carrier = Carrier.ZSSK)
+            )
+        }
+        assertEquals(
+            Carrier.REGIOJET.brandBgColorInt,
+            ActiveTripService.colorForTrain("RJ 1041", carrier = Carrier.REGIOJET)
+        )
+        assertEquals(
+            Carrier.CD.brandBgColorInt,
+            ActiveTripService.colorForTrain("EC 145", carrier = Carrier.CD)
+        )
+        assertEquals(
+            Carrier.OEBB.brandBgColorInt,
+            ActiveTripService.colorForTrain("REX 2512", carrier = Carrier.OEBB)
+        )
+    }
+
+    @Test
+    fun longTransferRendersAsBarSegmentWithoutPointDot() {
+        val base = 1_700_000_000_000L
+        val m = 60_000L
+        // 60m train + 20m transfer (16.7% of 120m) + 40m train
+        val resolved = LiveTripTimeline.resolve(sampleMultiLegSpec(), base + 70 * m)
+        val layout = LiveTripTimeline.buildProgressBarLayout(resolved, base + 70 * m)
+
+        assertEquals(3, layout.segments.size)
+        assertFalse(layout.segments[0].isTransfer)
+        assertEquals(60, layout.segments[0].length)
+        assertTrue(layout.segments[1].isTransfer)
+        assertEquals(20, layout.segments[1].length)
+        assertFalse(layout.segments[2].isTransfer)
+        assertEquals(40, layout.segments[2].length)
+        assertTrue(layout.pointPositions.isEmpty())
+        assertEquals(120, layout.totalUnits)
+        assertEquals(70, layout.currentProgressUnits)
+    }
+
+    @Test
+    fun shortTransferRendersOnlyAsPointDotWithoutTransferBar() {
+        val base = 1_700_000_000_000L
+        val m = 60_000L
+
+        // Case A: 5-min transfer (<= 5 min threshold even though 5/105 = 4.8% > 3%) -> Point only
+        val fiveMinSpec = LiveTripSpec(
+            originName = "A",
+            destinationName = "C",
+            segments = listOf(
+                LiveSegment("R 916", "A", "B", base, base + 60 * m, ActiveTripService.COLOR_ZSSK_INT, false),
+                LiveSegment("Prestup", "B", "B", base + 60 * m, base + 65 * m, ActiveTripService.COLOR_TRANSFER_INT, true),
+                LiveSegment("Os 7320", "B", "C", base + 65 * m, base + 105 * m, ActiveTripService.COLOR_ZSSK_INT, false)
+            ),
+            stops = emptyList()
+        )
+        val resolved5m = LiveTripTimeline.resolve(fiveMinSpec, base + 62 * m)
+        val layout5m = LiveTripTimeline.buildProgressBarLayout(resolved5m, base + 62 * m)
+
+        assertEquals(2, layout5m.segments.size)
+        assertTrue(layout5m.segments.none { it.isTransfer })
+        assertEquals(listOf(60), layout5m.pointPositions)
+        assertEquals(100, layout5m.totalUnits)
+        assertEquals(60, layout5m.currentProgressUnits)
+
+        // 6-min transfer (> 5 min and 6/106 = 5.7% >= 3%) renders as a transfer bar segment without Point
+        val sixMinSpec = fiveMinSpec.copy(
+            segments = listOf(
+                LiveSegment("R 916", "A", "B", base, base + 60 * m, ActiveTripService.COLOR_ZSSK_INT, false),
+                LiveSegment("Prestup", "B", "B", base + 60 * m, base + 66 * m, ActiveTripService.COLOR_TRANSFER_INT, true),
+                LiveSegment("Os 7320", "B", "C", base + 66 * m, base + 106 * m, ActiveTripService.COLOR_ZSSK_INT, false)
+            )
+        )
+        val resolved6m = LiveTripTimeline.resolve(sixMinSpec, base + 63 * m)
+        val layout6m = LiveTripTimeline.buildProgressBarLayout(resolved6m, base + 63 * m)
+
+        assertEquals(3, layout6m.segments.size)
+        assertTrue(layout6m.segments[1].isTransfer)
+        assertEquals(6, layout6m.segments[1].length)
+        assertTrue(layout6m.pointPositions.isEmpty())
+        assertEquals(106, layout6m.totalUnits)
+
+        // Case B: 6-min transfer on 306-min trip (6/306 = 1.96% < 3% proportional threshold) -> Point only
+        val longTripShortTransferSpec = LiveTripSpec(
+            originName = "Kosice",
+            destinationName = "Bratislava",
+            segments = listOf(
+                LiveSegment("Ex 604", "Kosice", "Zilina", base, base + 180 * m, ActiveTripService.COLOR_ZSSK_INT, false),
+                LiveSegment("Prestup", "Zilina", "Zilina", base + 180 * m, base + 186 * m, ActiveTripService.COLOR_TRANSFER_INT, true),
+                LiveSegment("R 708", "Zilina", "Bratislava", base + 186 * m, base + 306 * m, ActiveTripService.COLOR_ZSSK_INT, false)
+            ),
+            stops = emptyList()
+        )
+        val resolvedLong = LiveTripTimeline.resolve(longTripShortTransferSpec, base + 100 * m)
+        val layoutLong = LiveTripTimeline.buildProgressBarLayout(resolvedLong, base + 100 * m)
+
+        assertEquals(2, layoutLong.segments.size)
+        assertTrue(layoutLong.segments.none { it.isTransfer })
+        assertEquals(listOf(180), layoutLong.pointPositions)
+        assertEquals(300, layoutLong.totalUnits)
+
+        // Case C: 20m transfer shrunk to 1m due to +19m delay collapses dynamically into a Point
+        val delayedSpec = sampleMultiLegSpec(delays = mapOf(0 to 19))
+        val resolvedDelayed = LiveTripTimeline.resolve(delayedSpec, base + 79 * m + 30_000L)
+        val layoutDelayed = LiveTripTimeline.buildProgressBarLayout(resolvedDelayed, base + 79 * m + 30_000L)
+
+        assertEquals(2, layoutDelayed.segments.size)
+        assertEquals(listOf(60), layoutDelayed.pointPositions)
+        assertEquals(100, layoutDelayed.totalUnits)
+    }
+
+    @Test
+    fun delayControlsHideAtOrAboveSixtyMinutesBeforeFirstTrainAndCapAt480Minutes() {
+        val base = 1_700_000_000_000L
+        val min = 60_000L
+
+        assertFalse(LiveTripTimeline.shouldShowDelayControls(firstTrainStartEpochMs = base + 90 * min, nowMs = base))
+        assertFalse(LiveTripTimeline.shouldShowDelayControls(firstTrainStartEpochMs = base + 60 * min, nowMs = base))
+        assertTrue(LiveTripTimeline.shouldShowDelayControls(firstTrainStartEpochMs = base + 59 * min, nowMs = base))
+        assertTrue(LiveTripTimeline.shouldShowDelayControls(firstTrainStartEpochMs = base, nowMs = base))
+        assertTrue(LiveTripTimeline.shouldShowDelayControls(firstTrainStartEpochMs = base - 15 * min, nowMs = base))
+        assertTrue(LiveTripTimeline.shouldShowDelayControls(firstTrainStartEpochMs = base + 120 * min, nowMs = base, isDemo = true))
+
+        assertEquals(480, LiveTripTimeline.MAX_DELAY_MINUTES)
+        val spec = sampleMultiLegSpec()
+        val (updated472, displayed472) = LiveTripTimeline.withDelayForCurrentOrTarget(spec, base + 10 * min, 472)
+        assertEquals(472, displayed472)
+        assertEquals(472, updated472.segmentDelays[0])
+
+        val (updatedMax, displayedMax) = LiveTripTimeline.withDelayForCurrentOrTarget(spec, base + 10 * min, 600)
+        assertEquals(480, displayedMax)
+        assertEquals(480, updatedMax.segmentDelays[0])
+    }
+
+    @Test
+    fun tripMatchKeysAndSnapshotMatchingDistinguishActiveFromInactiveTrips() {
+        val base = 1_700_000_000_000L
+        val keyA = LiveTripTimeline.buildTripMatchKey(
+            originName = "Zvolen os.st.",
+            destinationName = "Bratislava hl.st.",
+            firstTrainStartEpochMs = base,
+            trainLabels = listOf("R 834", "Os 3010")
+        )
+        val snap = ActiveTripSnapshot(
+            label = "Zvolen → Bratislava",
+            firstTrainStartEpochMs = base,
+            delayMinutes = 0,
+            delayTrainLabel = "R 834",
+            isDemo = false,
+            canAdjustDelay = true,
+            ticketIds = setOf("t1", "t2"),
+            tripKey = keyA
+        )
+
+        assertTrue(snap.matchesTickets(listOf("t2", "t1")))
+        assertFalse(snap.matchesTickets(listOf("t1")))
+        assertFalse(snap.matchesTickets(emptyList()))
+        assertTrue(snap.matchesTripKey(keyA))
+
+        val otherTrainKey = LiveTripTimeline.buildTripMatchKey(
+            originName = "Zvolen os.st.",
+            destinationName = "Bratislava hl.st.",
+            firstTrainStartEpochMs = base,
+            trainLabels = listOf("R 836")
+        )
+        assertFalse(snap.matchesTripKey(otherTrainKey))
+
+        val demoSnap = snap.copy(isDemo = true)
+        assertFalse(demoSnap.matchesTickets(listOf("t1", "t2")))
+        assertFalse(demoSnap.matchesTripKey(keyA))
+    }
 }

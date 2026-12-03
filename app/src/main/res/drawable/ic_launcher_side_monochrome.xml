@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monochrome side profile of ČKD 771 (3 cab windows, offset cab, Co'Co' 3+3 wheels) -->
+    <group android:translateY="3.5">
+
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M27.5,39.5 H39.2 V34.8 H52.0 V38.6 H68.2 V36.4 H77.6 V38.6 H80.6 L80.0,41.2 V58.0 H28.5 V41.5 Z M40.6,37.5h2.2v5.4h-2.2z M44.3,37.5h2.2v5.4h-2.2z M48.0,37.5h2.2v5.4h-2.2z M28.5,51.0h51.5v2.2h-51.5z" />
+
+    <path
+        android:fillColor="#000000"
+        android:pathData="M26.5,58.2h56.0v3.2h-56.0zM23.8,59.0h2.7v2.0h-2.7zM82.5,59.0h2.7v2.0h-2.7zM49.5,61.4h9.0v4.0h-9.0z" />
+
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M30.0,62.2h15.2v3.2h-15.2zM62.8,62.2h15.2v3.2h-15.2z M30.4,66.2a2.2,2.2 0 1,0 4.4,0a2.2,2.2 0 1,0 -4.4,0z M31.7,66.2a0.9,0.9 0 1,0 1.8,0a0.9,0.9 0 1,0 -1.8,0z M35.4,66.2a2.2,2.2 0 1,0 4.4,0a2.2,2.2 0 1,0 -4.4,0z M36.7,66.2a0.9,0.9 0 1,0 1.8,0a0.9,0.9 0 1,0 -1.8,0z M40.4,66.2a2.2,2.2 0 1,0 4.4,0a2.2,2.2 0 1,0 -4.4,0z M41.7,66.2a0.9,0.9 0 1,0 1.8,0a0.9,0.9 0 1,0 -1.8,0z M63.2,66.2a2.2,2.2 0 1,0 4.4,0a2.2,2.2 0 1,0 -4.4,0z M64.5,66.2a0.9,0.9 0 1,0 1.8,0a0.9,0.9 0 1,0 -1.8,0z M68.2,66.2a2.2,2.2 0 1,0 4.4,0a2.2,2.2 0 1,0 -4.4,0z M69.5,66.2a0.9,0.9 0 1,0 1.8,0a0.9,0.9 0 1,0 -1.8,0z M73.2,66.2a2.2,2.2 0 1,0 4.4,0a2.2,2.2 0 1,0 -4.4,0z M74.5,66.2a0.9,0.9 0 1,0 1.8,0a0.9,0.9 0 1,0 -1.8,0z" />
+
+    <path
+        android:fillColor="#000000"
+        android:pathData="M24,68.6h60v1.2h-60z" />
+    </group>
+</vector>

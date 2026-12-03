@@ -23,24 +23,18 @@ class CmeliakFavoriteRouteWidget : AppWidgetProvider() {
         for (id in appWidgetIds) updateWidget(context, appWidgetManager, id)
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        when (intent.action) {
-            ACTION_SWAP -> {
-                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                val rev = !prefs.getBoolean(KEY_REVERSED, false)
-                prefs.edit().putBoolean(KEY_REVERSED, rev).apply()
-                refreshAll(context)
-            }
-            ACTION_REFRESH -> refreshAll(context)
-        }
-    }
-
     companion object {
         private const val PREFS = "cmeliak_fav_widget"
         private const val KEY_REVERSED = "reversed"
         const val ACTION_SWAP = "sk.cmeliak.app.FAV_WIDGET_SWAP"
         const val ACTION_REFRESH = "sk.cmeliak.app.FAV_WIDGET_REFRESH"
+
+        internal fun toggleReversedAndRefresh(context: Context) {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val rev = !prefs.getBoolean(KEY_REVERSED, false)
+            prefs.edit().putBoolean(KEY_REVERSED, rev).apply()
+            refreshAll(context)
+        }
 
         fun refreshAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
@@ -91,7 +85,7 @@ class CmeliakFavoriteRouteWidget : AppWidgetProvider() {
             val swapPending = PendingIntent.getBroadcast(
                 context,
                 401,
-                Intent(context, CmeliakFavoriteRouteWidget::class.java).apply { action = ACTION_SWAP },
+                Intent(context, CmeliakWidgetActionReceiver::class.java).apply { action = ACTION_SWAP },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_fav_swap, swapPending)
@@ -99,7 +93,7 @@ class CmeliakFavoriteRouteWidget : AppWidgetProvider() {
             val refreshPending = PendingIntent.getBroadcast(
                 context,
                 402,
-                Intent(context, CmeliakFavoriteRouteWidget::class.java).apply { action = ACTION_REFRESH },
+                Intent(context, CmeliakWidgetActionReceiver::class.java).apply { action = ACTION_REFRESH },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_fav_refresh, refreshPending)

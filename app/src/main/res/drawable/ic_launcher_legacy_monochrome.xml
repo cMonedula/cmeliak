@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monochrome silhouette of ČKD T669 / 770 "Čmeliak" scaled cleanly inside the 66dp Adaptive Icon safe zone -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.78"
+        android:scaleY="0.78">
+
+    <!-- Main body + exhaust stack with negative-space cutouts for cab windows & safety stripe -->
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M24,44l3,-2h7v-2h6v2h19v-7h-1.5v-2h19v2H75v10h10v17H24zM61.5,38.5h5v7h-5zM68,38.5h5v7h-5zM24,55.5h61v3.5H24z" />
+
+    <!-- Underframe + buffers -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M21,62h66v4.5H21zM18.5,62.5h2.5v3.5h-2.5zM87,62.5h2.5v3.5h-2.5z" />
+
+    <!-- Co'Co' twin 3-axle bogies (6 wheels with hollow hubs) -->
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M26,66.5h22v3H26zM60,66.5h22v3H60zM28,71a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0zM30,71a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0zM35.6,71a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0zM37.6,71a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0zM43.2,71a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0zM45.2,71a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0zM61,71a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0zM63,71a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0zM68.6,71a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0zM70.6,71a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0zM76.2,71a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0zM78.2,71a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0z" />
+
+    <!-- Rail line -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M19,75h70v2H19z" />
+    </group>
+</vector>

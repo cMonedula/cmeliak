@@ -2,6 +2,7 @@ package sk.cmeliak.app.ui.theme
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +26,7 @@ enum class AppUiStyle(val key: String, val label: String) {
     companion object {
         private const val PREFS = "cmeliak_ui_prefs"
         private const val KEY_STYLE = "ui_style"
+        private const val KEY_SHOW_HEADER_ZSSK_BUTTON = "show_header_zssk_button"
 
         fun load(context: Context): AppUiStyle {
             val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -38,10 +40,63 @@ enum class AppUiStyle(val key: String, val label: String) {
                 .putString(KEY_STYLE, style.key)
                 .apply()
         }
+
+        fun isShowHeaderZsskButton(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_SHOW_HEADER_ZSSK_BUTTON, true)
+
+        fun setShowHeaderZsskButton(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_SHOW_HEADER_ZSSK_BUTTON, enabled)
+                .apply()
+        }
     }
 }
 
 val LocalAppUiStyle = compositionLocalOf { AppUiStyle.MATERIAL_YOU }
+
+/**
+ * APK-verified One UI 9 color palette tokens extracted from Samsung Clock, Health, and SmartThings.
+ */
+object OneUiColorTokens {
+    val DARK_BACKGROUND = Color(0xFF010102)
+    val DARK_SURFACE = Color(0xFF17171A)
+    val DARK_SURFACE_BRIGHT = Color(0xFF252528)
+    val DARK_SURFACE_BRIGHTEST = Color(0xFF3A3A3D)
+    val LIGHT_BACKGROUND = Color(0xFFF1F1F3)
+    val LIGHT_SURFACE = Color(0xFFFCFCFF)
+    val LIGHT_SURFACE_HIGH = Color(0xFFE9E9EC)
+    val LIGHT_OUTLINE_LOW = Color(0xFFE4E4E7)
+
+    val PRIMARY_BLUE = Color(0xFF387AFF)
+    val PRIMARY_BLUE_DARK_HIGH = Color(0xFF578FFF)
+    val PRIMARY_BLUE_LIGHT_HIGH = Color(0xFF2E65D4)
+    val ERROR_DARK = Color(0xFFF56962)
+    val ERROR_LIGHT = Color(0xFFD93E36)
+    val BADGE_ORANGE = Color(0xFFE65B17)
+    val FLOATING_BLUR_TINT_DARK = Color(0x1AFFFFFF)
+
+    val STATE_PRESSED_DARK = Color(0x33FFFFFF)
+    val STATE_PRESSED_LIGHT = Color(0x1A000000)
+    val STATE_SELECTED_DARK = Color(0x1AFFFFFF)
+    val STATE_SELECTED_LIGHT = Color(0x1A000000)
+    val TONE_ON_TONE_HIGH_DARK = Color(0x26FCFCFF)
+    val TONE_ON_TONE_HIGH_LIGHT = Color(0x1A17171A)
+
+    fun floatingChrome(isDark: Boolean): Color =
+        if (isDark) DARK_SURFACE_BRIGHT else LIGHT_SURFACE
+}
+
+/**
+ * Verified SESL Bezier easing curves for One UI 9 popups, switches, and recoil release animations.
+ */
+object OneUiMotionTokens {
+    val EASING_ELASTIC_POPUP = CubicBezierEasing(0.22f, 0.25f, 0f, 1f)
+    val EASING_RECOIL_RELEASE = CubicBezierEasing(0.17f, 0.17f, 0.67f, 1f)
+    val EASING_SINE_IN_70 = CubicBezierEasing(0.7f, 0f, 0.83f, 0.83f)
+    val EASING_SINE_OUT_70 = CubicBezierEasing(0.17f, 0.17f, 0.3f, 1f)
+}
 
 private val CmeliakGreen = Color(0xFF1B4332)
 private val CmeliakGreenLight = Color(0xFF52B788)
@@ -74,9 +129,9 @@ private val DarkColors = darkColorScheme(
 
 private val OneUiShapes = Shapes(
     extraSmall = RoundedCornerShape(12.dp),
-    small = RoundedCornerShape(18.dp),
+    small = RoundedCornerShape(22.dp),
     medium = RoundedCornerShape(26.dp),
-    large = RoundedCornerShape(28.dp),
+    large = RoundedCornerShape(26.dp),
     extraLarge = RoundedCornerShape(32.dp)
 )
 
@@ -87,8 +142,9 @@ fun CmeliakTheme(
     uiStyle: AppUiStyle = AppUiStyle.MATERIAL_YOU,
     content: @Composable () -> Unit
 ) {
+    val useDynamic = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val baseScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        useDynamic -> {
             val context = LocalContext.current
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -100,31 +156,41 @@ fun CmeliakTheme(
         AppUiStyle.ONE_UI -> {
             if (darkTheme) {
                 baseScheme.copy(
-                    background = Color(0xFF000000),
-                    surface = Color(0xFF000000),
-                    surfaceDim = Color(0xFF000000),
-                    surfaceBright = Color(0xFF222228),
-                    surfaceContainerLowest = Color(0xFF000000),
+                    primary = if (useDynamic) baseScheme.primary else OneUiColorTokens.PRIMARY_BLUE_DARK_HIGH,
+                    background = OneUiColorTokens.DARK_BACKGROUND,
+                    surface = OneUiColorTokens.DARK_BACKGROUND,
+                    surfaceDim = OneUiColorTokens.DARK_BACKGROUND,
+                    surfaceBright = OneUiColorTokens.DARK_SURFACE_BRIGHT,
+                    surfaceContainerLowest = Color.Black,
                     surfaceContainerLow = Color(0xFF121215),
-                    surfaceContainer = Color(0xFF17171B),
-                    surfaceContainerHigh = Color(0xFF222228),
-                    surfaceContainerHighest = Color(0xFF2D2D35),
-                    surfaceVariant = Color(0xFF1E1E24),
-                    outlineVariant = Color(0xFF2C2C32)
+                    surfaceContainer = OneUiColorTokens.DARK_SURFACE,
+                    surfaceContainerHigh = OneUiColorTokens.DARK_SURFACE_BRIGHT,
+                    surfaceContainerHighest = OneUiColorTokens.DARK_SURFACE_BRIGHTEST,
+                    surfaceVariant = OneUiColorTokens.DARK_SURFACE_BRIGHT,
+                    outlineVariant = OneUiColorTokens.DARK_SURFACE_BRIGHTEST,
+                    onBackground = OneUiColorTokens.LIGHT_SURFACE,
+                    onSurface = OneUiColorTokens.LIGHT_SURFACE,
+                    onSurfaceVariant = Color(0xFFA3A3A7),
+                    error = OneUiColorTokens.ERROR_DARK
                 )
             } else {
                 baseScheme.copy(
-                    background = Color(0xFFF6F6F8),
-                    surface = Color(0xFFF6F6F8),
-                    surfaceDim = Color(0xFFEBEBF0),
-                    surfaceBright = Color(0xFFFFFFFF),
-                    surfaceContainerLowest = Color(0xFFFFFFFF),
-                    surfaceContainerLow = Color(0xFFFFFFFF),
-                    surfaceContainer = Color(0xFFFFFFFF),
-                    surfaceContainerHigh = Color(0xFFECECF0),
-                    surfaceContainerHighest = Color(0xFFE2E2E8),
-                    surfaceVariant = Color(0xFFECECF0),
-                    outlineVariant = Color(0xFFE0E0E6)
+                    primary = if (useDynamic) baseScheme.primary else OneUiColorTokens.PRIMARY_BLUE,
+                    background = OneUiColorTokens.LIGHT_BACKGROUND,
+                    surface = OneUiColorTokens.LIGHT_BACKGROUND,
+                    surfaceDim = OneUiColorTokens.LIGHT_SURFACE_HIGH,
+                    surfaceBright = OneUiColorTokens.LIGHT_SURFACE,
+                    surfaceContainerLowest = OneUiColorTokens.LIGHT_SURFACE,
+                    surfaceContainerLow = OneUiColorTokens.LIGHT_SURFACE,
+                    surfaceContainer = OneUiColorTokens.LIGHT_SURFACE,
+                    surfaceContainerHigh = OneUiColorTokens.LIGHT_SURFACE_HIGH,
+                    surfaceContainerHighest = OneUiColorTokens.LIGHT_OUTLINE_LOW,
+                    surfaceVariant = OneUiColorTokens.LIGHT_SURFACE_HIGH,
+                    outlineVariant = OneUiColorTokens.LIGHT_OUTLINE_LOW,
+                    onBackground = OneUiColorTokens.DARK_BACKGROUND,
+                    onSurface = OneUiColorTokens.DARK_BACKGROUND,
+                    onSurfaceVariant = Color(0xFF636368),
+                    error = OneUiColorTokens.ERROR_LIGHT
                 )
             }
         }

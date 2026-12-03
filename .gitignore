@@ -35,3 +35,4 @@ google-services.json
 *.pdf
 .DS_Store
 Thumbs.db
+tools/.osm_rail_cache.json

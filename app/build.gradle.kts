@@ -32,7 +32,7 @@ val autoVersionCode = (((System.currentTimeMillis() / 1000L) - 1_793_000_000L) /
     .coerceAtLeast(100)
 val resolvedVersionCode = System.getenv("CMELIAK_VERSION_CODE")?.toIntOrNull() ?: autoVersionCode
 val resolvedVersionName = System.getenv("CMELIAK_VERSION_NAME")?.takeIf { it.isNotBlank() }
-    ?: "1.0.2-dev.$resolvedVersionCode"
+    ?: "1.1.0-dev.$resolvedVersionCode"
 
 android {
     namespace = "sk.cmeliak.app"
@@ -73,7 +73,7 @@ android {
             signingConfig = if (hasSharedKeystore) {
                 signingConfigs.getByName("shared")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -121,6 +121,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    implementation("dev.chrisbanes.haze:haze:1.5.4")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.google.zxing:core:3.5.3")

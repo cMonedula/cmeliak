@@ -12,6 +12,7 @@ import com.google.zxing.aztec.detector.Detector
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
+import sk.cmeliak.app.security.SecurityValidators
 import java.nio.charset.StandardCharsets
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -273,6 +274,7 @@ object ZsskTicketParser {
     }
 
     fun unpackBitMatrix(size: Int, packed: ByteArray): BooleanArray {
+        if (!SecurityValidators.isValidAztecMatrixSize(size)) return BooleanArray(0)
         val totalBits = size * size
         val out = BooleanArray(totalBits)
         for (i in 0 until totalBits) {
