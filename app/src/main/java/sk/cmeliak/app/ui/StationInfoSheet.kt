@@ -9,12 +9,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Accessible
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,7 +27,9 @@ import sk.cmeliak.app.gtfs.ZsrStationInfo
 import sk.cmeliak.app.gtfs.ZsrStationInfoParser
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
+import sk.cmeliak.app.ui.theme.OneUiDialogWindowBlur
 import sk.cmeliak.app.ui.theme.OneUiFocusBlock
+import sk.cmeliak.app.ui.theme.OneUiPillButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,7 +52,12 @@ fun StationInfoSheet(
         isLoading = false
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = if (isOneUi) MaterialTheme.colorScheme.surfaceContainer else BottomSheetDefaults.ContainerColor,
+        shape = if (isOneUi) RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp) else BottomSheetDefaults.ExpandedShape
+    ) {
+        OneUiDialogWindowBlur(enabled = isOneUi)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -88,76 +98,131 @@ fun StationInfoSheet(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (stop.lat != 0.0 && stop.lon != 0.0) {
                     item {
-                        FilledTonalButton(
-                            onClick = {
-                                val geoUri = Uri.parse(
-                                    "geo:${stop.lat},${stop.lon}?q=${stop.lat},${stop.lon}(${Uri.encode(stop.name)})"
+                        val onNavigate = {
+                            val geoUri = Uri.parse(
+                                "geo:${stop.lat},${stop.lon}?q=${stop.lat},${stop.lon}(${Uri.encode(stop.name)})"
+                            )
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, geoUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 )
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, geoUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Default.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Navigovať")
+                            }
+                            Unit
+                        }
+                        if (isOneUi) {
+                            OneUiPillButton(
+                                text = "Navigovať",
+                                icon = Icons.Default.Directions,
+                                primary = true,
+                                compact = true,
+                                onClick = onNavigate
+                            )
+                        } else {
+                            FilledTonalButton(
+                                onClick = onNavigate,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Navigovať")
+                            }
                         }
                     }
                 }
                 if (onOpenDepartureBoard != null) {
                     item {
-                        FilledTonalButton(
-                            onClick = {
-                                onDismiss()
-                                onOpenDepartureBoard()
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Default.DepartureBoard, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Odchody")
+                        if (isOneUi) {
+                            OneUiPillButton(
+                                text = "Odchody",
+                                icon = Icons.Default.DepartureBoard,
+                                compact = true,
+                                onClick = {
+                                    onDismiss()
+                                    onOpenDepartureBoard()
+                                }
+                            )
+                        } else {
+                            FilledTonalButton(
+                                onClick = {
+                                    onDismiss()
+                                    onOpenDepartureBoard()
+                                },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.DepartureBoard, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Odchody")
+                            }
                         }
                     }
                 }
                 if (zsrId != null) {
                     item {
-                        FilledTonalButton(
-                            onClick = { ZsrLiveBoardLauncher.openLiveBoard(context) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Default.Tv, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Živá tabuľa (nástupištia)")
+                        if (isOneUi) {
+                            OneUiPillButton(
+                                text = "Živá tabuľa",
+                                icon = Icons.Default.Tv,
+                                compact = true,
+                                onClick = { ZsrLiveBoardLauncher.openLiveBoard(context) }
+                            )
+                        } else {
+                            FilledTonalButton(
+                                onClick = { ZsrLiveBoardLauncher.openLiveBoard(context) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Tv, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Živá tabuľa (nástupištia)")
+                            }
                         }
                     }
                     item {
-                        OutlinedButton(
-                            onClick = { ZsrLiveBoardLauncher.openLiveTrainMap(context) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Mapa vlakov")
+                        if (isOneUi) {
+                            OneUiPillButton(
+                                text = "Mapa vlakov",
+                                icon = Icons.Default.Map,
+                                outlined = true,
+                                compact = true,
+                                onClick = { ZsrLiveBoardLauncher.openLiveTrainMap(context) }
+                            )
+                        } else {
+                            OutlinedButton(
+                                onClick = { ZsrLiveBoardLauncher.openLiveTrainMap(context) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Mapa vlakov")
+                            }
                         }
                     }
                     item {
-                        OutlinedButton(
-                            onClick = {
-                                val url = ZsrStationInfoParser.buildZsrUrl(zsrId)
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("ŽSR.sk")
+                        val onOpenZsr = {
+                            val url = ZsrStationInfoParser.buildZsrUrl(zsrId)
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                            Unit
+                        }
+                        if (isOneUi) {
+                            OneUiPillButton(
+                                text = "ŽSR.sk",
+                                icon = Icons.AutoMirrored.Filled.OpenInNew,
+                                outlined = true,
+                                compact = true,
+                                onClick = onOpenZsr
+                            )
+                        } else {
+                            OutlinedButton(
+                                onClick = onOpenZsr,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("ŽSR.sk")
+                            }
                         }
                     }
                 }
@@ -184,41 +249,59 @@ fun StationInfoSheet(
                 // Feature badges
                 val badges = buildList {
                     if (st.wheelchairPlatformAccess == true || st.stepFreeAccess.startsWith("Áno", ignoreCase = true)) {
-                        add("♿ Bezbariérová" to true)
+                        add(StationFeatureBadge(Icons.AutoMirrored.Filled.Accessible, "Bezbariérová", true))
                     } else if (st.wheelchairPlatformAccess == false) {
-                        add("♿ Obmedzený prístup" to false)
+                        add(StationFeatureBadge(Icons.AutoMirrored.Filled.Accessible, "Obmedzený prístup", false))
                     }
-                    if (st.boardingAid.isNotBlank()) add("🛗 ${st.boardingAid}" to true)
-                    if (st.visualBoards == true) add("📺 Tabule odchodov" to true)
-                    if (st.audioAnnouncements == true) add("🔊 Rozhlas" to true)
+                    if (st.boardingAid.isNotBlank()) add(StationFeatureBadge(Icons.Default.Elevator, st.boardingAid, true))
+                    if (st.visualBoards == true) add(StationFeatureBadge(Icons.Default.Tv, "Tabule odchodov", true))
+                    if (st.audioAnnouncements == true) add(StationFeatureBadge(Icons.AutoMirrored.Filled.VolumeUp, "Rozhlas", true))
                     if (st.accessibleWc == true) {
-                        add((if (st.euroKeyWc == true) "🚻 WC (Eurokľúč)" else "🚻 Bezbariérové WC") to true)
+                        add(
+                            StationFeatureBadge(
+                                Icons.Default.Wc,
+                                if (st.euroKeyWc == true) "WC (Eurokľúč)" else "Bezbariérové WC",
+                                true
+                            )
+                        )
                     }
-                    if (st.parkingSpaces.isNotBlank()) add("🅿️ Parkovisko (${st.parkingSpaces})" to true)
+                    if (st.parkingSpaces.isNotBlank()) add(StationFeatureBadge(Icons.Default.LocalParking, "Parkovisko (${st.parkingSpaces})", true))
                 }
 
                 if (badges.isNotEmpty()) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(badges) { (label, positive) ->
+                        items(badges) { badge ->
+                            val fg = if (badge.positive) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = if (positive) {
+                                color = if (badge.positive) {
                                     MaterialTheme.colorScheme.secondaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.surfaceVariant
                                 }
                             ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (positive) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
+                                ) {
+                                    Icon(
+                                        imageVector = badge.icon,
+                                        contentDescription = null,
+                                        tint = fg,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = badge.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = fg
+                                    )
+                                }
                             }
                         }
                     }
@@ -270,6 +353,12 @@ fun StationInfoSheet(
         }
     }
 }
+
+private data class StationFeatureBadge(
+    val icon: ImageVector,
+    val label: String,
+    val positive: Boolean
+)
 
 @Composable
 private fun StationMetaRow(label: String, value: String) {

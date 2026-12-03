@@ -9,24 +9,44 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DirectionsBus
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import sk.cmeliak.app.security.SecurityValidators
 import sk.cmeliak.app.trip.DisruptionSettings
 import sk.cmeliak.app.trip.DisruptionSeverity
 import sk.cmeliak.app.trip.TrainDisruption
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
+import sk.cmeliak.app.ui.theme.OneUiDottedDivider
+import sk.cmeliak.app.ui.theme.OneUiFloatingModalSheet
+import sk.cmeliak.app.ui.theme.OneUiOutlinedPillBar
+import sk.cmeliak.app.ui.theme.OneUiOutlinedPillItem
+import sk.cmeliak.app.ui.theme.OneUiPillButton
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+
+fun DisruptionSeverity.badgeIcon(): ImageVector = when (this) {
+    DisruptionSeverity.CANCELLED -> Icons.Default.Block
+    DisruptionSeverity.NAD -> Icons.Default.DirectionsBus
+    DisruptionSeverity.DELAY -> Icons.Default.Warning
+    DisruptionSeverity.RESOLVED -> Icons.Default.CheckCircle
+    DisruptionSeverity.INFO -> Icons.Default.Info
+}
 
 private enum class DisruptionFilter(val label: String) {
     ALL("Všetky"),
@@ -69,13 +89,13 @@ fun DisruptionsFeedSheet(
         "Zdroje: $names$skTag"
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.84f)
                 .padding(horizontal = 16.dp)
-                .navigationBarsPadding()
+                .then(if (isOneUi) Modifier.padding(bottom = 8.dp) else Modifier.navigationBarsPadding())
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -129,37 +149,70 @@ fun DisruptionsFeedSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(12.dp))
-                        FilledTonalButton(onClick = {
-                            onDismiss()
-                            onOpenSettings()
-                        }) {
-                            Text("Zapnúť v nastaveniach")
+                        if (isOneUi) {
+                            OneUiPillButton(
+                                text = "Zapnúť v nastaveniach",
+                                primary = true,
+                                onClick = {
+                                    onDismiss()
+                                    onOpenSettings()
+                                }
+                            )
+                        } else {
+                            FilledTonalButton(onClick = {
+                                onDismiss()
+                                onOpenSettings()
+                            }) {
+                                Text("Zapnúť v nastaveniach")
+                            }
                         }
                     }
                 }
             } else {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(DisruptionFilter.entries) { f ->
-                        val count = when (f) {
-                            DisruptionFilter.ALL -> disruptions.size
-                            DisruptionFilter.DELAYS -> disruptions.count { it.severity == DisruptionSeverity.DELAY }
-                            DisruptionFilter.NAD_CANCEL -> disruptions.count {
-                                it.severity == DisruptionSeverity.NAD || it.severity == DisruptionSeverity.CANCELLED
+                if (isOneUi) {
+                    OneUiOutlinedPillBar(modifier = Modifier.fillMaxWidth()) {
+                        DisruptionFilter.entries.forEach { f ->
+                            val count = when (f) {
+                                DisruptionFilter.ALL -> disruptions.size
+                                DisruptionFilter.DELAYS -> disruptions.count { it.severity == DisruptionSeverity.DELAY }
+                                DisruptionFilter.NAD_CANCEL -> disruptions.count {
+                                    it.severity == DisruptionSeverity.NAD || it.severity == DisruptionSeverity.CANCELLED
+                                }
+                                DisruptionFilter.RESOLVED -> disruptions.count { it.severity == DisruptionSeverity.RESOLVED }
                             }
-                            DisruptionFilter.RESOLVED -> disruptions.count { it.severity == DisruptionSeverity.RESOLVED }
+                            OneUiOutlinedPillItem(
+                                selected = filter == f,
+                                onClick = { filter = f },
+                                label = "${f.label} ($count)"
+                            )
                         }
-                        FilterChip(
-                            selected = filter == f,
-                            onClick = { filter = f },
-                            label = { Text("${f.label} ($count)") }
-                        )
                     }
+                    Spacer(Modifier.height(6.dp))
+                    OneUiDottedDivider()
+                    Spacer(Modifier.height(4.dp))
+                } else {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(DisruptionFilter.entries) { f ->
+                            val count = when (f) {
+                                DisruptionFilter.ALL -> disruptions.size
+                                DisruptionFilter.DELAYS -> disruptions.count { it.severity == DisruptionSeverity.DELAY }
+                                DisruptionFilter.NAD_CANCEL -> disruptions.count {
+                                    it.severity == DisruptionSeverity.NAD || it.severity == DisruptionSeverity.CANCELLED
+                                }
+                                DisruptionFilter.RESOLVED -> disruptions.count { it.severity == DisruptionSeverity.RESOLVED }
+                            }
+                            FilterChip(
+                                selected = filter == f,
+                                onClick = { filter = f },
+                                label = { Text("${f.label} ($count)") }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                 }
-
-                Spacer(Modifier.height(10.dp))
 
                 if (filtered.isEmpty()) {
                     Box(
@@ -189,7 +242,7 @@ fun DisruptionsFeedSheet(
                                 item = item,
                                 nowMs = nowMs,
                                 isOneUi = isOneUi,
-                                onOpenLink = item.link.takeIf { it.startsWith("http") }?.let { url ->
+                                onOpenLink = item.link.takeIf { SecurityValidators.isValidPublicHttpsUrl(it) }?.let { url ->
                                     {
                                         runCatching {
                                             context.startActivity(
@@ -242,13 +295,24 @@ private fun DisruptionFeedCard(
                     shape = RoundedCornerShape(999.dp),
                     color = badgeBg
                 ) {
-                    Text(
-                        text = item.shortBadge(),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeFg,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    ) {
+                        Icon(
+                            imageVector = item.severity.badgeIcon(),
+                            contentDescription = null,
+                            tint = badgeFg,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = item.shortBadge(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeFg
+                        )
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(

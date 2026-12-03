@@ -19,6 +19,13 @@ import sk.cmeliak.app.gtfs.*
 import sk.cmeliak.app.tickets.LegRouteOverride
 import sk.cmeliak.app.tickets.TripRouteOverride
 import sk.cmeliak.app.trip.Carrier
+import sk.cmeliak.app.ui.theme.AppUiStyle
+import sk.cmeliak.app.ui.theme.LocalAppUiStyle
+import sk.cmeliak.app.ui.theme.OneUiCheckbox
+import sk.cmeliak.app.ui.theme.OneUiChipPill
+import sk.cmeliak.app.ui.theme.OneUiFloatingModalSheet
+import sk.cmeliak.app.ui.theme.OneUiFocusBlock
+import sk.cmeliak.app.ui.theme.OneUiPillButton
 
 /**
  * Allows shortening legs (selecting active stop range), disabling overlapping/unused legs,
@@ -48,14 +55,15 @@ fun RouteEditorSheet(
         }
     }
     var pickingReplacementForLeg by remember { mutableStateOf<Int?>(null) }
+    val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.88f)
+                .fillMaxHeight(if (isOneUi) 0.84f else 0.88f)
                 .padding(horizontal = 16.dp)
-                .navigationBarsPadding(),
+                .then(if (isOneUi) Modifier else Modifier.navigationBarsPadding()),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -119,21 +127,31 @@ fun RouteEditorSheet(
                         ).legs.firstOrNull() ?: baseLeg
                     }
 
-                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                    val legCardContent: @Composable ColumnScope.() -> Unit = {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = if (isOneUi) Modifier else Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Checkbox(
-                                    checked = ov.enabled,
-                                    onCheckedChange = { checked ->
-                                        draftMap[idx] = ov.copy(enabled = checked)
-                                    }
-                                )
+                                if (isOneUi) {
+                                    OneUiCheckbox(
+                                        checked = ov.enabled,
+                                        onCheckedChange = { checked ->
+                                            draftMap[idx] = ov.copy(enabled = checked)
+                                        }
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                } else {
+                                    Checkbox(
+                                        checked = ov.enabled,
+                                        onCheckedChange = { checked ->
+                                            draftMap[idx] = ov.copy(enabled = checked)
+                                        }
+                                    )
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = Color(previewLeg.carrier.brandBgArgb),
@@ -188,25 +206,33 @@ fun RouteEditorSheet(
                                     ) {
                                         previewLeg.allStops.forEachIndexed { sIdx, st ->
                                             val isSelected = sIdx in curBoardIdx..curAlightIdx
-                                            FilterChip(
-                                                selected = isSelected,
-                                                onClick = {
-                                                    val (newBoard, newAlight) = computeNextStopSpan(
-                                                        clickedIdx = sIdx,
-                                                        curBoard = curBoardIdx,
-                                                        curAlight = curAlightIdx,
-                                                        totalCount = previewLeg.allStops.size
-                                                    )
-                                                    draftMap[idx] = ov.copy(
-                                                        customBoardStopName = previewLeg.allStops[newBoard].name,
-                                                        customAlightStopName = previewLeg.allStops[newAlight].name
-                                                    )
-                                                },
-                                                label = {
-                                                    val t = st.departureTime.ifBlank { st.arrivalTime }
-                                                    Text(if (t.isNotBlank()) "${st.name} ($t)" else st.name)
-                                                }
-                                            )
+                                            val t = st.departureTime.ifBlank { st.arrivalTime }
+                                            val stopLabel = if (t.isNotBlank()) "${st.name} ($t)" else st.name
+                                            val onStopClick = {
+                                                val (newBoard, newAlight) = computeNextStopSpan(
+                                                    clickedIdx = sIdx,
+                                                    curBoard = curBoardIdx,
+                                                    curAlight = curAlightIdx,
+                                                    totalCount = previewLeg.allStops.size
+                                                )
+                                                draftMap[idx] = ov.copy(
+                                                    customBoardStopName = previewLeg.allStops[newBoard].name,
+                                                    customAlightStopName = previewLeg.allStops[newAlight].name
+                                                )
+                                            }
+                                            if (isOneUi) {
+                                                OneUiChipPill(
+                                                    selected = isSelected,
+                                                    label = stopLabel,
+                                                    onClick = onStopClick
+                                                )
+                                            } else {
+                                                FilterChip(
+                                                    selected = isSelected,
+                                                    onClick = onStopClick,
+                                                    label = { Text(stopLabel) }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -218,29 +244,52 @@ fun RouteEditorSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (graph != null) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                pickingReplacementForLeg = if (pickingReplacementForLeg == idx) null else idx
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                        ) {
-                                            Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                if (pickingReplacementForLeg == idx) "Skryť náhrady" else "Nahradiť iným spojom",
-                                                maxLines = 1,
-                                                softWrap = false
+                                        if (isOneUi) {
+                                            OneUiPillButton(
+                                                text = if (pickingReplacementForLeg == idx) "Skryť náhrady" else "Nahradiť iným spojom",
+                                                icon = Icons.Default.SwapHoriz,
+                                                outlined = true,
+                                                compact = true,
+                                                onClick = {
+                                                    pickingReplacementForLeg = if (pickingReplacementForLeg == idx) null else idx
+                                                }
                                             )
+                                        } else {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    pickingReplacementForLeg = if (pickingReplacementForLeg == idx) null else idx
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    if (pickingReplacementForLeg == idx) "Skryť náhrady" else "Nahradiť iným spojom",
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
                                         }
                                     }
                                     if (ov.replacementTrainCode != null || ov.customBoardStopName != null || ov.customAlightStopName != null) {
-                                        TextButton(
-                                            onClick = {
-                                                draftMap[idx] = LegRouteOverride(legIndex = idx, enabled = true)
-                                                if (pickingReplacementForLeg == idx) pickingReplacementForLeg = null
+                                        if (isOneUi) {
+                                            OneUiPillButton(
+                                                text = "Pôvodný",
+                                                compact = true,
+                                                onClick = {
+                                                    draftMap[idx] = LegRouteOverride(legIndex = idx, enabled = true)
+                                                    if (pickingReplacementForLeg == idx) pickingReplacementForLeg = null
+                                                }
+                                            )
+                                        } else {
+                                            TextButton(
+                                                onClick = {
+                                                    draftMap[idx] = LegRouteOverride(legIndex = idx, enabled = true)
+                                                    if (pickingReplacementForLeg == idx) pickingReplacementForLeg = null
+                                                }
+                                            ) {
+                                                Text("Pôvodný")
                                             }
-                                        ) {
-                                            Text("Pôvodný")
                                         }
                                     }
                                 }
@@ -334,6 +383,11 @@ fun RouteEditorSheet(
                             }
                         }
                     }
+                    if (isOneUi) {
+                        OneUiFocusBlock(content = legCardContent)
+                    } else {
+                        OutlinedCard(modifier = Modifier.fillMaxWidth(), content = legCardContent)
+                    }
                 }
             }
 
@@ -344,26 +398,50 @@ fun RouteEditorSheet(
                     .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
-                    onClick = {
-                        onReset()
-                        onDismiss()
-                    }
-                ) {
-                    Text("Pôvodná")
-                }
-                Button(
-                    onClick = {
-                        val overrides = baseModel.legs.indices.map { i ->
-                            draftMap[i] ?: LegRouteOverride(legIndex = i, enabled = true)
+                if (isOneUi) {
+                    OneUiPillButton(
+                        text = "Pôvodná",
+                        outlined = true,
+                        onClick = {
+                            onReset()
+                            onDismiss()
                         }
-                        onSave(TripRouteOverride(routeKey, overrides))
-                        onDismiss()
-                    },
-                    enabled = enabledCount > 0,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Uložiť trasu ($enabledCount)")
+                    )
+                    OneUiPillButton(
+                        text = "Uložiť trasu ($enabledCount)",
+                        primary = true,
+                        enabled = enabledCount > 0,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val overrides = baseModel.legs.indices.map { i ->
+                                draftMap[i] ?: LegRouteOverride(legIndex = i, enabled = true)
+                            }
+                            onSave(TripRouteOverride(routeKey, overrides))
+                            onDismiss()
+                        }
+                    )
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            onReset()
+                            onDismiss()
+                        }
+                    ) {
+                        Text("Pôvodná")
+                    }
+                    Button(
+                        onClick = {
+                            val overrides = baseModel.legs.indices.map { i ->
+                                draftMap[i] ?: LegRouteOverride(legIndex = i, enabled = true)
+                            }
+                            onSave(TripRouteOverride(routeKey, overrides))
+                            onDismiss()
+                        },
+                        enabled = enabledCount > 0,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Uložiť trasu ($enabledCount)")
+                    }
                 }
             }
         }

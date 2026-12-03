@@ -8,11 +8,18 @@ import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Login
@@ -25,30 +32,54 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import sk.cmeliak.app.gtfs.Journey
 import sk.cmeliak.app.gtfs.formatGtfsTime
-import java.net.HttpURLConnection
-import java.net.URL
+import sk.cmeliak.app.security.BoundedIo
+import sk.cmeliak.app.security.SecurityValidators
+import sk.cmeliak.app.ui.theme.AppUiStyle
+import sk.cmeliak.app.ui.theme.LocalAppUiStyle
+import sk.cmeliak.app.ui.theme.OneUiBlurTier
+import sk.cmeliak.app.ui.theme.OneUiColorTokens
+import sk.cmeliak.app.ui.theme.OneUiGlassTokens
+import sk.cmeliak.app.ui.theme.OneUiRecoilPreset
+import sk.cmeliak.app.ui.theme.oneUiGlass
+import sk.cmeliak.app.ui.theme.oneUiRecoilScale
 import java.time.format.DateTimeFormatter
 
 private const val ZSSK_SHOP_HOME = "https://predaj.zssk.sk"
+private const val MAX_TICKET_DOWNLOAD_BYTES = 15 * 1024 * 1024
+private const val MAX_BASE64_DATA_URL_CHARS = 21_000_000
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun ZsskWebShopScreen(
-    credentials: ZsskCredentials,
+    accountStatus: ZsskAccountStatus,
+    onLoadCredentials: suspend () -> ZsskCredentials,
     prefillJourney: Journey?,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     onOpenAccountSettings: () -> Unit,
     onTicketBytesDownloaded: suspend (ByteArray) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
     val isDarkTheme = isSystemInDarkTheme()
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
@@ -56,8 +87,11 @@ fun ZsskWebShopScreen(
     var progress by remember { mutableFloatStateOf(0f) }
     var isSavingTicket by remember { mutableStateOf(false) }
     var showPrefillBanner by remember(prefillJourney) { mutableStateOf(prefillJourney != null) }
-    val currentCredentials by rememberUpdatedState(credentials)
+    val currentAccountStatus by rememberUpdatedState(accountStatus)
+    val currentLoadCredentials by rememberUpdatedState(onLoadCredentials)
     val currentPrefill by rememberUpdatedState(prefillJourney)
+    val bottomOverlayDp = contentPadding.calculateBottomPadding().value.toInt().coerceAtLeast(0)
+    val currentBottomOverlayDp by rememberUpdatedState(bottomOverlayDp)
     var autoLoginAttemptedForUrl by remember { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = canGoBack) {
@@ -66,75 +100,384 @@ fun ZsskWebShopScreen(
 
     LaunchedEffect(prefillJourney) {
         val wv = webViewRef
-        if (wv != null && prefillJourney != null) {
+        if (wv != null && prefillJourney != null && SecurityValidators.isTrustedZsskShopUrl(wv.url)) {
             injectRoutePrefill(wv, prefillJourney)
         }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Surface(tonalElevation = 2.dp) {
-            Row(
+        val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val webSurfaceColor = if (isDarkSurface) Color(0xFF121212) else Color(0xFFFFFFFF)
+
+        if (isOneUi) {
+            val pillTint = OneUiColorTokens.floatingChrome(isDarkSurface)
+            val dividerColor = MaterialTheme.colorScheme.onSurface.copy(
+                alpha = OneUiGlassTokens.DIVIDER_BUTTON_ALPHA
+            )
+            val headerBlendMid = if (isDarkSurface) Color(0xFF0A0A0C) else Color(0xFFF8F8FA)
+            val headerGradient = Brush.verticalGradient(
+                listOf(
+                    MaterialTheme.colorScheme.background,
+                    headerBlendMid,
+                    webSurfaceColor
+                )
+            )
+            val backInteraction = remember { MutableInteractionSource() }
+            val prefillInteraction = remember { MutableInteractionSource() }
+            val accountInteraction = remember { MutableInteractionSource() }
+            val homeInteraction = remember { MutableInteractionSource() }
+            val refreshInteraction = remember { MutableInteractionSource() }
+
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .background(headerGradient)
             ) {
-                IconButton(
-                    onClick = { webViewRef?.goBack() },
-                    enabled = canGoBack
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Späť")
-                }
-                Text(
-                    text = if (isSavingTicket) "Parsujem stiahnutý lístok…" else pageTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 6.dp)
-                )
-                if (prefillJourney != null) {
-                    IconButton(
-                        onClick = {
-                            webViewRef?.let { wv -> injectRoutePrefill(wv, prefillJourney) }
-                        }
+                        .fillMaxWidth()
+                        .padding(
+                            top = contentPadding.calculateTopPadding() + 4.dp,
+                            start = 14.dp,
+                            end = 14.dp,
+                            bottom = 10.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .oneUiRecoilScale(backInteraction, OneUiRecoilPreset.ICON_BUTTON, enabled = canGoBack)
+                            .oneUiGlass(
+                                hazeState = null,
+                                shape = CircleShape,
+                                blurTier = OneUiBlurTier.MD,
+                                shadowElevation = 4.dp,
+                                tintColorOverride = pillTint
+                            )
+                            .clickable(
+                                interactionSource = backInteraction,
+                                indication = LocalIndication.current,
+                                enabled = canGoBack,
+                                role = Role.Button
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                webViewRef?.goBack()
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.EditLocationAlt,
-                            contentDescription = "Predvyplniť trasu",
-                            tint = MaterialTheme.colorScheme.primary
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Späť",
+                            tint = if (canGoBack) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                            },
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                }
-                if (credentials.isConfigured) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            webViewRef?.let { wv ->
-                                injectLoginAutofill(wv, currentCredentials, submitForm = true)
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .oneUiGlass(
+                                hazeState = null,
+                                shape = CircleShape,
+                                blurTier = OneUiBlurTier.MD,
+                                shadowElevation = 4.dp,
+                                tintColorOverride = pillTint
+                            )
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            text = if (isSavingTicket) "Parsujem lístok…" else pageTitle,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .height(44.dp)
+                            .oneUiGlass(
+                                hazeState = null,
+                                shape = CircleShape,
+                                blurTier = OneUiBlurTier.MD,
+                                shadowElevation = 4.dp,
+                                tintColorOverride = pillTint
+                            )
+                            .padding(horizontal = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (prefillJourney != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .oneUiRecoilScale(prefillInteraction, OneUiRecoilPreset.ICON_BUTTON)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = prefillInteraction,
+                                        indication = LocalIndication.current,
+                                        role = Role.Button
+                                    ) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        webViewRef?.let { wv -> injectRoutePrefill(wv, prefillJourney) }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.EditLocationAlt,
+                                    contentDescription = "Predvyplniť trasu",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(16.dp)
+                                    .background(dividerColor)
+                            )
+                        }
+                        if (accountStatus.isConfigured) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .oneUiRecoilScale(accountInteraction, OneUiRecoilPreset.ICON_BUTTON)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = accountInteraction,
+                                        indication = LocalIndication.current,
+                                        role = Role.Button
+                                    ) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        webViewRef?.let { wv ->
+                                            if (!SecurityValidators.isTrustedZsskUrl(wv.url)) {
+                                                autoLoginAttemptedForUrl = null
+                                                wv.loadUrl(ZSSK_SHOP_HOME)
+                                            } else {
+                                                scope.launch {
+                                                    val creds = currentLoadCredentials()
+                                                    if (SecurityValidators.isTrustedZsskUrl(wv.url)) {
+                                                        injectLoginAutofill(wv, creds, submitForm = true)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.Login,
+                                    contentDescription = "Prihlásiť ZSSK účtom",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .oneUiRecoilScale(accountInteraction, OneUiRecoilPreset.ICON_BUTTON)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = accountInteraction,
+                                        indication = LocalIndication.current,
+                                        role = Role.Button
+                                    ) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenAccountSettings()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.Key,
+                                    contentDescription = "Nastaviť ZSSK účet",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(16.dp)
+                                .background(dividerColor)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .oneUiRecoilScale(homeInteraction, OneUiRecoilPreset.ICON_BUTTON)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = homeInteraction,
+                                    indication = LocalIndication.current,
+                                    role = Role.Button
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    autoLoginAttemptedForUrl = null
+                                    webViewRef?.loadUrl(ZSSK_SHOP_HOME)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Home,
+                                contentDescription = "Domov e-shopu",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(16.dp)
+                                .background(dividerColor)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .oneUiRecoilScale(refreshInteraction, OneUiRecoilPreset.ICON_BUTTON)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = refreshInteraction,
+                                    indication = LocalIndication.current,
+                                    role = Role.Button
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    webViewRef?.reload()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = "Obnoviť",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (prefillJourney != null && showPrefillBanner) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Login, contentDescription = "Prihlásiť ZSSK účtom")
-                    }
-                } else {
-                    IconButton(onClick = onOpenAccountSettings) {
-                        Icon(Icons.Default.Key, contentDescription = "Nastaviť ZSSK účet")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${prefillJourney.origin.name} → ${prefillJourney.destination.name} (${formatGtfsTime(prefillJourney.depSec)})",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = { webViewRef?.let { injectRoutePrefill(it, prefillJourney) } },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text("Vyplniť")
+                            }
+                            IconButton(
+                                onClick = { showPrefillBanner = false },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Skryť", modifier = Modifier.size(16.dp))
+                            }
+                        }
                     }
                 }
-                IconButton(onClick = {
-                    autoLoginAttemptedForUrl = null
-                    webViewRef?.loadUrl(ZSSK_SHOP_HOME)
-                }) {
-                    Icon(Icons.Default.Home, contentDescription = "Domov e-shopu")
-                }
-                IconButton(onClick = { webViewRef?.reload() }) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Obnoviť")
+            }
+        } else {
+            Surface(tonalElevation = 2.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = contentPadding.calculateTopPadding())
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { webViewRef?.goBack() },
+                        enabled = canGoBack
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Späť")
+                    }
+                    Text(
+                        text = if (isSavingTicket) "Parsujem stiahnutý lístok…" else pageTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 6.dp)
+                    )
+                    if (prefillJourney != null) {
+                        IconButton(
+                            onClick = {
+                                webViewRef?.let { wv -> injectRoutePrefill(wv, prefillJourney) }
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.EditLocationAlt,
+                                contentDescription = "Predvyplniť trasu",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    if (accountStatus.isConfigured) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                webViewRef?.let { wv ->
+                                    if (!SecurityValidators.isTrustedZsskUrl(wv.url)) {
+                                        autoLoginAttemptedForUrl = null
+                                        wv.loadUrl(ZSSK_SHOP_HOME)
+                                    } else {
+                                        scope.launch {
+                                            val creds = currentLoadCredentials()
+                                            if (SecurityValidators.isTrustedZsskUrl(wv.url)) {
+                                                injectLoginAutofill(wv, creds, submitForm = true)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = "Prihlásiť ZSSK účtom")
+                        }
+                    } else {
+                        IconButton(onClick = onOpenAccountSettings) {
+                            Icon(Icons.Default.Key, contentDescription = "Nastaviť ZSSK účet")
+                        }
+                    }
+                    IconButton(onClick = {
+                        autoLoginAttemptedForUrl = null
+                        webViewRef?.loadUrl(ZSSK_SHOP_HOME)
+                    }) {
+                        Icon(Icons.Default.Home, contentDescription = "Domov e-shopu")
+                    }
+                    IconButton(onClick = { webViewRef?.reload() }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Obnoviť")
+                    }
                 }
             }
         }
 
-        if (prefillJourney != null && showPrefillBanner) {
+        if (!isOneUi && prefillJourney != null && showPrefillBanner) {
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier.fillMaxWidth()
@@ -168,23 +511,44 @@ fun ZsskWebShopScreen(
             }
         }
 
-        if (progress in 0.01f..0.99f || isSavingTicket) {
+        if (!isOneUi && (progress in 0.01f..0.99f || isSavingTicket)) {
             LinearProgressIndicator(
                 progress = { if (isSavingTicket) 0.5f else progress },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
             )
         }
 
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    CookieManager.getInstance().setAcceptCookie(true)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .then(if (isOneUi) Modifier.background(webSurfaceColor) else Modifier)
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        if (isOneUi) {
+                            setBackgroundColor(webSurfaceColor.toArgb())
+                        }
+                        CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = true
+                        allowFileAccess = false
+                        allowContentAccess = false
+                        @Suppress("DEPRECATION")
+                        allowFileAccessFromFileURLs = false
+                        @Suppress("DEPRECATION")
+                        allowUniversalAccessFromFileURLs = false
+                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        setGeolocationEnabled(false)
+                        @Suppress("DEPRECATION")
+                        saveFormData = false
                         loadWithOverviewMode = true
                         useWideViewPort = true
                         builtInZoomControls = true
@@ -195,16 +559,21 @@ fun ZsskWebShopScreen(
                         }
                     }
 
-                    // Bridge to capture blob:/data: ticket downloads triggered via JS
+                    // Bridge to capture blob:/data: ticket downloads triggered via trusted ZSSK JS
+                    val bridgeWebView = this
                     addJavascriptInterface(
                         object {
                             @JavascriptInterface
                             fun onBase64Download(dataUrl: String) {
+                                if (dataUrl.length > MAX_BASE64_DATA_URL_CHARS) return
                                 val base64 = dataUrl.substringAfter("base64,", "")
                                 if (base64.isBlank()) return
-                                val bytes = runCatching { Base64.decode(base64, Base64.DEFAULT) }.getOrNull()
-                                    ?: return
-                                scope.launch {
+                                scope.launch(Dispatchers.Main) {
+                                    if (!SecurityValidators.isTrustedZsskUrl(bridgeWebView.url)) return@launch
+                                    val bytes = withContext(Dispatchers.Default) {
+                                        runCatching { Base64.decode(base64, Base64.DEFAULT) }.getOrNull()
+                                    } ?: return@launch
+                                    if (bytes.size > MAX_TICKET_DOWNLOAD_BYTES) return@launch
                                     isSavingTicket = true
                                     runCatching { onTicketBytesDownloaded(bytes) }
                                     isSavingTicket = false
@@ -225,25 +594,38 @@ fun ZsskWebShopScreen(
                             if (view == null) return
 
                             val currentUrl = url.orEmpty()
-                            // Hook JSF POST ticket download buttons ("Uložiť lístok" / PDF / PNG) so binary POST responses are captured directly!
-                            if (currentUrl.contains("zssk.sk", ignoreCase = true)) {
+                            val isTrustedZssk = SecurityValidators.isTrustedZsskUrl(currentUrl)
+                            val isTrustedZsskShop = SecurityValidators.isTrustedZsskShopUrl(currentUrl)
+
+                            // Hook JSF POST ticket download buttons ("Uložiť lístok" / PDF / PNG) only on trusted ZSSK pages
+                            if (isTrustedZssk) {
                                 injectPostDownloadInterceptor(view)
                             }
-                            val creds = currentCredentials
-                            if (creds.isConfigured && creds.autoLogin &&
-                                currentUrl.contains("zssk.sk", ignoreCase = true) &&
+                            if (currentBottomOverlayDp > 0) {
+                                injectBottomOverlayPadding(view, currentBottomOverlayDp)
+                            }
+                            val status = currentAccountStatus
+                            if (status.isConfigured && status.autoLogin &&
+                                isTrustedZssk &&
                                 autoLoginAttemptedForUrl != currentUrl
                             ) {
                                 autoLoginAttemptedForUrl = currentUrl
-                                view.postDelayed({
-                                    injectLoginAutofill(view, creds, submitForm = true)
-                                }, 700L)
+                                scope.launch(Dispatchers.Main) {
+                                    delay(700L)
+                                    if (!SecurityValidators.isTrustedZsskUrl(view.url)) return@launch
+                                    val creds = currentLoadCredentials()
+                                    if (creds.isConfigured && SecurityValidators.isTrustedZsskUrl(view.url)) {
+                                        injectLoginAutofill(view, creds, submitForm = true)
+                                    }
+                                }
                             }
 
                             val journey = currentPrefill
-                            if (journey != null && currentUrl.contains("predaj.zssk.sk", ignoreCase = true)) {
+                            if (journey != null && isTrustedZsskShop) {
                                 view.postDelayed({
-                                    injectRoutePrefill(view, journey)
+                                    if (SecurityValidators.isTrustedZsskShopUrl(view.url)) {
+                                        injectRoutePrefill(view, journey)
+                                    }
                                 }, 900L)
                             }
                         }
@@ -252,9 +634,9 @@ fun ZsskWebShopScreen(
                             view: WebView?,
                             request: WebResourceRequest?
                         ): Boolean {
-                            val uri = request?.url ?: return false
-                            val scheme = uri.scheme?.lowercase() ?: return false
-                            return scheme != "http" && scheme != "https"
+                            val uri = request?.url ?: return true
+                            val scheme = uri.scheme?.lowercase() ?: return true
+                            return scheme != "https"
                         }
                     }
 
@@ -268,10 +650,12 @@ fun ZsskWebShopScreen(
                     setDownloadListener { url, userAgent, _, _, _ ->
                         when {
                             url.startsWith("blob:", ignoreCase = true) -> {
+                                if (!SecurityValidators.isTrustedZsskUrl(this.url)) return@setDownloadListener
                                 val quoted = JSONObject.quote(url)
                                 evaluateJavascript(
                                     """(function(){
                                         fetch($quoted).then(function(r){ return r.blob(); }).then(function(b){
+                                            if (b.size > $MAX_TICKET_DOWNLOAD_BYTES) return;
                                             var fr = new FileReader();
                                             fr.onloadend = function(){ CmeliakDownloadBridge.onBase64Download(fr.result); };
                                             fr.readAsDataURL(b);
@@ -281,10 +665,12 @@ fun ZsskWebShopScreen(
                                 )
                             }
                             url.startsWith("data:", ignoreCase = true) -> {
+                                if (!SecurityValidators.isTrustedZsskUrl(this.url)) return@setDownloadListener
+                                if (url.length > MAX_BASE64_DATA_URL_CHARS) return@setDownloadListener
                                 val base64 = url.substringAfter("base64,", "")
                                 if (base64.isNotBlank()) {
                                     val bytes = runCatching { Base64.decode(base64, Base64.DEFAULT) }.getOrNull()
-                                    if (bytes != null) {
+                                    if (bytes != null && bytes.size <= MAX_TICKET_DOWNLOAD_BYTES) {
                                         scope.launch {
                                             isSavingTicket = true
                                             runCatching { onTicketBytesDownloaded(bytes) }
@@ -293,8 +679,8 @@ fun ZsskWebShopScreen(
                                     }
                                 }
                             }
-                            url.startsWith("http", ignoreCase = true) -> {
-                                val referer = this.url
+                            SecurityValidators.isValidPublicHttpsUrl(url) -> {
+                                val referer = this.url?.takeIf { SecurityValidators.isTrustedZsskUrl(it) }
                                 scope.launch {
                                     isSavingTicket = true
                                     runCatching {
@@ -307,16 +693,50 @@ fun ZsskWebShopScreen(
                         }
                     }
 
-                    loadUrl(ZSSK_SHOP_HOME)
-                    webViewRef = this
+                        loadUrl(ZSSK_SHOP_HOME)
+                        webViewRef = this
+                    }
+                },
+                update = { wv ->
+                    if (isOneUi) {
+                        wv.setBackgroundColor(webSurfaceColor.toArgb())
+                    }
+                    webViewRef = wv
                 }
-            },
-            update = { webViewRef = it }
-        )
+            )
+            if (isOneUi) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(14.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    webSurfaceColor,
+                                    webSurfaceColor.copy(alpha = 0.45f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+                if (progress in 0.01f..0.99f || isSavingTicket) {
+                    LinearProgressIndicator(
+                        progress = { if (isSavingTicket) 0.5f else progress },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(2.dp),
+                        trackColor = Color.Transparent
+                    )
+                }
+            }
+        }
     }
 }
 
 private fun injectRoutePrefill(webView: WebView, journey: Journey) {
+    if (!SecurityValidators.isTrustedZsskShopUrl(webView.url)) return
     val fromJs = JSONObject.quote(journey.origin.name)
     val toJs = JSONObject.quote(journey.destination.name)
     // ZSSK e-shop strictly requires spaces after dots: "dd. MM. yyyy" (e.g. "28. 11. 2026")
@@ -364,6 +784,7 @@ private fun injectLoginAutofill(
     submitForm: Boolean
 ) {
     if (!creds.isConfigured) return
+    if (!SecurityValidators.isTrustedZsskUrl(webView.url)) return
     val emailJs = JSONObject.quote(creds.email)
     val passJs = JSONObject.quote(creds.password)
     val submitFlag = if (submitForm) "true" else "false"
@@ -466,25 +887,47 @@ private fun injectPostDownloadInterceptor(webView: WebView) {
     webView.evaluateJavascript(script, null)
 }
 
+private fun injectBottomOverlayPadding(webView: WebView, bottomOverlayDp: Int) {
+    val totalPadPx = bottomOverlayDp + 16
+    val script = """
+        (function(){
+            var st = document.getElementById('cmeliak-bottom-pad');
+            if (!st) {
+                st = document.createElement('style');
+                st.id = 'cmeliak-bottom-pad';
+                document.head.appendChild(st);
+            }
+            st.textContent = 'body { padding-bottom: ${totalPadPx}px !important; }';
+        })();
+    """.trimIndent()
+    webView.evaluateJavascript(script, null)
+}
+
 private suspend fun downloadHttpsWithCookies(
     url: String,
     userAgent: String?,
     referer: String?
 ): ByteArray? = withContext(Dispatchers.IO) {
-    if (!url.startsWith("http", ignoreCase = true)) return@withContext null
-    val cookies = CookieManager.getInstance().getCookie(url)
-    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-        instanceFollowRedirects = true
-        connectTimeout = 15_000
-        readTimeout = 20_000
-        setRequestProperty("Accept", "application/pdf,image/*,application/zip,*/*")
-        if (!referer.isNullOrBlank()) setRequestProperty("Referer", referer)
-        if (!cookies.isNullOrBlank()) setRequestProperty("Cookie", cookies)
-        if (!userAgent.isNullOrBlank()) setRequestProperty("User-Agent", userAgent)
+    if (!SecurityValidators.isValidPublicHttpsUrl(url)) return@withContext null
+    val conn = BoundedIo.openValidatedHttpsConnection(
+        initialUrl = url,
+        connectTimeoutMs = 15_000,
+        readTimeoutMs = 20_000,
+        urlValidator = SecurityValidators::isValidPublicHttpsUrl
+    ) { c, hopUrl ->
+        c.setRequestProperty("Accept", "application/pdf,image/*,application/zip,*/*")
+        if (!userAgent.isNullOrBlank()) c.setRequestProperty("User-Agent", userAgent)
+        if (SecurityValidators.isTrustedZsskUrl(hopUrl)) {
+            val cookies = CookieManager.getInstance().getCookie(hopUrl)
+            if (!cookies.isNullOrBlank()) c.setRequestProperty("Cookie", cookies)
+            if (!referer.isNullOrBlank() && SecurityValidators.isTrustedZsskUrl(referer)) {
+                c.setRequestProperty("Referer", referer)
+            }
+        }
     }
     try {
         if (conn.responseCode in 200..299) {
-            conn.inputStream.use { it.readBytes() }
+            BoundedIo.readBytesLimited(conn.inputStream, MAX_TICKET_DOWNLOAD_BYTES)
         } else null
     } finally {
         conn.disconnect()

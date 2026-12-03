@@ -3,17 +3,29 @@ package sk.cmeliak.app.ui
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import sk.cmeliak.app.security.BoundedIo
+import sk.cmeliak.app.security.SecurityValidators
 import java.time.LocalDate
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
+enum class WeatherCondition {
+    CLEAR,
+    PARTLY_CLOUDY,
+    CLOUDY,
+    FOG,
+    DRIZZLE,
+    RAIN,
+    SNOW,
+    THUNDERSTORM,
+    VARIABLE
+}
+
 data class ArrivalWeather(
     val temperatureC: Int,
     val precipProbability: Int,
-    val emoji: String,
+    val condition: WeatherCondition,
     val descriptionSk: String
 )
 
@@ -45,14 +57,17 @@ object WeatherRepository {
         )
 
         runCatching {
-            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 5_000
-                readTimeout = 5_000
-                setRequestProperty("User-Agent", "Cmeliak-Android/1.0")
+            val conn = BoundedIo.openValidatedHttpsConnection(
+                initialUrl = urlStr,
+                connectTimeoutMs = 5_000,
+                readTimeoutMs = 5_000,
+                urlValidator = SecurityValidators::isValidPublicHttpsUrl
+            ) { c, _ ->
+                c.setRequestProperty("User-Agent", "Cmeliak-Android/1.0")
             }
             try {
                 if (conn.responseCode !in 200..299) return@withContext null
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val body = BoundedIo.readTextLimited(conn.inputStream, MAX_WEATHER_BYTES)
                 val hourly = JSONObject(body).getJSONObject("hourly")
                 val times = hourly.getJSONArray("time")
                 val temps = hourly.getJSONArray("temperature_2m")
@@ -71,8 +86,8 @@ object WeatherRepository {
                 val temp = temps.getDouble(idx).roundToInt()
                 val code = codes.getInt(idx)
                 val prob = probs?.optInt(idx, 0) ?: 0
-                val (emoji, desc) = wmoCodeToSlovak(code)
-                val result = ArrivalWeather(temp, prob, emoji, desc)
+                val (condition, desc) = wmoCodeToSlovak(code)
+                val result = ArrivalWeather(temp, prob, condition, desc)
                 cache[key] = result
                 result
             } finally {
@@ -81,15 +96,17 @@ object WeatherRepository {
         }.getOrNull()
     }
 
-    private fun wmoCodeToSlovak(code: Int): Pair<String, String> = when (code) {
-        0 -> "☀️" to "Jasno"
-        1, 2 -> "⛅" to "Polooblačno"
-        3 -> "☁️" to "Zamračené"
-        45, 48 -> "🌫️" to "Hmla"
-        51, 53, 55, 56, 57 -> "🌦️" to "Mrholenie"
-        61, 63, 65, 66, 67, 80, 81, 82 -> "🌧️" to "Dážď"
-        71, 73, 75, 77, 85, 86 -> "❄️" to "Sneženie"
-        95, 96, 99 -> "⛈️" to "Búrka"
-        else -> "🌤️" to "Premenlivo"
+    private fun wmoCodeToSlovak(code: Int): Pair<WeatherCondition, String> = when (code) {
+        0 -> WeatherCondition.CLEAR to "Jasno"
+        1, 2 -> WeatherCondition.PARTLY_CLOUDY to "Polooblačno"
+        3 -> WeatherCondition.CLOUDY to "Zamračené"
+        45, 48 -> WeatherCondition.FOG to "Hmla"
+        51, 53, 55, 56, 57 -> WeatherCondition.DRIZZLE to "Mrholenie"
+        61, 63, 65, 66, 67, 80, 81, 82 -> WeatherCondition.RAIN to "Dážď"
+        71, 73, 75, 77, 85, 86 -> WeatherCondition.SNOW to "Sneženie"
+        95, 96, 99 -> WeatherCondition.THUNDERSTORM to "Búrka"
+        else -> WeatherCondition.VARIABLE to "Premenlivo"
     }
+
+    private const val MAX_WEATHER_BYTES = 1 * 1024 * 1024
 }

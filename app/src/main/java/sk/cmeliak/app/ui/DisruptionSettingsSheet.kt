@@ -2,6 +2,7 @@ package sk.cmeliak.app.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
@@ -17,8 +18,14 @@ import sk.cmeliak.app.trip.DisruptionSettings
 import sk.cmeliak.app.trip.DisruptionSourceSlot
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
+import sk.cmeliak.app.ui.theme.OneUiDottedDivider
+import sk.cmeliak.app.ui.theme.OneUiFloatingModalSheet
 import sk.cmeliak.app.ui.theme.OneUiFocusBlock
-import sk.cmeliak.app.ui.theme.OneUiMasterSwitchBar
+import sk.cmeliak.app.ui.theme.OneUiInsetDivider
+import sk.cmeliak.app.ui.theme.OneUiPillButton
+import sk.cmeliak.app.ui.theme.OneUiSettingsGroup
+import sk.cmeliak.app.ui.theme.OneUiSwitch
+import sk.cmeliak.app.ui.theme.OneUiSwitchRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,13 +40,13 @@ fun DisruptionSettingsSheet(
     var slovakiaOnly by remember(disruptionSettings) { mutableStateOf(disruptionSettings.slovakiaOnly) }
     var sourceConfigs by remember(disruptionSettings) { mutableStateOf(disruptionSettings.sources) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
+                .then(if (isOneUi) Modifier else Modifier.navigationBarsPadding()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -60,11 +67,13 @@ fun DisruptionSettingsSheet(
             }
 
             if (isOneUi) {
-                OneUiMasterSwitchBar(
-                    title = "Len Slovensko (spoje cez SK)",
-                    checked = slovakiaOnly,
-                    onCheckedChange = { slovakiaOnly = it }
-                )
+                OneUiSettingsGroup {
+                    OneUiSwitchRow(
+                        title = "Len Slovensko (spoje cez SK)",
+                        checked = slovakiaOnly,
+                        onCheckedChange = { slovakiaOnly = it }
+                    )
+                }
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -109,15 +118,26 @@ fun DisruptionSettingsSheet(
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
-                            Switch(
-                                checked = cfg.enabled,
-                                onCheckedChange = { checked ->
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    sourceConfigs = sourceConfigs.toMutableList().apply {
-                                        this[index] = cfg.copy(enabled = checked)
+                            if (isOneUi) {
+                                OneUiSwitch(
+                                    checked = cfg.enabled,
+                                    onCheckedChange = { checked ->
+                                        sourceConfigs = sourceConfigs.toMutableList().apply {
+                                            this[index] = cfg.copy(enabled = checked)
+                                        }
                                     }
-                                }
-                            )
+                                )
+                            } else {
+                                Switch(
+                                    checked = cfg.enabled,
+                                    onCheckedChange = { checked ->
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        sourceConfigs = sourceConfigs.toMutableList().apply {
+                                            this[index] = cfg.copy(enabled = checked)
+                                        }
+                                    }
+                                )
+                            }
                         }
                         if (cfg.enabled) {
                             OutlinedTextField(
@@ -132,15 +152,22 @@ fun DisruptionSettingsSheet(
                                     Text(cfg.slot.defaultUrl.ifBlank { "https://server.sk/feed.json" })
                                 },
                                 singleLine = true,
+                                shape = if (isOneUi) RoundedCornerShape(16.dp) else OutlinedTextFieldDefaults.shape,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                        }
+                        if (isOneUi && index < sourceConfigs.lastIndex) {
+                            Spacer(Modifier.height(6.dp))
+                            OneUiInsetDivider(modifier = Modifier.padding(horizontal = 0.dp))
                         }
                     }
                 }
             }
 
             if (isOneUi) {
+                OneUiDottedDivider()
                 OneUiFocusBlock(header = "Dopravcovia a vlastný hook", content = sourcesList)
+                OneUiDottedDivider()
             } else {
                 sourcesList()
             }
@@ -157,18 +184,34 @@ fun DisruptionSettingsSheet(
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        onSave(
-                            DisruptionSettings(
-                                slovakiaOnly = slovakiaOnly,
-                                sources = sourceConfigs
+                if (isOneUi) {
+                    OneUiPillButton(
+                        text = "Uložiť",
+                        primary = true,
+                        onClick = {
+                            onSave(
+                                DisruptionSettings(
+                                    slovakiaOnly = slovakiaOnly,
+                                    sources = sourceConfigs
+                                )
                             )
-                        )
-                        onDismiss()
+                            onDismiss()
+                        }
+                    )
+                } else {
+                    Button(
+                        onClick = {
+                            onSave(
+                                DisruptionSettings(
+                                    slovakiaOnly = slovakiaOnly,
+                                    sources = sourceConfigs
+                                )
+                            )
+                            onDismiss()
+                        }
+                    ) {
+                        Text("Uložiť")
                     }
-                ) {
-                    Text("Uložiť")
                 }
             }
             Spacer(Modifier.height(10.dp))

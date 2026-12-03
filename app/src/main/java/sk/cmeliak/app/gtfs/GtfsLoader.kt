@@ -1,5 +1,6 @@
 package sk.cmeliak.app.gtfs
 
+import sk.cmeliak.app.security.BoundedInputStream
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -8,6 +9,9 @@ import java.util.zip.ZipInputStream
 import kotlin.math.abs
 
 object GtfsLoader {
+
+    private const val MAX_GTFS_ZIP_ENTRIES = 50
+    private const val MAX_GTFS_UNCOMPRESSED_BYTES = 80L * 1024 * 1024
 
     fun loadFromZipStream(inputStream: InputStream): GtfsGraph {
         val t0 = System.nanoTime()
@@ -40,14 +44,26 @@ object GtfsLoader {
         val rawStopTimes = ArrayList<RawStopTime>(31000)
 
         var feedVersion = ""
+        var feedStartDate = ""
         var feedEndDate = ""
 
         ZipInputStream(inputStream).use { zis ->
             var entry = zis.nextEntry
+            var entryCount = 0
+            var totalDecompressed = 0L
             while (entry != null) {
                 if (!entry.isDirectory) {
+                    entryCount++
+                    if (entryCount > MAX_GTFS_ZIP_ENTRIES) {
+                        throw IllegalStateException("GTFS ZIP exceeded maximum entry count")
+                    }
+                    val remainingBytes = (MAX_GTFS_UNCOMPRESSED_BYTES - totalDecompressed).coerceAtLeast(0L)
+                    if (remainingBytes == 0L) {
+                        throw IllegalStateException("GTFS ZIP exceeded maximum uncompressed size")
+                    }
+                    val bounded = BoundedInputStream(zis, remainingBytes, closeDelegate = false)
                     val fileName = entry.name.substringAfterLast('/')
-                    val reader = BufferedReader(InputStreamReader(zis, StandardCharsets.UTF_8))
+                    val reader = BufferedReader(InputStreamReader(bounded, StandardCharsets.UTF_8))
                     val headerLine = reader.readLine()?.removePrefix("\uFEFF")
                     if (headerLine != null) {
                         val headers = parseCsvLine(headerLine)
@@ -65,9 +81,11 @@ object GtfsLoader {
                             }
                             "feed_info.txt" -> {
                                 val verIdx = col["feed_version"] ?: -1
+                                val startIdx = col["feed_start_date"] ?: -1
                                 val endIdx = col["feed_end_date"] ?: -1
                                 reader.forEachCsvRow { row ->
                                     if (verIdx in row.indices) feedVersion = row[verIdx]
+                                    if (startIdx in row.indices) feedStartDate = row[startIdx]
                                     if (endIdx in row.indices) feedEndDate = row[endIdx]
                                 }
                             }
@@ -212,6 +230,7 @@ object GtfsLoader {
                             }
                         }
                     }
+                    totalDecompressed += bounded.totalRead
                 }
                 zis.closeEntry()
                 entry = zis.nextEntry
@@ -304,7 +323,8 @@ object GtfsLoader {
             addedDates = addedDates,
             removedDates = removedDates,
             footpaths = footpaths.map { it },
-            loadDurationMs = loadMs
+            loadDurationMs = loadMs,
+            feedStartDate = feedStartDate
         )
     }
 

@@ -2,6 +2,7 @@ package sk.cmeliak.app.gtfs
 
 import java.text.Normalizer
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.*
 
@@ -76,8 +77,59 @@ data class GtfsGraph(
     val addedDates: Map<Int, Set<String>>,   // YYYYMMDD -> serviceIds
     val removedDates: Map<Int, Set<String>>, // YYYYMMDD -> serviceIds
     val footpaths: List<List<Footpath>>,
-    val loadDurationMs: Long
+    val loadDurationMs: Long,
+    val feedStartDate: String = ""
 ) {
+    val effectiveStartDate: LocalDate? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        parseGtfsYmdOrNull(feedStartDate) ?: run {
+            val fromCal = calendars.values.asSequence()
+                .map { it.startDateYmd }
+                .filter { it > 0 }
+                .mapNotNull(::ymdIntToLocalDateOrNull)
+                .minOrNull()
+            val fromAdded = addedDates.keys.asSequence()
+                .mapNotNull(::ymdIntToLocalDateOrNull)
+                .minOrNull()
+            listOfNotNull(fromCal, fromAdded).minOrNull()
+        }
+    }
+
+    val effectiveEndDate: LocalDate? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        parseGtfsYmdOrNull(feedEndDate) ?: run {
+            val fromCal = calendars.values.asSequence()
+                .map { it.endDateYmd }
+                .filter { it in 19000101 until 99991231 }
+                .mapNotNull(::ymdIntToLocalDateOrNull)
+                .maxOrNull()
+            val fromAdded = addedDates.keys.asSequence()
+                .mapNotNull(::ymdIntToLocalDateOrNull)
+                .maxOrNull()
+            listOfNotNull(fromCal, fromAdded).maxOrNull()
+        }
+    }
+
+    fun coversDate(date: LocalDate): Boolean {
+        val start = effectiveStartDate
+        val end = effectiveEndDate
+        return (start == null || !date.isBefore(start)) &&
+            (end == null || !date.isAfter(end))
+    }
+
+    fun isFutureOnly(today: LocalDate = LocalDate.now()): Boolean {
+        val start = effectiveStartDate ?: return false
+        return start.isAfter(today)
+    }
+
+    fun isExpiredBefore(today: LocalDate = LocalDate.now()): Boolean {
+        val end = effectiveEndDate ?: return false
+        return end.isBefore(today)
+    }
+
+    fun resolveStopIndex(stop: Stop): Int? {
+        stopIdToIndex[stop.id]?.let { return it }
+        return stops.firstOrNull { it.normalizedName == stop.normalizedName }?.index
+    }
+
     fun isServiceActive(serviceId: String, date: LocalDate): Boolean {
         val ymd = date.toYmd()
         if (removedDates[ymd]?.contains(serviceId) == true) return false
@@ -240,6 +292,26 @@ fun normalizeSk(text: String): String {
 }
 
 fun LocalDate.toYmd(): Int = year * 10000 + monthValue * 100 + dayOfMonth
+
+fun parseGtfsYmdOrNull(raw: String): LocalDate? {
+    val clean = raw.trim()
+    if (clean.length != 8 || !clean.all { it.isDigit() }) return null
+    val y = clean.substring(0, 4).toIntOrNull() ?: return null
+    val m = clean.substring(4, 6).toIntOrNull() ?: return null
+    val d = clean.substring(6, 8).toIntOrNull() ?: return null
+    return runCatching { LocalDate.of(y, m, d) }.getOrNull()
+}
+
+private fun ymdIntToLocalDateOrNull(ymd: Int): LocalDate? {
+    if (ymd < 19000101 || ymd > 29991231) return null
+    return runCatching { LocalDate.of(ymd / 10000, (ymd / 100) % 100, ymd % 100) }.getOrNull()
+}
+
+private val SK_FEED_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+
+fun formatGtfsYmdSk(raw: String): String {
+    return parseGtfsYmdOrNull(raw)?.format(SK_FEED_DATE_FMT) ?: raw.trim()
+}
 
 fun formatGtfsTime(seconds: Int): String {
     val normalized = ((seconds % 86400) + 86400) % 86400

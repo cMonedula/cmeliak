@@ -63,13 +63,12 @@ object CalendarExporter {
             if (openedIcs) return
         }
 
-        // Standard Android Calendar fallback (no duplicate train emoji when Samsung Calendar is installed)
-        val hasSamsung = isSamsungCalendarInstalled(context)
+        // Standard Android Calendar fallback
         val calIntent = Intent(Intent.ACTION_INSERT).apply {
             data = CalendarContract.Events.CONTENT_URI
             putExtra(
                 CalendarContract.Events.TITLE,
-                if (hasSamsung) model.routeTitle else "🚂 ${model.routeTitle}"
+                model.routeTitle
             )
             putExtra(CalendarContract.Events.DESCRIPTION, description)
             if (originLocation.isNotBlank()) {

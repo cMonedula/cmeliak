@@ -12,6 +12,8 @@ import sk.cmeliak.app.gtfs.GtfsGraph
 import sk.cmeliak.app.gtfs.Journey
 import sk.cmeliak.app.gtfs.JourneyLeg
 import sk.cmeliak.app.gtfs.normalizeSk
+import sk.cmeliak.app.security.BoundedIo
+import sk.cmeliak.app.security.SecurityValidators
 import sk.cmeliak.app.tickets.StoredTicket
 import java.net.HttpURLConnection
 import java.net.URL
@@ -81,9 +83,7 @@ data class DisruptionSourceConfig(
     fun validUrlOrNull(): String? {
         if (!enabled) return null
         val trimmed = url.trim()
-        return trimmed.takeIf {
-            it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
-        }
+        return trimmed.takeIf { SecurityValidators.isValidPublicHttpsUrl(it) }
     }
 }
 
@@ -115,11 +115,11 @@ data class TrainDisruption(
     val sourceLabel: String = DisruptionSourceSlot.ZSSK.label
 ) {
     fun shortBadge(): String = when (severity) {
-        DisruptionSeverity.CANCELLED -> "🚫 Odrieknutý / prerušené"
-        DisruptionSeverity.NAD -> "🚌 Náhradná doprava (NAD)"
-        DisruptionSeverity.DELAY -> if (delayMinutes != null) "⚠️ Meškanie ~$delayMinutes min" else "⚠️ Meškanie"
-        DisruptionSeverity.RESOLVED -> "✅ Podľa CP / obnovené"
-        DisruptionSeverity.INFO -> "ℹ️ Mimoriadnosť"
+        DisruptionSeverity.CANCELLED -> "Odrieknutý / prerušené"
+        DisruptionSeverity.NAD -> "Náhradná doprava (NAD)"
+        DisruptionSeverity.DELAY -> if (delayMinutes != null) "Meškanie ~$delayMinutes min" else "Meškanie"
+        DisruptionSeverity.RESOLVED -> "Podľa CP / obnovené"
+        DisruptionSeverity.INFO -> "Mimoriadnosť"
     }
 }
 
@@ -308,31 +308,201 @@ object DisruptionParser {
 object DisruptionMatcher {
     private val NUM_REGEX = Regex("""\d{2,5}""")
     private val TRAIN_CODE_REGEX = Regex("""\b(Os|R|REX|Ex|EC|IC|EN|SC|RR|Zr|RJ|LE|RJX|NJ)\s*(\d{2,5})\b""", RegexOption.IGNORE_CASE)
+    private val INTERNATIONAL_TRAIN_CATEGORIES = setOf("EC", "EX", "IC", "EN", "SC", "RJ", "RJX", "NJ", "R", "REX")
 
-    /** Unambiguous Slovak railway hubs, border crossings, and corridor keywords (normalized, diacritics stripped). */
-    private val SLOVAK_CORRIDOR_TOKENS = listOf(
+    data class AffectedSection(
+        val rawNormalized: String,
+        val endpoints: List<String>
+    )
+
+    private data class BorderCorridor(
+        val skHub: String,
+        val branchAndForeignStations: Set<String>
+    )
+
+    /**
+     * Unambiguous Slovak railway stations and SK-CZ/AT/HU/PL border stations (normalized, no diacritics).
+     * Pure country/carrier keywords are intentionally separated from station-level matching.
+     */
+    private val SLOVAK_STATION_TOKENS = listOf(
+        "bratislava", "kuty", "brodske", "cadca", "svrcinovec", "cierne pri cadci", "skalite",
+        "zilina", "puchov", "dohnany", "luky pod makytou", "lazy pod makytou", "lysa pod makytou", "strelenka",
+        "trencianska tepla", "nemsova", "horne srnie", "nove mesto nad vahom", "myjava", "vrbovce",
+        "skalica", "holic", "trnava", "trencin", "piestany", "malacky", "pezinok", "senec", "galanta",
+        "devinska nova ves", "petrzalka", "rusovce", "nove zamky", "sturovo", "chlaba", "komarno",
+        "nitra", "levice", "zvolen", "banska bystrica", "vrutky", "martin", "ruzomberok",
+        "liptovsky mikulas", "poprad", "tatry", "spisska nova ves", "kosice", "cana", "presov",
+        "plavec", "humenne", "medzilaborce", "lucenec", "lenartovce", "michalovce", "cierna nad tisou",
+        "slovenske nove mesto", "sahy", "kysucke nove mesto", "turzovka", "makov"
+    )
+
+    private val SLOVAK_FALLBACK_KEYWORDS = SLOVAK_STATION_TOKENS + listOf(
         "slovensko", "slovensk", "zssk", "zsr",
-        "bratislava", "kuty", "cadca", "skalite", "zilina", "puchov", "trencianska tepla",
-        "horne srnie", "nove mesto nad vahom", "myjava", "vrbovce", "skalica", "holic",
-        "trnava", "trencin", "piestany", "malacky", "pezinok", "senec", "galanta",
-        "devinska nova ves", "nove zamky", "sturovo", "komarno", "nitra", "levice",
-        "zvolen", "banska bystrica", "vrutky", "martin", "ruzomberok", "liptovsky mikulas",
-        "poprad", "tatry", "spisska nova ves", "kosice", "presov", "humenne", "lucenec",
-        "michalovce", "cierna nad tisou", "kysucke nove mesto", "turzovka", "makov",
         "lanzhot - kuty", "breclav - kuty", "hodonin - holic", "horni lidec - puchov",
         "mosty u jablunkova - cadca", "velka nad velickou - vrbovce", "vlarsky prusmyk - horne srnie"
     )
 
-    private val SLOVAK_TOKEN_REGEXES = SLOVAK_CORRIDOR_TOKENS.map { tok ->
+    private val SLOVAK_STATION_REGEXES = SLOVAK_STATION_TOKENS.map { tok ->
         Regex("""(?<![a-z0-9])${Regex.escape(tok)}(?![a-z0-9])""")
+    }
+
+    private val SLOVAK_FALLBACK_REGEXES = SLOVAK_FALLBACK_KEYWORDS.map { tok ->
+        Regex("""(?<![a-z0-9])${Regex.escape(tok)}(?![a-z0-9])""")
+    }
+
+    /** Cross-border corridors connecting a Slovak hub/border junction with its border branch & foreign stations. */
+    private val CROSS_BORDER_CORRIDORS = listOf(
+        BorderCorridor(
+            skHub = "puchov",
+            branchAndForeignStations = setOf(
+                "dohnany", "mestecko", "zariecie", "luky pod makytou", "lazy pod makytou", "lysa pod makytou",
+                "strelenka", "horni lidec", "vsetin", "valasske mezirici", "hranice na morave", "prerov", "olomouc", "praha"
+            )
+        ),
+        BorderCorridor(
+            skHub = "cadca",
+            branchAndForeignStations = setOf(
+                "svrcinovec", "cierne pri cadci", "skalite", "mosty u jablunkova", "jablunkov",
+                "navsi", "trinec", "cesky tesin", "karvina", "bohumin", "ostrava", "zwardon"
+            )
+        ),
+        BorderCorridor(
+            skHub = "kuty",
+            branchAndForeignStations = setOf(
+                "brodske", "lanzhot", "breclav", "brno", "hodonin", "wien", "vieden", "praha"
+            )
+        ),
+        BorderCorridor(
+            skHub = "trencianska tepla",
+            branchAndForeignStations = setOf(
+                "nemsova", "horne srnie", "vlarsky prusmyk", "bylnice", "brumov", "uhersky brod"
+            )
+        ),
+        BorderCorridor(
+            skHub = "vrbovce",
+            branchAndForeignStations = setOf(
+                "myjava", "brestovec", "velka nad velickou", "veseli nad moravou"
+            )
+        ),
+        BorderCorridor(
+            skHub = "holic",
+            branchAndForeignStations = setOf(
+                "holic nad moravou", "skalica", "skalica na slovensku", "hodonin", "sudomerice", "rohatec"
+            )
+        ),
+        BorderCorridor(
+            skHub = "bratislava",
+            branchAndForeignStations = setOf(
+                "devinska nova ves", "marchegg", "wien", "vieden", "petrzalka", "kittsee", "rusovce", "rajka", "hegyeshalom", "gyor", "budapest"
+            )
+        ),
+        BorderCorridor(
+            skHub = "sturovo",
+            branchAndForeignStations = setOf(
+                "chlaba", "szob", "vac", "budapest"
+            )
+        )
+    )
+
+    private val SECTION_CLAUSE_REGEXES = listOf(
+        Regex("""\busek\s*:\s*(.+?)(?=\s+(?:od\s*:|do\s*:|dne\b|v\s+dobe\b|duvod\s*:|popis\s*:|trat(?:\s+cislo)?\s*:|zaveden|nahradn|vlaky\b|provoz\b|doprava\b|do\s+odvolan|a\s+spat\b|a\s+zpet\b|je\s+prerusen|bude\b|jsou\b|su\b)|[.;,\n]|$)"""),
+        Regex("""\bv\s+useku\s+(.+?)(?=\s+(?:od\s*:|do\s*:|dne\b|v\s+dobe\b|duvod\s*:|popis\s*:|trat(?:\s+cislo)?\s*:|zaveden|nahradn|vlaky\b|provoz\b|doprava\b|do\s+odvolan|a\s+spat\b|a\s+zpet\b|je\s+prerusen|bude\b|jsou\b|su\b)|[.;,\n]|$)"""),
+        Regex("""\bme(?:dz|z)i\s+stanic(?:ami|emi)\s+(.+?)(?=\s+(?:od\s*:|do\s*:|dne\b|v\s+dobe\b|duvod\s*:|popis\s*:|trat(?:\s+cislo)?\s*:|zaveden|nahradn|vlaky\b|provoz\b|doprava\b|do\s+odvolan|a\s+spat\b|a\s+zpet\b|je\s+prerusen|bude\b|jsou\b|su\b)|[.;,\n]|$)""")
+    )
+
+    private val LINE_HEADER_REGEX = Regex(
+        """(?:na\s+trati|trat(?:\s+cislo)?)\s*:?\s*\d{2,4}(?:\s*\([^)]*\))?(?:\s+[a-z0-9.]+(?:\s+[a-z0-9.]+){0,2}(?:\s*[-–—]\s*[a-z0-9.]+(?:\s+[a-z0-9.]+){0,3})*)?(?=\s+(?:v\s+useku\b|usek\s*:|duvod\s*:|popis\s*:|od\s*:|do\s*:|dne\b|v\s+dobe\b|ve?\s+stanic|zaveden|nahradn|provoz\b|doprava\b|vlaky\b)|[.;,\n]|$)"""
+    )
+
+    internal fun extractAffectedSections(text: String): List<AffectedSection> {
+        val normText = normalizeSk(text)
+        val seen = HashSet<List<String>>()
+        val sections = ArrayList<AffectedSection>()
+        for (rx in SECTION_CLAUSE_REGEXES) {
+            for (match in rx.findAll(normText)) {
+                val raw = match.groupValues.getOrNull(1)?.trim().orEmpty()
+                if (raw.length < 3) continue
+                val parts = if (raw.contains('-')) {
+                    raw.split(Regex("""\s*-\s*"""))
+                } else {
+                    raw.split(Regex("""\s+a\s+"""))
+                }
+                val endpoints = parts.map { part ->
+                    part.replace(Regex("""\([^)]*\)"""), " ")
+                        .replace(Regex("""\s+"""), " ")
+                        .trim()
+                }.filter { it.length >= 3 }
+                if (endpoints.isNotEmpty() && seen.add(endpoints)) {
+                    sections.add(AffectedSection(rawNormalized = raw, endpoints = endpoints))
+                }
+            }
+        }
+        return sections
+    }
+
+    internal fun stripLineHeaders(normText: String): String {
+        return LINE_HEADER_REGEX.replace(normText, " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+    }
+
+    private fun containsWordToken(haystack: String, token: String): Boolean {
+        if (token.isBlank()) return false
+        return Regex("""(?<![a-z0-9])${Regex.escape(token)}(?![a-z0-9])""").containsMatchIn(haystack)
+    }
+
+    private fun endpointMatchesAnyStation(endpoint: String, routeTokens: Set<String>): Boolean {
+        if (endpoint.length < 3) return false
+        return routeTokens.any { st ->
+            st == endpoint ||
+                (endpoint.length >= 4 && st.startsWith("$endpoint ")) ||
+                (st.length >= 4 && endpoint.startsWith("$st "))
+        }
+    }
+
+    private fun sectionMatchesRoute(
+        section: AffectedSection,
+        routeStopsAndHeadsigns: Set<String>
+    ): Boolean {
+        val endpoints = section.endpoints
+        if (endpoints.isEmpty()) return false
+        if (endpoints.size == 1) {
+            return endpointMatchesAnyStation(endpoints[0], routeStopsAndHeadsigns)
+        }
+
+        // Standard section match: train traverses BOTH endpoints of the affected section (e.g. Jablonica + Smolenice).
+        // When there are 3+ endpoints listed inside a section, matching any consecutive pair or both ends indicates overlap.
+        val directEndpointMatchCount = endpoints.count { ep -> endpointMatchesAnyStation(ep, routeStopsAndHeadsigns) }
+        if (directEndpointMatchCount >= 2) return true
+
+        // Cross-border corridor match (e.g. ČD "Vsetín - Púchov"):
+        // Match when route reaches the Slovak border hub AND at least one border-branch / foreign station on that corridor.
+        for (corridor in CROSS_BORDER_CORRIDORS) {
+            val sectionMentionsSkHub = endpoints.any { ep -> containsWordToken(ep, corridor.skHub) }
+            val sectionMentionsCorridor = endpoints.any { ep ->
+                corridor.branchAndForeignStations.any { foreign -> containsWordToken(ep, foreign) }
+            }
+            if (sectionMentionsSkHub && sectionMentionsCorridor) {
+                val routeHasSkHub = endpointMatchesAnyStation(corridor.skHub, routeStopsAndHeadsigns)
+                val routeHasCorridorStation = routeStopsAndHeadsigns.any { st ->
+                    corridor.branchAndForeignStations.any { foreign ->
+                        st == foreign || containsWordToken(st, foreign)
+                    }
+                }
+                if (routeHasSkHub && routeHasCorridorStation) return true
+            }
+        }
+        return false
     }
 
     /**
      * Strictly filters foreign/custom disruptions to those genuinely affecting Slovakia:
      * - ZSSK items are always kept.
-     * - Foreign/custom items (e.g. ČD omezeni.rss) are kept ONLY if they match an exact
-     *   (category + number) train present in ŽSR GTFS (e.g. "EC 274", "Ex 141"), OR mention
-     *   an unambiguous Slovak station/border corridor on a word boundary.
+     * - Foreign/custom items (e.g. ČD omezeni.rss):
+     *   1. International/express train matching an exact (category + number) in ŽSR GTFS -> keep.
+     *   2. If explicit "Úsek:" / "v úseku" clause exists, evaluate ONLY its endpoints against Slovak stations
+     *      (line headers like "Trať 280 Přerov - Horní Lideč - Žilina" are ignored).
+     *   3. Otherwise strip "Trať ..." line headers and check body text against unambiguous Slovak stations/corridors.
      */
     fun filterToSlovakia(items: List<TrainDisruption>, graph: GtfsGraph?): List<TrainDisruption> {
         if (items.isEmpty()) return items
@@ -350,15 +520,26 @@ object DisruptionMatcher {
             val slot = DisruptionSourceSlot.fromId(d.sourceId)
             if (slot?.isAlwaysSlovakia == true) return@filter true
 
-            // 1. Exact category+number train match against ŽSR GTFS (prevents random bare-number collisions)
             val normalizedLabels = d.trainLabels.map { it.uppercase(Locale.ROOT).replace(Regex("""\s+"""), " ").trim() }
-            if (skFullTrainCodes.isNotEmpty() && normalizedLabels.any { it in skFullTrainCodes }) {
+            if (skFullTrainCodes.isNotEmpty() && normalizedLabels.any { label ->
+                    val cat = label.substringBefore(' ')
+                    cat in INTERNATIONAL_TRAIN_CATEGORIES && label in skFullTrainCodes
+                }
+            ) {
                 return@filter true
             }
 
-            // 2. Word-boundary match against unambiguous Slovak stations / SK-CZ border corridors
-            val normText = normalizeSk(d.text)
-            SLOVAK_TOKEN_REGEXES.any { rx -> rx.containsMatchIn(normText) }
+            val sections = extractAffectedSections(d.text)
+            if (sections.isNotEmpty()) {
+                return@filter sections.any { section ->
+                    section.endpoints.any { ep ->
+                        SLOVAK_STATION_REGEXES.any { rx -> rx.containsMatchIn(ep) }
+                    }
+                }
+            }
+
+            val bodyWithoutLineHeader = stripLineHeaders(normalizeSk(d.text))
+            SLOVAK_FALLBACK_REGEXES.any { rx -> rx.containsMatchIn(bodyWithoutLineHeader) }
         }
     }
 
@@ -366,24 +547,35 @@ object DisruptionMatcher {
         if (disruptions.isEmpty()) return emptyList()
         val trainLegs = journey.legs.filterIsInstance<JourneyLeg.TrainLeg>()
         val numbers = trainLegs.flatMap { leg -> NUM_REGEX.findAll(leg.trainLabel).map { it.value }.toList() }.toSet()
-        val stopNames = trainLegs.flatMap { leg ->
-            listOf(leg.fromStop.name, leg.toStop.name) + leg.intermediateStops.map { it.stop.name }
-        }.map { normalizeSk(it) }.filter { it.length >= 4 }.toSet()
-        return match(numbers, stopNames, disruptions, nowMs)
+        val labels = trainLegs.flatMap { leg ->
+            TRAIN_CODE_REGEX.findAll(leg.trainLabel).map { m ->
+                "${m.groupValues[1].uppercase(Locale.ROOT)} ${m.groupValues[2]}"
+            }.toList()
+        }.toSet()
+        val stopAndHeadsignTokens = (trainLegs.flatMap { leg ->
+            listOf(leg.fromStop.name, leg.toStop.name) + leg.intermediateStops.map { it.stop.name } + listOf(leg.trip.headsign)
+        }).map { normalizeSk(it) }.filter { it.length >= 4 }.toSet()
+        return match(numbers, labels, stopAndHeadsignTokens, disruptions, nowMs)
     }
 
     fun matchForTicket(ticket: StoredTicket, disruptions: List<TrainDisruption>, nowMs: Long = System.currentTimeMillis()): List<TrainDisruption> {
         if (disruptions.isEmpty() || ticket.isExpired(nowMs)) return emptyList()
-        val numbers = (NUM_REGEX.findAll(ticket.trainsSummary).map { it.value }.toList() +
-            ticket.legs.flatMap { leg -> NUM_REGEX.findAll(leg.train).map { it.value }.toList() }).toSet()
+        val rawTrainStrings = listOf(ticket.trainsSummary) + ticket.legs.map { it.train }
+        val numbers = rawTrainStrings.flatMap { s -> NUM_REGEX.findAll(s).map { it.value }.toList() }.toSet()
+        val labels = rawTrainStrings.flatMap { s ->
+            TRAIN_CODE_REGEX.findAll(s).map { m ->
+                "${m.groupValues[1].uppercase(Locale.ROOT)} ${m.groupValues[2]}"
+            }.toList()
+        }.toSet()
         val stopNames = (listOf(ticket.origin, ticket.destination) +
             ticket.legs.flatMap { listOf(it.from, it.to) })
             .map { normalizeSk(it) }.filter { it.length >= 4 }.toSet()
-        return match(numbers, stopNames, disruptions, nowMs)
+        return match(numbers, labels, stopNames, disruptions, nowMs)
     }
 
     private fun match(
         trainNumbers: Set<String>,
+        trainLabels: Set<String>,
         normalizedStops: Set<String>,
         disruptions: List<TrainDisruption>,
         nowMs: Long
@@ -391,12 +583,21 @@ object DisruptionMatcher {
         val cutoffMs = nowMs - 6 * 60 * 60_000L
         return disruptions.filter { d ->
             if (d.publishedEpochMs < cutoffMs) return@filter false
-            if (d.trainNumbers.isNotEmpty() && d.trainNumbers.any { it in trainNumbers }) {
-                return@filter true
+            if (d.trainNumbers.isNotEmpty()) {
+                val dLabels = d.trainLabels.map { it.uppercase(Locale.ROOT).replace(Regex("""\s+"""), " ").trim() }.toSet()
+                return@filter if (dLabels.isNotEmpty() && trainLabels.isNotEmpty()) {
+                    dLabels.any { it in trainLabels }
+                } else {
+                    d.trainNumbers.any { it in trainNumbers }
+                }
             }
-            if (d.trainNumbers.isEmpty() && d.severity in setOf(DisruptionSeverity.NAD, DisruptionSeverity.CANCELLED)) {
-                val normText = normalizeSk(d.text)
-                if (normalizedStops.any { stop -> normText.contains(stop) }) {
+            if (d.severity in setOf(DisruptionSeverity.NAD, DisruptionSeverity.CANCELLED)) {
+                val sections = extractAffectedSections(d.text)
+                if (sections.isNotEmpty()) {
+                    return@filter sections.any { section -> sectionMatchesRoute(section, normalizedStops) }
+                }
+                val body = stripLineHeaders(normalizeSk(d.text))
+                if (normalizedStops.any { stop -> containsWordToken(body, stop) }) {
                     return@filter true
                 }
             }
@@ -473,16 +674,18 @@ class DisruptionRepository(private val appContext: Context) {
         }
 
     private fun fetchSingle(url: String, slot: DisruptionSourceSlot): List<TrainDisruption> = runCatching {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            instanceFollowRedirects = true
-            connectTimeout = 10_000
-            readTimeout = 12_000
-            setRequestProperty("User-Agent", "Cmeliak-Android/1.0")
-            setRequestProperty("Accept", "application/rss+xml, application/json, application/xml, text/xml")
+        val conn = BoundedIo.openValidatedHttpsConnection(
+            initialUrl = url,
+            connectTimeoutMs = 10_000,
+            readTimeoutMs = 12_000,
+            urlValidator = SecurityValidators::isValidPublicHttpsUrl
+        ) { c, _ ->
+            c.setRequestProperty("User-Agent", "Cmeliak-Android/1.0")
+            c.setRequestProperty("Accept", "application/rss+xml, application/json, application/xml, text/xml")
         }
         val raw = try {
             if (conn.responseCode !in 200..299) return@runCatching emptyList()
-            conn.inputStream.bufferedReader().use { it.readText() }
+            BoundedIo.readTextLimited(conn.inputStream, MAX_FEED_BYTES)
         } finally {
             conn.disconnect()
         }
@@ -493,5 +696,6 @@ class DisruptionRepository(private val appContext: Context) {
         private const val PREFS = "cmeliak_disruption_prefs_v2"
         private const val KEY_SK_ONLY = "slovakia_only"
         private const val CACHE_TTL_MS = 3 * 60_000L
+        private const val MAX_FEED_BYTES = 5 * 1024 * 1024
     }
 }

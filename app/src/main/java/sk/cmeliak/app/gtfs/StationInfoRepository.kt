@@ -5,9 +5,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import sk.cmeliak.app.security.BoundedIo
+import sk.cmeliak.app.security.SecurityValidators
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 
 data class ZsrStationInfo(
     val stopId: String,
@@ -155,15 +155,17 @@ class StationInfoRepository(private val appContext: Context) {
 
         val url = ZsrStationInfoParser.buildZsrUrl(zsrId)
         val fetched = runCatching {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
-                connectTimeout = 10_000
-                readTimeout = 12_000
-                setRequestProperty("User-Agent", "Cmeliak-Android/1.0")
+            val conn = BoundedIo.openValidatedHttpsConnection(
+                initialUrl = url,
+                connectTimeoutMs = 10_000,
+                readTimeoutMs = 12_000,
+                urlValidator = SecurityValidators::isValidPublicHttpsUrl
+            ) { c, _ ->
+                c.setRequestProperty("User-Agent", "Cmeliak-Android/1.0")
             }
             val html = try {
                 if (conn.responseCode !in 200..299) return@runCatching null
-                conn.inputStream.bufferedReader().use { it.readText() }
+                BoundedIo.readTextLimited(conn.inputStream, MAX_HTML_BYTES)
             } finally {
                 conn.disconnect()
             }
@@ -228,4 +230,8 @@ class StationInfoRepository(private val appContext: Context) {
             zsrUrl = o.optString("zsrUrl")
         )
     }.getOrNull()
+
+    companion object {
+        private const val MAX_HTML_BYTES = 2 * 1024 * 1024
+    }
 }

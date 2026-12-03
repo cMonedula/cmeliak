@@ -20,6 +20,7 @@ import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.tickets.TicketRepository
 import sk.cmeliak.app.trip.ActiveTripService
 import sk.cmeliak.app.trip.ZsskLauncher
+import sk.cmeliak.app.ui.theme.AppUiStyle
 
 class CmeliakTicketWidget : AppWidgetProvider() {
 
@@ -33,24 +34,27 @@ class CmeliakTicketWidget : AppWidgetProvider() {
         }
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == ACTION_START_NOW_BAR) {
-            val repo = TicketRepository(context.applicationContext)
-            val now = System.currentTimeMillis()
-            val (tickets, activeGroup) = loadActiveSelection(repo, now)
-            val gtfsGraph = runCatching { runBlocking { GtfsRepository(context.applicationContext).ensureLoaded().first } }.getOrNull()
-            when {
-                activeGroup != null -> ActiveTripService.startForTripGroup(context.applicationContext, activeGroup, gtfsGraph)
-                tickets.isNotEmpty() -> ActiveTripService.startForParsedTickets(context.applicationContext, listOf(tickets.first()), gtfsGraph)
-                else -> ActiveTripService.startDemoNowBar(context.applicationContext)
-            }
-        }
-    }
-
     companion object {
         const val ACTION_OPEN_NEXT_TICKET = "sk.cmeliak.app.OPEN_NEXT_TICKET"
         const val ACTION_START_NOW_BAR = "sk.cmeliak.app.WIDGET_START_NOW_BAR"
+
+        internal fun startNowBarFromWidget(context: Context) {
+            val appCtx = context.applicationContext
+            val repo = TicketRepository(appCtx)
+            val now = System.currentTimeMillis()
+            val (tickets, activeGroup) = loadActiveSelection(repo, now)
+            val targetDepMs = activeGroup?.tickets?.firstOrNull()?.departureEpochMillis
+                ?: tickets.firstOrNull()?.departureEpochMillis
+                ?: 0L
+            val gtfsGraph = runCatching {
+                runBlocking { GtfsRepository(appCtx).ensureLoadedSet().forEpochMillis(targetDepMs).graph }
+            }.getOrNull()
+            when {
+                activeGroup != null -> ActiveTripService.startForTripGroup(appCtx, activeGroup, gtfsGraph)
+                tickets.isNotEmpty() -> ActiveTripService.startForParsedTickets(appCtx, listOf(tickets.first()), gtfsGraph)
+                else -> ActiveTripService.startDemoNowBar(appCtx)
+            }
+        }
 
         fun refreshAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
@@ -103,6 +107,12 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                     R.id.widget_btn_search
                 )
             )
+            if (AppUiStyle.load(context) == AppUiStyle.ONE_UI) {
+                views.setInt(R.id.widget_countdown_pill, "setBackgroundResource", R.drawable.widget_countdown_pill_oneui)
+                views.setTextColor(R.id.widget_countdown_pill, Color.WHITE)
+            } else {
+                views.setTextColor(R.id.widget_countdown_pill, context.getColor(R.color.widget_accent))
+            }
             if (primaryTicket != null) {
                 val depTime = primaryTicket.validFromDisplay.substringAfter(' ', "--:--").ifBlank { "--:--" }
                 val datePart = primaryTicket.validFromDisplay.substringBefore(' ', "")
@@ -149,7 +159,7 @@ class CmeliakTicketWidget : AppWidgetProvider() {
             val startNowBarPending = PendingIntent.getBroadcast(
                 context,
                 203,
-                Intent(context, CmeliakTicketWidget::class.java).apply { action = ACTION_START_NOW_BAR },
+                Intent(context, CmeliakWidgetActionReceiver::class.java).apply { action = ACTION_START_NOW_BAR },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_btn_nowbar, startNowBarPending)

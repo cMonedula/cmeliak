@@ -10,9 +10,16 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import sk.cmeliak.app.security.BoundedIo
+import sk.cmeliak.app.security.LocalVaultCipher
+import sk.cmeliak.app.security.SecurityValidators
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
@@ -99,8 +106,6 @@ data class ResolvedTripGroup(
 
 class TicketRepository(private val appContext: Context) {
 
-    private val ioLock = Any()
-
     private val ticketsDir: File
         get() = File(appContext.filesDir, "tickets_vec").apply { mkdirs() }
 
@@ -183,8 +188,13 @@ class TicketRepository(private val appContext: Context) {
         uri: Uri,
         source: String = "Súbor"
     ): TicketImportBatchResult = withContext(Dispatchers.IO) {
+        if (!SecurityValidators.isSafeExternalImportUri(uri.scheme, uri.authority, appContext.packageName)) {
+            return@withContext TicketImportBatchResult(emptyList(), null)
+        }
         val bytes = runCatching {
-            appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            appContext.contentResolver.openInputStream(uri)?.use {
+                BoundedIo.readBytesLimited(it, MAX_TICKET_IMPORT_BYTES)
+            }
         }.getOrNull() ?: return@withContext TicketImportBatchResult(emptyList(), null)
         importBytesDetailed(bytes, source = source, savePendingOnFailure = true)
     }
@@ -198,16 +208,25 @@ class TicketRepository(private val appContext: Context) {
         source: String = "Import",
         savePendingOnFailure: Boolean = true
     ): TicketImportBatchResult = withContext(Dispatchers.IO) {
-        if (bytes.size < 16) return@withContext TicketImportBatchResult(emptyList(), null)
+        if (bytes.size < 16 || bytes.size > MAX_TICKET_IMPORT_BYTES) {
+            return@withContext TicketImportBatchResult(emptyList(), null)
+        }
         val outcomes = ArrayList<TicketImportOutcome>()
         val isZip = bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
         if (isZip) {
             runCatching {
                 java.util.zip.ZipInputStream(bytes.inputStream()).use { zis ->
                     var entry = zis.nextEntry
-                    while (entry != null) {
+                    var entryCount = 0
+                    var totalExtracted = 0
+                    while (entry != null && entryCount < MAX_ZIP_ENTRIES && totalExtracted < MAX_ZIP_TOTAL_BYTES) {
                         if (!entry.isDirectory) {
-                            val inner = zis.readBytes()
+                            entryCount++
+                            val remaining = (MAX_ZIP_TOTAL_BYTES - totalExtracted)
+                                .coerceAtMost(MAX_ZIP_ENTRY_BYTES)
+                            if (remaining <= 0) break
+                            val inner = BoundedIo.readBytesLimited(zis, remaining)
+                            totalExtracted += inner.size
                             outcomes.addAll(importSingleFileBytes(inner))
                         }
                         zis.closeEntry()
@@ -257,7 +276,9 @@ class TicketRepository(private val appContext: Context) {
     }
 
     suspend fun importPdfStream(inputStream: InputStream): StoredTicket? = withContext(Dispatchers.IO) {
-        importBytesAutoDetect(inputStream.readBytes()).firstOrNull()
+        val bytes = runCatching { BoundedIo.readBytesLimited(inputStream, MAX_TICKET_IMPORT_BYTES) }.getOrNull()
+            ?: return@withContext null
+        importBytesAutoDetect(bytes).firstOrNull()
     }
 
     private fun parseAllAndSaveBitmap(
@@ -343,11 +364,13 @@ class TicketRepository(private val appContext: Context) {
 
     /** Exports raw JSON arrays of stored tickets & trip groups for portable backup. */
     suspend fun exportRawBackupPair(): Pair<JSONArray, JSONArray> = withContext(Dispatchers.IO) {
-        val ticketsArr = if (indexFile.exists()) {
-            runCatching { JSONArray(indexFile.readText()) }.getOrDefault(JSONArray())
+        val ticketsJson = readEncryptedOrLegacyFile(indexFile)
+        val ticketsArr = if (!ticketsJson.isNullOrBlank()) {
+            runCatching { JSONArray(ticketsJson) }.getOrDefault(JSONArray())
         } else JSONArray()
-        val groupsArr = if (groupsFile.exists()) {
-            runCatching { JSONArray(groupsFile.readText()) }.getOrDefault(JSONArray())
+        val groupsJson = readEncryptedOrLegacyFile(groupsFile)
+        val groupsArr = if (!groupsJson.isNullOrBlank()) {
+            runCatching { JSONArray(groupsJson) }.getOrDefault(JSONArray())
         } else JSONArray()
         ticketsArr to groupsArr
     }
@@ -687,11 +710,25 @@ class TicketRepository(private val appContext: Context) {
             )
         }
         pendingIndexFile.writeText(arr.toString())
+        notifyDataChanged()
     }
 
     companion object {
+        private const val MAX_TICKET_IMPORT_BYTES = 15 * 1024 * 1024
+        private const val MAX_ZIP_ENTRIES = 30
+        private const val MAX_ZIP_ENTRY_BYTES = 15 * 1024 * 1024
+        private const val MAX_ZIP_TOTAL_BYTES = 30 * 1024 * 1024
         private const val PENDING_MAX_AGE_MS = 7L * 24 * 60 * 60_000L
         private const val PENDING_MAX_COUNT = 10
+
+        private val ioLock = Any()
+
+        private val _dataVersion = MutableStateFlow(0L)
+        val dataVersion: StateFlow<Long> = _dataVersion.asStateFlow()
+
+        internal fun notifyDataChanged() {
+            _dataVersion.update { it + 1L }
+        }
     }
 
     private fun parseTicketJson(o: JSONObject): StoredTicket? {
@@ -699,7 +736,14 @@ class TicketRepository(private val appContext: Context) {
         val mBits = o.optString("matrixBitsBase64", "")
         val id = o.optString("id", "")
         val title = o.optString("title", "")
-        if (id.isBlank() || title.isBlank() || mSize <= 0 || mBits.isBlank()) return null
+        if (id.isBlank() ||
+            title.isBlank() ||
+            !SecurityValidators.isValidAztecMatrixSize(mSize) ||
+            mBits.isBlank() ||
+            mBits.length > SecurityValidators.MAX_AZTEC_BASE64_LENGTH
+        ) {
+            return null
+        }
         val legsArr = o.optJSONArray("legs") ?: JSONArray()
         val legs = buildList(legsArr.length()) {
             for (j in 0 until legsArr.length()) {
@@ -738,10 +782,28 @@ class TicketRepository(private val appContext: Context) {
         )
     }
 
-    private fun readIndex(): List<StoredTicket> {
-        if (!indexFile.exists()) return emptyList()
+    private fun readEncryptedOrLegacyFile(file: File): String? = synchronized(ioLock) {
+        if (!file.exists()) return null
         return runCatching {
-            val arr = JSONArray(indexFile.readText())
+            val raw = file.readText()
+            val (plain, needsMigration) = LocalVaultCipher.decryptTextOrLegacy(raw)
+            if (needsMigration && plain.isNotBlank()) {
+                runCatching { file.writeText(LocalVaultCipher.encryptText(plain)) }
+            }
+            plain
+        }.getOrNull()
+    }
+
+    private fun writeEncryptedFile(file: File, plainText: String) = synchronized(ioLock) {
+        val encrypted = runCatching { LocalVaultCipher.encryptText(plainText) }
+            .getOrElse { plainText }
+        file.writeText(encrypted)
+    }
+
+    private fun readIndex(): List<StoredTicket> {
+        val json = readEncryptedOrLegacyFile(indexFile) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(json)
             buildList(arr.length()) {
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
@@ -790,13 +852,14 @@ class TicketRepository(private val appContext: Context) {
                 }
             )
         }
-        indexFile.writeText(arr.toString())
+        writeEncryptedFile(indexFile, arr.toString())
+        notifyDataChanged()
     }
 
     private fun readGroups(): List<TicketTripGroup> {
-        if (!groupsFile.exists()) return emptyList()
+        val json = readEncryptedOrLegacyFile(groupsFile) ?: return emptyList()
         return runCatching {
-            val arr = JSONArray(groupsFile.readText())
+            val arr = JSONArray(json)
             buildList(arr.length()) {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
@@ -831,6 +894,7 @@ class TicketRepository(private val appContext: Context) {
                 }
             )
         }
-        groupsFile.writeText(arr.toString())
+        writeEncryptedFile(groupsFile, arr.toString())
+        notifyDataChanged()
     }
 }

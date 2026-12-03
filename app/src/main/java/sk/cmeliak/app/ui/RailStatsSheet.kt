@@ -6,22 +6,38 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import sk.cmeliak.app.geo.RailTrackGraph
+import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.GtfsGraph
 import sk.cmeliak.app.gtfs.haversineMeters
 import sk.cmeliak.app.tickets.StoredTicket
+import sk.cmeliak.app.ui.theme.AppUiStyle
+import sk.cmeliak.app.ui.theme.LocalAppUiStyle
+import sk.cmeliak.app.ui.theme.OneUiDottedDivider
+import sk.cmeliak.app.ui.theme.OneUiFloatingModalSheet
+import sk.cmeliak.app.ui.theme.OneUiThickPillMetricBar
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.min
@@ -35,14 +51,15 @@ fun RailStatsSheet(
     onDismiss: () -> Unit
 ) {
     val stats = remember(tickets, graph) { computeRailStats(tickets, graph) }
+    val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
-                .navigationBarsPadding(),
+                .then(if (isOneUi) Modifier else Modifier.navigationBarsPadding()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
@@ -51,33 +68,63 @@ fun RailStatsSheet(
                 fontWeight = FontWeight.ExtraBold
             )
 
-            // KPI grid
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                StatMetricCard(
-                    value = "${stats.totalKm} km",
-                    label = "Precestované",
-                    modifier = Modifier.weight(1f)
-                )
-                StatMetricCard(
-                    value = "${stats.totalTickets}",
-                    label = "Lístkov",
-                    modifier = Modifier.weight(1f)
-                )
-                StatMetricCard(
-                    value = String.format(Locale.forLanguageTag("sk-SK"), "%.1f kg", stats.co2SavedKg),
-                    label = "CO₂ vs auto",
-                    modifier = Modifier.weight(1f)
-                )
+            // KPI grid or Device Care thick metric pill bars in One UI 9
+            if (isOneUi) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OneUiThickPillMetricBar(
+                        icon = Icons.Default.Route,
+                        label = "Precestované",
+                        valueText = "${stats.totalKm} km",
+                        fraction = (stats.totalKm / 1000f).coerceIn(0.24f, 1f),
+                        accentStart = Color(0xFF2EC4B6),
+                        accentEnd = Color(0xFF3E91FF)
+                    )
+                    OneUiThickPillMetricBar(
+                        icon = Icons.Default.ConfirmationNumber,
+                        label = "Lístkov",
+                        valueText = "${stats.totalTickets}",
+                        fraction = (stats.totalTickets / 30f).coerceIn(0.22f, 1f),
+                        accentStart = Color(0xFF3E91FF),
+                        accentEnd = Color(0xFF6366F1)
+                    )
+                    OneUiThickPillMetricBar(
+                        icon = Icons.Default.Eco,
+                        label = "Úspora CO₂",
+                        valueText = String.format(Locale.forLanguageTag("sk-SK"), "%.1f kg", stats.co2SavedKg),
+                        fraction = (stats.co2SavedKg.toFloat() / 150f).coerceIn(0.22f, 1f),
+                        accentStart = Color(0xFF2ECC71),
+                        accentEnd = Color(0xFF10B981)
+                    )
+                }
+                OneUiDottedDivider()
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StatMetricCard(
+                        value = "${stats.totalKm} km",
+                        label = "Precestované",
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatMetricCard(
+                        value = "${stats.totalTickets}",
+                        label = "Lístkov",
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatMetricCard(
+                        value = String.format(Locale.forLanguageTag("sk-SK"), "%.1f kg", stats.co2SavedKg),
+                        label = "CO₂ vs auto",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             if (stats.topStation != null || stats.topTrain != null) {
-                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                val statsSummaryContent: @Composable ColumnScope.() -> Unit = {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         stats.topStation?.let {
                             Row(
@@ -98,6 +145,19 @@ fun RailStatsSheet(
                             }
                         }
                     }
+                }
+                if (isOneUi) {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
+                        modifier = Modifier.fillMaxWidth(),
+                        content = { Column(content = statsSummaryContent) }
+                    )
+                } else {
+                    OutlinedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        content = statsSummaryContent
+                    )
                 }
             }
 
@@ -155,9 +215,27 @@ private fun AllTimeSlovakiaMap(
 ) {
     val context = LocalContext.current
     val regions = remember { SlovakiaBasemap.loadRegions(context) }
+    val railOverlay by produceState<Pair<RailTrackGraph?, List<List<Pair<Double, Double>>>>>(
+        initialValue = null to polylines,
+        context,
+        polylines
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val rail = RailTrackNetwork.load(context)
+            if (rail == null) {
+                null to polylines
+            } else {
+                val routed = polylines.map { pts ->
+                    if (pts.size >= 2) rail.routeStopsFlattened(pts) else pts
+                }
+                rail to routed
+            }
+        }
+    }
     val seaBg = MaterialTheme.colorScheme.surfaceContainerLowest
     val landFill = MaterialTheme.colorScheme.surfaceContainerHigh
     val border = MaterialTheme.colorScheme.outlineVariant
+    val bgRailColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
     val trackColor = MaterialTheme.colorScheme.primary
     val dotCenter = MaterialTheme.colorScheme.onPrimary
 
@@ -194,14 +272,28 @@ private fun AllTimeSlovakiaMap(
             }
         }
 
-        for (line in polylines) {
+        val bgRails = railOverlay.first?.backgroundPolylines().orEmpty()
+        if (bgRails.isNotEmpty()) {
+            val railStroke = Stroke(width = 0.8.dp.toPx(), cap = StrokeCap.Round)
+            for (poly in bgRails) {
+                if (poly.size < 2) continue
+                val p = Path()
+                poly.forEachIndexed { idx, (lat, lon) ->
+                    val o = toOffset(lat, lon)
+                    if (idx == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y)
+                }
+                drawPath(p, bgRailColor, style = railStroke)
+            }
+        }
+
+        for (line in railOverlay.second) {
             if (line.size < 2) continue
             val p = Path()
             line.forEachIndexed { i, (lat, lon) ->
                 val o = toOffset(lat, lon)
                 if (i == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y)
             }
-            drawPath(p, trackColor, style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(p, trackColor, style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round))
             listOf(line.first(), line.last()).forEach { (lat, lon) ->
                 val o = toOffset(lat, lon)
                 drawCircle(trackColor, radius = 4.5.dp.toPx(), center = o)

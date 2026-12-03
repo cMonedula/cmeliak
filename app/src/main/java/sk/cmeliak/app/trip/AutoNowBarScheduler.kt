@@ -106,7 +106,10 @@ class AutoNowBarReceiver : BroadcastReceiver() {
             val allTickets = runBlocking { TicketRepository(appCtx).listTickets() }
             val matched = ids.mapNotNull { id -> allTickets.firstOrNull { it.id == id } }
             if (matched.isNotEmpty()) {
-                val graph = runCatching { runBlocking { GtfsRepository(appCtx).ensureLoaded().first } }.getOrNull()
+                val targetDepMs = matched.minOfOrNull { it.departureEpochMillis } ?: 0L
+                val graph = runCatching {
+                    runBlocking { GtfsRepository(appCtx).ensureLoadedSet().forEpochMillis(targetDepMs).graph }
+                }.getOrNull()
                 ActiveTripService.startForParsedTickets(appCtx, matched, graph)
             }
         }

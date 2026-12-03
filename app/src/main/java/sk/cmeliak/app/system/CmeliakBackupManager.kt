@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import sk.cmeliak.app.gtfs.ZsskDiscountProfile
+import sk.cmeliak.app.security.BoundedIo
 import sk.cmeliak.app.tickets.TicketRepository
 import sk.cmeliak.app.trip.AutoNowBarScheduler
 import sk.cmeliak.app.trip.LiveNotificationPrefs
@@ -32,6 +33,7 @@ object CmeliakBackupManager {
 
     private const val BACKUP_FORMAT = "cmeliak-backup"
     private const val BACKUP_VERSION = 1
+    private const val MAX_BACKUP_IMPORT_BYTES = 10 * 1024 * 1024
 
     suspend fun exportToUri(
         context: Context,
@@ -44,12 +46,18 @@ object CmeliakBackupManager {
             val favsArr = runCatching { JSONArray(favoritesStore.exportRawJson()) }.getOrDefault(JSONArray())
             val settingsObj = JSONObject().apply {
                 put("uiStyle", AppUiStyle.load(context).name)
+                put("appIcon", AppIconManager.getActiveIcon(context).id)
                 put("discountProfile", ZsskDiscountProfile.load(context).id)
                 put("autoPinNowBar", AutoNowBarScheduler.isEnabled(context))
                 put("smartDelayGps", SmartDelayPrefs.isEnabled(context))
+                put("smartDelayExactAlarms", SmartDelayPrefs.isExactAlarmsEnabled(context))
+                put("smartDelayAllowInPowerSave", SmartDelayPrefs.isAllowInPowerSave(context))
+                put("smartDelayExactInPowerSave", SmartDelayPrefs.isExactAlarmsInPowerSave(context))
                 put("smartDelayMinConfidence", SmartDelayPrefs.getMinConfidencePercent(context))
                 put("smartDelayMinDelayMinutes", SmartDelayPrefs.getMinDelayMinutes(context))
                 put("lockscreenPublic", LiveNotificationPrefs.isLockscreenPublic(context))
+                put("showCarrierLinkInNowBar", LiveNotificationPrefs.isShowCarrierLink(context))
+                put("showHeaderZsskButton", AppUiStyle.isShowHeaderZsskButton(context))
             }
 
             val root = JSONObject().apply {
@@ -80,7 +88,7 @@ object CmeliakBackupManager {
         runCatching {
             val input = context.contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("Nepodarilo sa otvoriť vybraný súbor zálohy.")
-            val raw = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val raw = input.use { BoundedIo.readTextLimited(it, MAX_BACKUP_IMPORT_BYTES, Charsets.UTF_8) }
             val root = JSONObject(raw)
             if (root.optString("format") != BACKUP_FORMAT) {
                 throw IllegalArgumentException("Súbor nie je platná záloha aplikácie Čmeliak.")
@@ -107,6 +115,15 @@ object CmeliakBackupManager {
                 if (settingsObj.has("smartDelayGps")) {
                     SmartDelayPrefs.setEnabled(context, settingsObj.optBoolean("smartDelayGps", false))
                 }
+                if (settingsObj.has("smartDelayExactAlarms")) {
+                    SmartDelayPrefs.setExactAlarmsEnabled(context, settingsObj.optBoolean("smartDelayExactAlarms", false))
+                }
+                if (settingsObj.has("smartDelayAllowInPowerSave")) {
+                    SmartDelayPrefs.setAllowInPowerSave(context, settingsObj.optBoolean("smartDelayAllowInPowerSave", false))
+                }
+                if (settingsObj.has("smartDelayExactInPowerSave")) {
+                    SmartDelayPrefs.setExactAlarmsInPowerSave(context, settingsObj.optBoolean("smartDelayExactInPowerSave", false))
+                }
                 if (settingsObj.has("smartDelayMinConfidence")) {
                     SmartDelayPrefs.setMinConfidencePercent(
                         context,
@@ -120,7 +137,19 @@ object CmeliakBackupManager {
                     )
                 }
                 if (settingsObj.has("lockscreenPublic")) {
-                    LiveNotificationPrefs.setLockscreenPublic(context, settingsObj.optBoolean("lockscreenPublic", true))
+                    LiveNotificationPrefs.setLockscreenPublic(context, settingsObj.optBoolean("lockscreenPublic", false))
+                }
+                if (settingsObj.has("showCarrierLinkInNowBar")) {
+                    LiveNotificationPrefs.setShowCarrierLink(context, settingsObj.optBoolean("showCarrierLinkInNowBar", true))
+                }
+                if (settingsObj.has("showHeaderZsskButton")) {
+                    AppUiStyle.setShowHeaderZsskButton(context, settingsObj.optBoolean("showHeaderZsskButton", true))
+                }
+                settingsObj.optString("appIcon").takeIf { it.isNotBlank() }?.let { iconId ->
+                    val target = AppIconOption.fromId(iconId)
+                    if (target != AppIconManager.getActiveIcon(context)) {
+                        AppIconManager.selectIcon(context, target)
+                    }
                 }
                 settingsRestored = true
             }

@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.widget.RemoteViews
 import kotlinx.coroutines.runBlocking
 import sk.cmeliak.app.MainActivity
@@ -13,6 +14,7 @@ import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsRepository
 import sk.cmeliak.app.gtfs.formatGtfsTime
 import sk.cmeliak.app.ui.FavoriteRoutesStore
+import sk.cmeliak.app.ui.theme.AppUiStyle
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -20,11 +22,6 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (id in appWidgetIds) updateWidget(context, appWidgetManager, id)
-    }
-
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == ACTION_REFRESH) refreshAll(context)
     }
 
     companion object {
@@ -44,6 +41,12 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
                 rootId = R.id.widget_board_root,
                 pillIds = intArrayOf(R.id.widget_board_refresh)
             )
+            if (AppUiStyle.load(context) == AppUiStyle.ONE_UI) {
+                views.setInt(R.id.widget_board_refresh, "setBackgroundResource", R.drawable.widget_accent_circle_oneui)
+                views.setTextColor(R.id.widget_board_refresh, Color.WHITE)
+            } else {
+                views.setTextColor(R.id.widget_board_refresh, context.getColor(R.color.widget_accent))
+            }
             runCatching {
                 val (graph, router) = runBlocking { GtfsRepository(context.applicationContext).ensureLoaded() }
                 val favs = FavoriteRoutesStore(context.applicationContext).load(graph)
@@ -59,21 +62,36 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
                         fromSec = LocalTime.now().toSecondOfDay(),
                         limit = 4
                     )
-                    val rows = deps.map { d ->
-                        val train = d.combinedTrainLabel ?: d.trip.route.shortName.ifBlank { d.trip.shortName }
-                        "${formatGtfsTime(d.departureSec)}  $train → ${d.headsign}"
+                    val routeIds = intArrayOf(
+                        R.id.widget_board_row1_route,
+                        R.id.widget_board_row2_route,
+                        R.id.widget_board_row3_route,
+                        R.id.widget_board_row4_route
+                    )
+                    val timeIds = intArrayOf(
+                        R.id.widget_board_row1_time,
+                        R.id.widget_board_row2_time,
+                        R.id.widget_board_row3_time,
+                        R.id.widget_board_row4_time
+                    )
+                    for (i in 0..3) {
+                        val dep = deps.getOrNull(i)
+                        if (dep != null) {
+                            val train = dep.combinedTrainLabel ?: dep.trip.route.shortName.ifBlank { dep.trip.shortName }
+                            views.setTextViewText(routeIds[i], "$train → ${dep.headsign}")
+                            views.setTextViewText(timeIds[i], formatGtfsTime(dep.departureSec))
+                        } else {
+                            views.setTextViewText(routeIds[i], if (i == 0) "Dnes už nejde ďalší vlak" else "")
+                            views.setTextViewText(timeIds[i], "")
+                        }
                     }
-                    views.setTextViewText(R.id.widget_board_row1, rows.getOrElse(0) { "Dnes už nejde ďalší vlak" })
-                    views.setTextViewText(R.id.widget_board_row2, rows.getOrElse(1) { "" })
-                    views.setTextViewText(R.id.widget_board_row3, rows.getOrElse(2) { "" })
-                    views.setTextViewText(R.id.widget_board_row4, rows.getOrElse(3) { "" })
                 }
             }
 
             val refreshPending = PendingIntent.getBroadcast(
                 context,
                 501,
-                Intent(context, CmeliakDepartureBoardWidget::class.java).apply { action = ACTION_REFRESH },
+                Intent(context, CmeliakWidgetActionReceiver::class.java).apply { action = ACTION_REFRESH },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_board_refresh, refreshPending)

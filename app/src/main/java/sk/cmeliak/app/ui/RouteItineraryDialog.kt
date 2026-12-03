@@ -16,8 +16,11 @@ import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -27,17 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Alarm
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.ConfirmationNumber
-import androidx.compose.material.icons.filled.EditRoad
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Train
-import androidx.compose.material.icons.filled.TripOrigin
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,20 +45,48 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import sk.cmeliak.app.geo.RailTrackGraph
+import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.*
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.trip.CalendarExporter
 import sk.cmeliak.app.trip.Carrier
 import sk.cmeliak.app.trip.CarrierLauncher
 import sk.cmeliak.app.trip.TripAlarmReceiver
+import sk.cmeliak.app.ui.theme.AppUiStyle
+import sk.cmeliak.app.ui.theme.LocalAppUiStyle
+import sk.cmeliak.app.ui.theme.OneUiBlurTier
+import sk.cmeliak.app.ui.theme.OneUiChipPill
+import sk.cmeliak.app.ui.theme.OneUiColorTokens
+import sk.cmeliak.app.ui.theme.OneUiGlassCapsuleButton
+import sk.cmeliak.app.ui.theme.OneUiGlassIconButton
+import sk.cmeliak.app.ui.theme.OneUiGlassTokens
+import sk.cmeliak.app.ui.theme.OneUiProgressiveEdgeBlur
+import sk.cmeliak.app.ui.theme.OneUiRecoilPreset
+import sk.cmeliak.app.ui.theme.oneUiGlass
+import sk.cmeliak.app.ui.theme.oneUiRecoilScale
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -396,6 +418,7 @@ object ItineraryBuilder {
 fun RouteItineraryDialog(
     model: ItineraryModel,
     showTicketButton: Boolean,
+    isPinnedToNowBar: Boolean = false,
     onOpenTicket: (() -> Unit)? = null,
     onPinToNowBar: (() -> Unit)? = null,
     onEditRoute: (() -> Unit)? = null,
@@ -446,6 +469,7 @@ fun RouteItineraryDialog(
             RouteOverviewScreen(
                 model = model,
                 showTicketButton = showTicketButton,
+                isPinnedToNowBar = isPinnedToNowBar,
                 onOpenTicket = onOpenTicket,
                 onPinToNowBar = onPinToNowBar,
                 onEditRoute = onEditRoute,
@@ -482,6 +506,7 @@ fun RouteItineraryDialog(
 private fun RouteOverviewScreen(
     model: ItineraryModel,
     showTicketButton: Boolean,
+    isPinnedToNowBar: Boolean,
     onOpenTicket: (() -> Unit)?,
     onPinToNowBar: (() -> Unit)?,
     onEditRoute: (() -> Unit)?,
@@ -489,6 +514,13 @@ private fun RouteOverviewScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val pillTint = OneUiColorTokens.floatingChrome(isDark)
+    val heroHazeState = remember { HazeState() }
+    val contentHazeState = remember { HazeState() }
+
     var arrivalWeather by remember(model.destLat, model.destLon, model.tripDate, model.arrivalHour) {
         mutableStateOf<ArrivalWeather?>(null)
     }
@@ -503,23 +535,67 @@ private fun RouteOverviewScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Stylized Slovak mountains + Čmeliak hero banner
+    Box(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = if (isOneUi) {
+            Modifier
+                .fillMaxSize()
+                .hazeSource(state = contentHazeState)
+                .background(MaterialTheme.colorScheme.background)
+        } else {
+            Modifier.fillMaxSize()
+        }
+    ) {
+        // Railway hero banner from local illustration bank
+        val heroBanner = remember(model.routeTitle, model.tripDate, model.legs) {
+            RouteBannerCatalog.selectBanner(model)
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(210.dp)
         ) {
-            HeroRailwayBanner(modifier = Modifier.fillMaxSize())
+            HeroRailwayBanner(
+                banner = heroBanner,
+                modifier = if (isOneUi) {
+                    Modifier
+                        .fillMaxSize()
+                        .hazeSource(state = heroHazeState)
+                } else {
+                    Modifier.fillMaxSize()
+                }
+            )
 
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(4.dp)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Späť", tint = Color.White)
+            if (isOneUi) {
+                OneUiGlassIconButton(
+                    hazeState = heroHazeState,
+                    onClick = onBack,
+                    blurRadius = OneUiGlassTokens.BLUR_SM_DP.dp,
+                    shadowElevation = 6.dp,
+                    isCompactPod = false,
+                    tintColorOverride = pillTint,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(12.dp)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Späť",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            } else {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(4.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Späť", tint = Color.White)
+                }
             }
 
             Row(
@@ -547,102 +623,176 @@ private fun RouteOverviewScreen(
                 }
                 if (showTicketButton && onOpenTicket != null) {
                     Spacer(Modifier.width(8.dp))
-                    OutlinedButton(
-                        onClick = onOpenTicket,
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = Color.Black.copy(alpha = 0.35f),
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(Icons.Default.ConfirmationNumber, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Doklad", fontWeight = FontWeight.Bold)
+                    if (isOneUi) {
+                        OneUiGlassCapsuleButton(
+                            hazeState = heroHazeState,
+                            onClick = onOpenTicket,
+                            blurRadius = OneUiGlassTokens.BLUR_MD_DP.dp,
+                            shadowElevation = 6.dp,
+                            isCompactPod = false,
+                            tintColorOverride = pillTint
+                        ) {
+                            Icon(
+                                Icons.Default.ConfirmationNumber,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "Doklad",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onOpenTicket,
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = Color.Black.copy(alpha = 0.35f),
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Icon(Icons.Default.ConfirmationNumber, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Doklad", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
         }
 
+        val listBottomPadding = if (isOneUi) {
+            96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        } else {
+            16.dp
+        }
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = listBottomPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Quick QoL actions: Arrival Wake-up Alarm, Departure Reminder, Share Text, Calendar
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        AssistChip(
-                            onClick = {
-                                val ok = TripAlarmReceiver.scheduleAlarm(
-                                    context = context,
-                                    triggerAtMillis = model.arrivalEpochMs - 5 * 60_000L,
-                                    title = "⏰ Priprav sa na výstup: ${model.destName}",
-                                    body = "Vlak prichádza o 5 minút (${model.legs.lastOrNull()?.arrTime ?: ""}).",
-                                    requestCode = 8811
+                    val onAlarmClick = {
+                        val ok = TripAlarmReceiver.scheduleAlarm(
+                            context = context,
+                            triggerAtMillis = model.arrivalEpochMs - 5 * 60_000L,
+                            title = "Priprav sa na výstup: ${model.destName}",
+                            body = "Vlak prichádza o 5 minút (${model.legs.lastOrNull()?.arrTime ?: ""}).",
+                            requestCode = 8811
+                        )
+                        Toast.makeText(
+                            context,
+                            if (ok) "Budík nastavený 5 min pred príchodom do ${model.destName}" else "Čas príchodu už uplynul.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    val onReminderClick = {
+                        val ok = TripAlarmReceiver.scheduleAlarm(
+                            context = context,
+                            triggerAtMillis = model.departureEpochMs - 15 * 60_000L,
+                            title = "Odchod o 15 min: ${model.routeTitle}",
+                            body = "Vlak ${model.legs.firstOrNull()?.trainCode ?: ""} odchádza o ${model.legs.firstOrNull()?.depTime ?: ""}.",
+                            requestCode = 8812
+                        )
+                        Toast.makeText(
+                            context,
+                            if (ok) "Pripomienka nastavená 15 min pred odchodom" else "Čas odchodu už uplynul.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    val onShareClick = {
+                        val legsSummary = model.legs.joinToString(" → ") {
+                            "${it.trainCode} (${it.depTime} ${it.fromName} → ${it.arrTime} ${it.toName})"
+                        }
+                        val shareText = "${model.routeTitle} (${model.dateDisplay})\n$legsSummary"
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Zdieľať spoj"))
+                    }
+                    val onCalendarClick = { CalendarExporter.exportToCalendar(context, model) }
+
+                    if (isOneUi) {
+                        item {
+                            OneUiChipPill(
+                                label = "Budík výstup",
+                                leadingIcon = Icons.Default.Alarm,
+                                onClick = onAlarmClick
+                            )
+                        }
+                        item {
+                            OneUiChipPill(
+                                label = "-15m odchod",
+                                leadingIcon = Icons.Default.Notifications,
+                                onClick = onReminderClick
+                            )
+                        }
+                        item {
+                            OneUiChipPill(
+                                label = "Zdieľať",
+                                leadingIcon = Icons.Default.Share,
+                                onClick = onShareClick
+                            )
+                        }
+                        item {
+                            OneUiChipPill(
+                                label = "Kalendár",
+                                leadingIcon = Icons.Default.CalendarMonth,
+                                onClick = onCalendarClick
+                            )
+                        }
+                        if (onEditRoute != null) {
+                            item {
+                                OneUiChipPill(
+                                    label = "Upraviť trasu",
+                                    leadingIcon = Icons.Default.EditRoad,
+                                    onClick = onEditRoute
                                 )
-                                Toast.makeText(
-                                    context,
-                                    if (ok) "Budík nastavený 5 min pred príchodom do ${model.destName}" else "Čas príchodu už uplynul.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Budík výstup") }
-                        )
-                    }
-                    item {
-                        AssistChip(
-                            onClick = {
-                                val ok = TripAlarmReceiver.scheduleAlarm(
-                                    context = context,
-                                    triggerAtMillis = model.departureEpochMs - 15 * 60_000L,
-                                    title = "🚂 Odchod o 15 min: ${model.routeTitle}",
-                                    body = "Vlak ${model.legs.firstOrNull()?.trainCode ?: ""} odchádza o ${model.legs.firstOrNull()?.depTime ?: ""}.",
-                                    requestCode = 8812
-                                )
-                                Toast.makeText(
-                                    context,
-                                    if (ok) "Pripomienka nastavená 15 min pred odchodom" else "Čas odchodu už uplynul.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            leadingIcon = { Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("-15m odchod") }
-                        )
-                    }
-                    item {
-                        AssistChip(
-                            onClick = {
-                                val legsSummary = model.legs.joinToString(" → ") {
-                                    "${it.trainCode} (${it.depTime} ${it.fromName} → ${it.arrTime} ${it.toName})"
-                                }
-                                val shareText = "🚂 ${model.routeTitle} (${model.dateDisplay})\n$legsSummary"
-                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, shareText)
-                                }
-                                context.startActivity(Intent.createChooser(shareIntent, "Zdieľať spoj"))
-                            },
-                            leadingIcon = { Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Zdieľať") }
-                        )
-                    }
-                    item {
-                        AssistChip(
-                            onClick = { CalendarExporter.exportToCalendar(context, model) },
-                            leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                            label = { Text("Kalendár") }
-                        )
-                    }
-                    if (onEditRoute != null) {
+                            }
+                        }
+                    } else {
                         item {
                             AssistChip(
-                                onClick = onEditRoute,
-                                leadingIcon = { Icon(Icons.Default.EditRoad, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Upraviť trasu") }
+                                onClick = onAlarmClick,
+                                leadingIcon = { Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("Budík výstup") }
                             )
+                        }
+                        item {
+                            AssistChip(
+                                onClick = onReminderClick,
+                                leadingIcon = { Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("-15m odchod") }
+                            )
+                        }
+                        item {
+                            AssistChip(
+                                onClick = onShareClick,
+                                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("Zdieľať") }
+                            )
+                        }
+                        item {
+                            AssistChip(
+                                onClick = onCalendarClick,
+                                leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                label = { Text("Kalendár") }
+                            )
+                        }
+                        if (onEditRoute != null) {
+                            item {
+                                AssistChip(
+                                    onClick = onEditRoute,
+                                    leadingIcon = { Icon(Icons.Default.EditRoad, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                    label = { Text("Upraviť trasu") }
+                                )
+                            }
                         }
                     }
                 }
@@ -653,14 +803,19 @@ private fun RouteOverviewScreen(
                 item {
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(if (isOneUi) 22.dp else 14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(w.emoji, style = MaterialTheme.typography.headlineSmall)
+                            Icon(
+                                imageVector = w.condition.toIcon(),
+                                contentDescription = w.descriptionSk,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(28.dp)
+                            )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -722,43 +877,158 @@ private fun RouteOverviewScreen(
             }
         }
 
-        Surface(tonalElevation = 4.dp) {
+        if (!isOneUi) {
+            Surface(tonalElevation = 4.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onPinToNowBar != null) {
+                        if (isPinnedToNowBar) {
+                            FilledIconButton(
+                                onClick = onPinToNowBar,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .semantics { selected = true }
+                            ) {
+                                Icon(
+                                    Icons.Default.NotificationsActive,
+                                    contentDescription = "Živá notifikácia aktívna – ťuknutím zrušíš",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        } else {
+                            OutlinedIconButton(
+                                onClick = onPinToNowBar,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .semantics { selected = false }
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Notifications,
+                                    contentDescription = "Pripnúť do Now Bar",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = onOpenFullSchedule,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("ROZPIS CESTY", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    }
+
+    if (isOneUi) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+        ) {
+            OneUiProgressiveEdgeBlur(
+                hazeState = contentHazeState,
+                isTop = false,
+                modifier = Modifier.matchParentSize()
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp),
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (onPinToNowBar != null) {
-                    OutlinedIconButton(
-                        onClick = onPinToNowBar,
-                        modifier = Modifier.size(44.dp)
+                    val activeBellTint = MaterialTheme.colorScheme.primary
+                    val bellInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .oneUiRecoilScale(bellInteraction, OneUiRecoilPreset.ICON_BUTTON)
+                            .oneUiGlass(
+                                hazeState = contentHazeState,
+                                shape = CircleShape,
+                                blurTier = OneUiBlurTier.MD,
+                                shadowElevation = 6.dp,
+                                isCompactPod = false,
+                                tintColorOverride = if (isPinnedToNowBar) activeBellTint else pillTint
+                            )
+                            .semantics { selected = isPinnedToNowBar }
+                            .clickable(
+                                interactionSource = bellInteraction,
+                                indication = LocalIndication.current,
+                                role = Role.Button
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onPinToNowBar()
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.NotificationsActive,
-                            contentDescription = "Pripnúť do Now Bar",
-                            modifier = Modifier.size(20.dp)
+                            imageVector = if (isPinnedToNowBar) Icons.Default.NotificationsActive else Icons.Outlined.Notifications,
+                            contentDescription = if (isPinnedToNowBar) "Živá notifikácia aktívna – ťuknutím zrušíš" else "Pripnúť do Now Bar",
+                            tint = if (isPinnedToNowBar) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f),
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
-                Button(
-                    onClick = onOpenFullSchedule,
-                    modifier = Modifier.weight(1f)
+                val scheduleInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .oneUiRecoilScale(scheduleInteraction, OneUiRecoilPreset.BUTTON)
+                        .oneUiGlass(
+                            hazeState = contentHazeState,
+                            shape = CircleShape,
+                            blurTier = OneUiBlurTier.MD,
+                            shadowElevation = 6.dp,
+                            isCompactPod = false,
+                            tintColorOverride = pillTint
+                        )
+                        .clickable(
+                            interactionSource = scheduleInteraction,
+                            indication = LocalIndication.current,
+                            role = Role.Button
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenFullSchedule()
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("ROZPIS CESTY", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text(
+                        text = "ROZPIS CESTY",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }
+    }
     }
 }
 
 @Composable
 private fun OverviewLegCard(leg: ItineraryLegModel) {
     val context = LocalContext.current
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
+    val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
+    val legBody: @Composable ColumnScope.() -> Unit = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -790,17 +1060,25 @@ private fun OverviewLegCard(leg: ItineraryLegModel) {
                     Spacer(Modifier.weight(1f))
                 }
                 if (leg.carrier != Carrier.ZSSK) {
-                    AssistChip(
-                        onClick = { CarrierLauncher.openCarrier(context, leg.carrier) },
-                        label = { Text(leg.carrier.shortLabel, maxLines = 1, softWrap = false) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    )
+                    if (isOneUi) {
+                        OneUiChipPill(
+                            label = leg.carrier.shortLabel,
+                            leadingIcon = Icons.AutoMirrored.Filled.OpenInNew,
+                            onClick = { CarrierLauncher.openCarrier(context, leg.carrier) }
+                        )
+                    } else {
+                        AssistChip(
+                            onClick = { CarrierLauncher.openCarrier(context, leg.carrier) },
+                            label = { Text(leg.carrier.shortLabel, maxLines = 1, softWrap = false) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        )
+                    }
                 }
             }
 
@@ -882,6 +1160,18 @@ private fun OverviewLegCard(leg: ItineraryLegModel) {
                     fontWeight = FontWeight.Bold
                 )
             }
+    }
+    if (isOneUi) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), content = legBody)
+        }
+    } else {
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), content = legBody)
         }
     }
 }
@@ -893,6 +1183,9 @@ private fun FullScheduleScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val pillTint = OneUiColorTokens.floatingChrome(isDark)
     var trackGps by remember { mutableStateOf(false) }
     var liveLocation by remember { mutableStateOf<Location?>(null) }
 
@@ -942,55 +1235,10 @@ private fun FullScheduleScreen(
         Triple(nearest.name, distM, speedKmh)
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Colored summary top header inspired by ZSSK "Rozpis cesty"
-        Surface(
-            color = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 8.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Späť",
-                            tint = MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                    Text(
-                        text = "Rozpis cesty",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(model.routeTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(model.summaryLeft, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(model.summaryRight, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(model.dateDisplay, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
-                    }
-                }
-            }
-        }
-
+    val scheduleList: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, listPadding ->
         LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = 28.dp)
+            modifier = listModifier,
+            contentPadding = listPadding
         ) {
             // Offline Vector GPS Route Map with Slovakia 8-region basemap + optional on-demand GPS dot
             item {
@@ -1010,16 +1258,25 @@ private fun FullScheduleScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
-                            selected = trackGps,
-                            onClick = { trackGps = !trackGps },
-                            leadingIcon = {
-                                Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                            label = {
-                                Text(if (trackGps) "GPS zapnuté" else "Kde som? (GPS)")
-                            }
-                        )
+                        if (LocalAppUiStyle.current == AppUiStyle.ONE_UI) {
+                            OneUiChipPill(
+                                selected = trackGps,
+                                onClick = { trackGps = !trackGps },
+                                leadingIcon = Icons.Default.MyLocation,
+                                label = if (trackGps) "GPS zapnuté" else "Kde som? (GPS)"
+                            )
+                        } else {
+                            FilterChip(
+                                selected = trackGps,
+                                onClick = { trackGps = !trackGps },
+                                leadingIcon = {
+                                    Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                label = {
+                                    Text(if (trackGps) "GPS zapnuté" else "Kde som? (GPS)")
+                                }
+                            )
+                        }
                         if (trackGps) {
                             val telemetry = if (nearestInfo != null) {
                                 val (stName, distM, spd) = nearestInfo
@@ -1077,6 +1334,168 @@ private fun FullScheduleScreen(
             item {
                 Spacer(Modifier.navigationBarsPadding())
             }
+        }
+    }
+
+    if (isOneUi) {
+        val scheduleHazeState = remember { HazeState() }
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            scheduleList(
+                Modifier
+                    .fillMaxSize()
+                    .hazeSource(state = scheduleHazeState)
+                    .background(MaterialTheme.colorScheme.background),
+                PaddingValues(
+                    top = statusTop + 76.dp,
+                    bottom = 28.dp + navBottom
+                )
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+            ) {
+                OneUiProgressiveEdgeBlur(
+                    hazeState = scheduleHazeState,
+                    isTop = true,
+                    modifier = Modifier.matchParentSize()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OneUiGlassIconButton(
+                        hazeState = scheduleHazeState,
+                        onClick = onBack,
+                        blurRadius = OneUiGlassTokens.BLUR_SM_DP.dp,
+                        shadowElevation = 6.dp,
+                        isCompactPod = false,
+                        tintColorOverride = pillTint,
+                        modifier = Modifier.size(52.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Späť",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp)
+                            .oneUiGlass(
+                                hazeState = scheduleHazeState,
+                                shape = RoundedCornerShape(26.dp),
+                                blurTier = OneUiBlurTier.MD,
+                                shadowElevation = 6.dp,
+                                isCompactPod = false,
+                                tintColorOverride = pillTint
+                            )
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = model.routeTitle,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = model.summaryLeft,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier.padding(start = 10.dp)
+                        ) {
+                            Text(
+                                text = model.summaryRight,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                text = model.dateDisplay,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Colored summary top header inspired by ZSSK "Rozpis cesty"
+            Surface(
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Späť",
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                        Text(
+                            text = "Rozpis cesty",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(model.routeTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(model.summaryLeft, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(model.summaryRight, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                            Text(model.dateDisplay, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
+                        }
+                    }
+                }
+            }
+
+            scheduleList(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                PaddingValues(bottom = 28.dp)
+            )
         }
     }
 }
@@ -1258,6 +1677,12 @@ private fun FullTrainTimelineCard(leg: ItineraryLegModel) {
     }
 }
 
+private data class MapRailOverlayData(
+    val rail: RailTrackGraph?,
+    val legFullPaths: List<List<Pair<Double, Double>>>,
+    val legActivePaths: List<List<Pair<Double, Double>>>
+)
+
 @Composable
 private fun OfflineRouteMapCanvas(
     legs: List<ItineraryLegModel>,
@@ -1272,10 +1697,44 @@ private fun OfflineRouteMapCanvas(
     val allPoints = remember(legs) {
         legs.flatMap { it.allStops }.filter { it.lat != 0.0 && it.lon != 0.0 }
     }
+    val initialRailData = remember(legs) {
+        MapRailOverlayData(
+            rail = null,
+            legFullPaths = legs.map { leg ->
+                leg.allStops.filter { it.lat != 0.0 && it.lon != 0.0 }.map { it.lat to it.lon }
+            },
+            legActivePaths = legs.map { leg ->
+                leg.allStops.filter { it.lat != 0.0 && it.lon != 0.0 && it.isActiveSegment }.map { it.lat to it.lon }
+            }
+        )
+    }
+    val railData by produceState(initialValue = initialRailData, context, legs) {
+        val loaded = withContext(Dispatchers.Default) {
+            val rail = RailTrackNetwork.load(context)
+            if (rail == null) {
+                initialRailData
+            } else {
+                MapRailOverlayData(
+                    rail = rail,
+                    legFullPaths = legs.map { leg ->
+                        val pts = leg.allStops.filter { it.lat != 0.0 && it.lon != 0.0 }.map { it.lat to it.lon }
+                        if (pts.size >= 2) rail.routeStopsFlattened(pts) else pts
+                    },
+                    legActivePaths = legs.map { leg ->
+                        val pts = leg.allStops.filter { it.lat != 0.0 && it.lon != 0.0 && it.isActiveSegment }.map { it.lat to it.lon }
+                        if (pts.size >= 2) rail.routeStopsFlattened(pts) else pts
+                    }
+                )
+            }
+        }
+        value = loaded
+    }
+
     val seaBg = MaterialTheme.colorScheme.surfaceContainerLowest
     val landFill = MaterialTheme.colorScheme.surfaceContainerHigh
     val regionBorder = MaterialTheme.colorScheme.outlineVariant
     val countryBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+    val backgroundRailColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val inactivePathColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
     val activePathColor = MaterialTheme.colorScheme.primary
     val markerCenterColor = MaterialTheme.colorScheme.onPrimary
@@ -1367,6 +1826,28 @@ private fun OfflineRouteMapCanvas(
                 }
             }
 
+            // 1b. Subtle background OSM railway network clipped to view bounds
+            val bgRails = railData.rail?.backgroundPolylines().orEmpty()
+            if (bgRails.isNotEmpty()) {
+                val railStroke = Stroke(width = 0.85.dp.toPx(), cap = StrokeCap.Round)
+                for (poly in bgRails) {
+                    var inView = false
+                    for (pt in poly) {
+                        if (pt.first in minLat..maxLat && pt.second in minLon..maxLon) {
+                            inView = true
+                            break
+                        }
+                    }
+                    if (!inView || poly.size < 2) continue
+                    val p = Path()
+                    poly.forEachIndexed { idx, (lat, lon) ->
+                        val o = toOffset(lat, lon)
+                        if (idx == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y)
+                    }
+                    drawPath(p, backgroundRailColor, style = railStroke)
+                }
+            }
+
             // 2. Reference major cities
             val cityPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = cityTextArgb
@@ -1393,32 +1874,33 @@ private fun OfflineRouteMapCanvas(
                 }
             }
 
-            // 3. Draw train paths (full dashed train + bold active journey segment)
+            // 3. Draw train paths (full dashed train + bold active journey segment along OSM rails)
             val dashed = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
             val labeledStops = HashSet<String>()
 
-            for (leg in legs) {
-                val pts = leg.allStops.filter { it.lat != 0.0 && it.lon != 0.0 }
-                if (pts.size < 2) continue
-
-                val fullPath = Path()
-                pts.forEachIndexed { i, p ->
-                    val o = toOffset(p.lat, p.lon)
-                    if (i == 0) fullPath.moveTo(o.x, o.y) else fullPath.lineTo(o.x, o.y)
+            legs.forEachIndexed { legIdx, leg ->
+                val fullPts = railData.legFullPaths.getOrNull(legIdx).orEmpty()
+                if (fullPts.size >= 2) {
+                    val fullPath = Path()
+                    fullPts.forEachIndexed { i, (lat, lon) ->
+                        val o = toOffset(lat, lon)
+                        if (i == 0) fullPath.moveTo(o.x, o.y) else fullPath.lineTo(o.x, o.y)
+                    }
+                    drawPath(fullPath, inactivePathColor, style = Stroke(width = 2.6.dp.toPx(), pathEffect = dashed, cap = StrokeCap.Round))
                 }
-                drawPath(fullPath, inactivePathColor, style = Stroke(width = 3.dp.toPx(), pathEffect = dashed, cap = StrokeCap.Round))
 
-                val activePts = pts.filter { it.isActiveSegment }
+                val activePts = railData.legActivePaths.getOrNull(legIdx).orEmpty()
                 if (activePts.size >= 2) {
                     val activePath = Path()
-                    activePts.forEachIndexed { i, p ->
-                        val o = toOffset(p.lat, p.lon)
+                    activePts.forEachIndexed { i, (lat, lon) ->
+                        val o = toOffset(lat, lon)
                         if (i == 0) activePath.moveTo(o.x, o.y) else activePath.lineTo(o.x, o.y)
                     }
-                    drawPath(activePath, activePathColor, style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round))
+                    drawPath(activePath, activePathColor, style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round))
                 }
 
                 // Boarding & alighting nodes with crisp haloed labels
+                val pts = leg.allStops.filter { it.lat != 0.0 && it.lon != 0.0 }
                 pts.filter { it.isBoardStop || it.isAlightStop }.forEach { p ->
                     val o = toOffset(p.lat, p.lon)
                     drawCircle(activePathColor, radius = 6.dp.toPx(), center = o)
@@ -1441,6 +1923,17 @@ private fun OfflineRouteMapCanvas(
             }
         }
 
+        if (railData.rail != null) {
+            Text(
+                text = "© OSM",
+                fontSize = 9.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+        }
+
         // 1-tap toggle between zoomed route and full Slovakia overview
         Surface(
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
@@ -1452,69 +1945,74 @@ private fun OfflineRouteMapCanvas(
                 .clip(RoundedCornerShape(10.dp))
                 .clickable { showFullSlovakia = !showFullSlovakia }
         ) {
-            Text(
-                text = if (showFullSlovakia) "🔍 Detail trasy" else "🇸🇰 Celé Slovensko",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-            )
+            ) {
+                Icon(
+                    imageVector = if (showFullSlovakia) Icons.Default.ZoomIn else Icons.Default.Map,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = if (showFullSlovakia) "Detail trasy" else "Celé Slovensko",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 }
 
+private fun WeatherCondition.toIcon() = when (this) {
+    WeatherCondition.CLEAR -> Icons.Default.WbSunny
+    WeatherCondition.PARTLY_CLOUDY -> Icons.Default.WbCloudy
+    WeatherCondition.CLOUDY -> Icons.Default.Cloud
+    WeatherCondition.FOG -> Icons.Default.Dehaze
+    WeatherCondition.DRIZZLE -> Icons.Default.Grain
+    WeatherCondition.RAIN -> Icons.Default.WaterDrop
+    WeatherCondition.SNOW -> Icons.Default.AcUnit
+    WeatherCondition.THUNDERSTORM -> Icons.Default.Thunderstorm
+    WeatherCondition.VARIABLE -> Icons.Default.FilterDrama
+}
+
 @Composable
-private fun HeroRailwayBanner(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        // Twilight Slovak mountains sky gradient
-        drawRect(
-            brush = Brush.verticalGradient(
-                listOf(Color(0xFF102A3A), Color(0xFF1D4E5F), Color(0xFF0E2019))
-            )
+private fun HeroRailwayBanner(
+    banner: RouteBannerAsset,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier) {
+        Image(
+            painter = painterResource(banner.drawableRes),
+            contentDescription = banner.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
         )
-        // Distant Tatras silhouette
-        val m1 = Path().apply {
-            moveTo(0f, h * 0.72f)
-            lineTo(w * 0.18f, h * 0.36f)
-            lineTo(w * 0.34f, h * 0.56f)
-            lineTo(w * 0.52f, h * 0.24f)
-            lineTo(w * 0.70f, h * 0.52f)
-            lineTo(w * 0.86f, h * 0.32f)
-            lineTo(w, h * 0.62f)
-            lineTo(w, h)
-            lineTo(0f, h)
-            close()
-        }
-        drawPath(m1, Color(0xFF153847))
-
-        // Pine forest silhouette
-        val forest = Path().apply {
-            moveTo(0f, h * 0.74f)
-            lineTo(w * 0.25f, h * 0.66f)
-            lineTo(w * 0.55f, h * 0.71f)
-            lineTo(w * 0.82f, h * 0.64f)
-            lineTo(w, h * 0.70f)
-            lineTo(w, h)
-            lineTo(0f, h)
-            close()
-        }
-        drawPath(forest, Color(0xFF123026))
-
-        // Subtle golden Čmeliak stripe along horizon rail
-        drawRect(
-            color = Color(0xFFFFB703).copy(alpha = 0.75f),
-            topLeft = Offset(0f, h * 0.69f),
-            size = androidx.compose.ui.geometry.Size(w, 3.dp.toPx())
+        // Subtle top gradient for back-button legibility
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.28f)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.36f), Color.Transparent)
+                    )
+                )
         )
-
         // Bottom dark scrim for crisp white title text readability
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)),
-                startY = h * 0.45f,
-                endY = h
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.55f)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
+                    )
+                )
         )
     }
 }
