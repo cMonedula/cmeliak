@@ -8,6 +8,7 @@ import org.junit.Test
 import sk.cmeliak.app.gtfs.GtfsGraph
 import sk.cmeliak.app.gtfs.RouteInfo
 import sk.cmeliak.app.gtfs.ServiceCalendar
+import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.gtfs.Stop
 import sk.cmeliak.app.gtfs.StopTimeEntry
 import sk.cmeliak.app.gtfs.TripInfo
@@ -17,6 +18,7 @@ import sk.cmeliak.app.ui.computeRailStats
 import sk.cmeliak.app.webview.ZsskWebCacheCleaner
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 class TicketArchiveSnapshotTest {
 
@@ -228,8 +230,9 @@ class TicketArchiveSnapshotTest {
 
     @Test
     fun formatsFreedCacheBytesInSlovakNotation() {
-        assertEquals("512 B", ZsskWebCacheCleaner.formatBytesSk(512L))
-        assertEquals("256 KB", ZsskWebCacheCleaner.formatBytesSk(256L * 1024L))
-        assertEquals("1,5 MB", ZsskWebCacheCleaner.formatBytesSk((1.5 * 1024.0 * 1024.0).toLong()))
+        assertEquals("512 B", ZsskWebCacheCleaner.formatBytesSk(512L, SlovakDateFormat.SK_LOCALE))
+        assertEquals("256 KB", ZsskWebCacheCleaner.formatBytesSk(256L * 1024L, SlovakDateFormat.SK_LOCALE))
+        assertEquals("1,5 MB", ZsskWebCacheCleaner.formatBytesSk((1.5 * 1024.0 * 1024.0).toLong(), SlovakDateFormat.SK_LOCALE))
+        assertEquals("1.5 MB", ZsskWebCacheCleaner.formatBytesSk((1.5 * 1024.0 * 1024.0).toLong(), Locale.US))
     }
 }
