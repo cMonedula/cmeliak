@@ -30,6 +30,10 @@ google-services.json
 *.xapk
 *.dex
 
+# Python caches
+__pycache__/
+*.py[cod]
+
 # Personal exports / scratch
 *.ics
 *.pdf

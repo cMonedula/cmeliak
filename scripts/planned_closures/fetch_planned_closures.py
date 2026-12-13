@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import html as html_lib
 import io
 import json
 import re
@@ -14,7 +15,7 @@ from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import unquote, urljoin
 from zoneinfo import ZoneInfo
 
 ZSR_PLAN_URL = "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/"
@@ -124,6 +125,8 @@ def extract_endpoints(location: str) -> list[str]:
     without_parens = re.sub(r"\([^)]*\)", " ", expanded)
     # Take the first comma-separated segment if it already looks like "A - B, Detail..."
     first_chunk = without_parens.split(",")[0].strip()
+    # Strip inline passing-loop switch numbers (e.g. "Výh. Slivník výh. č. 8 - Slanec") before tech cut.
+    first_chunk = re.sub(r"\bv[ýy]h\.?\s*č\.?\s*\d+[a-z]*\b", " ", first_chunk, flags=re.IGNORECASE).strip()
     cut_match = TECH_SUFFIX_CUT_RE.search(first_chunk)
     head = first_chunk[: cut_match.start()].strip() if cut_match else first_chunk
     head = re.sub(r"\s*TE\s*=.*$", "", head, flags=re.IGNORECASE).strip()
@@ -383,8 +386,9 @@ def discover_zsr_weekly_pdf_urls(html: str, base_url: str = ZSR_PLAN_URL) -> lis
         href_no_frag = href.split("#")[0]
         if ".pdf" not in href_no_frag.lower():
             continue
-        combined_norm = normalize_sk(f"{href_no_frag} {label}")
-        if any(bad in combined_norm for bad in ("mesac", "rocn", "dvojrocn", "dlhodob")):
+        decoded_href = unquote(href_no_frag)
+        combined_norm = normalize_sk(f"{decoded_href} {label}")
+        if any(bad in combined_norm for bad in ("mesac", "rocn", "dvojrocn", "dlhodob", "schvalene")):
             continue
         is_weekly = any(ok in combined_norm for ok in ("tyzden", "tyzd", "povolene"))
         if not is_weekly:
@@ -392,7 +396,8 @@ def discover_zsr_weekly_pdf_urls(html: str, base_url: str = ZSR_PLAN_URL) -> lis
         abs_url = urljoin(base_url, href_no_frag)
         if abs_url not in seen:
             seen.add(abs_url)
-            results.append((abs_url, label or abs_url.rsplit("/", 1)[-1]))
+            display_label = label or unquote(abs_url.rsplit("/", 1)[-1])
+            results.append((abs_url, display_label))
     return results
 
 
@@ -422,6 +427,41 @@ def _build_week_day_map(week_start: date, week_end: date) -> tuple[dict[int, str
     return by_day_num, ordered_iso
 
 
+def _extract_header_vertical_lines(page: Any) -> list[float]:
+    words = page.extract_words() or []
+    header_words = [
+        w
+        for w in words
+        if normalize_sk(w.get("text", "")) in ("p.c.", "akcia", "etapa", "miesto", "poznamka")
+    ]
+    if header_words:
+        header_top = min(float(w["top"]) for w in header_words)
+        header_bottom = max(float(w["bottom"]) for w in header_words)
+        v_edges = sorted(
+            {
+                round(float(e["x0"]), 1)
+                for e in (page.edges or [])
+                if e.get("orientation") == "v"
+                and float(e["top"]) <= header_bottom + 25.0
+                and float(e["bottom"]) >= header_top - 10.0
+            }
+        )
+        if len(v_edges) >= 10:
+            return v_edges
+
+    if getattr(page, "page_number", 1) == 1:
+        v_edges = sorted(
+            {
+                round(float(e["x0"]), 1)
+                for e in (page.edges or [])
+                if e.get("orientation") == "v" and float(e["top"]) < 160.0
+            }
+        )
+        if len(v_edges) >= 10:
+            return v_edges
+    return []
+
+
 def extract_rows_from_zsr_pdf(pdf_bytes: bytes, source_url: str = ZSR_PLAN_URL) -> list[RawZsrRow]:
     import pdfplumber  # Lazy import so unit tests run with stdlib alone.
 
@@ -435,19 +475,34 @@ def extract_rows_from_zsr_pdf(pdf_bytes: bytes, source_url: str = ZSR_PLAN_URL) 
             return rows_out
         day_num_map, week_days_iso = _build_week_day_map(*week_range)
         current_region = ""
-
-        table_settings = {
-            "vertical_strategy": "lines",
-            "horizontal_strategy": "lines",
-            "snap_tolerance": 3,
-            "join_tolerance": 3,
-        }
+        page0_v_lines = _extract_header_vertical_lines(pdf.pages[0])
 
         for page in pdf.pages:
+            v_lines = _extract_header_vertical_lines(page)
+            if len(v_lines) < 10:
+                v_lines = page0_v_lines
+            if len(v_lines) >= 10:
+                table_settings: dict[str, Any] = {
+                    "vertical_strategy": "explicit",
+                    "explicit_vertical_lines": v_lines,
+                    "horizontal_strategy": "lines",
+                    "snap_tolerance": 3,
+                    "join_tolerance": 3,
+                }
+            else:
+                table_settings = {
+                    "vertical_strategy": "lines",
+                    "horizontal_strategy": "lines",
+                    "snap_tolerance": 3,
+                    "join_tolerance": 3,
+                }
+
             tables = page.extract_tables(table_settings) or []
             for table in tables:
-                col_map = _detect_column_map(table)
-                for raw_row in table:
+                col_map, header_row_idx = _detect_column_map(table)
+                if "location" not in col_map:
+                    continue
+                for raw_row in table[header_row_idx + 1 :]:
                     if not raw_row:
                         continue
                     cells = [clean_cell(c) for c in raw_row]
@@ -455,30 +510,59 @@ def extract_rows_from_zsr_pdf(pdf_bytes: bytes, source_url: str = ZSR_PLAN_URL) 
                     if not non_empty:
                         continue
 
-                    first_norm = normalize_sk(cells[0])
-                    if first_norm in ("p.c.", "p.č.", "pc", "") and any(
-                        normalize_sk(c) in ("akcia", "etapa", "miesto konania", "od", "do") for c in cells
-                    ):
+                    loc = _cell_at(cells, col_map["location"])
+                    akcia = _cell_at(cells, col_map.get("akcia", 2))
+                    etapa = _cell_at(cells, col_map.get("etapa", 3))
+
+                    if normalize_sk(loc) == "miesto konania":
                         continue
-                    if len(non_empty) == 1 and len(non_empty[0]) <= 30 and not non_empty[0].isdigit():
-                        current_region = non_empty[0]
+                    if "time_combined" in col_map:
+                        t_norm = normalize_sk(_cell_at(cells, col_map["time_combined"]))
+                        if "od do min" in t_norm or t_norm == "od do min.":
+                            continue
+
+                    if not loc:
+                        joined_banner = "".join(non_empty).strip()
+                        if (
+                            not akcia
+                            and len(joined_banner) <= 35
+                            and not any(ch.isdigit() for ch in joined_banner)
+                            and normalize_sk(joined_banner) not in ("od do min.", "od do min")
+                        ):
+                            current_region = joined_banner
                         continue
 
-                    loc = _cell_at(cells, col_map.get("location", 3))
-                    akcia = _cell_at(cells, col_map.get("akcia", 1))
-                    etapa = _cell_at(cells, col_map.get("etapa", 2))
-                    if not loc or normalize_sk(loc) == "miesto konania":
-                        continue
+                    purpose = _cell_at(cells, col_map.get("purpose", 6))
+                    if "time_combined" in col_map:
+                        time_cell = _cell_at(cells, col_map["time_combined"])
+                        time_matches = list(TIME_HHMM_RE.finditer(time_cell))
+                        if len(time_matches) >= 2:
+                            start_time = f"{int(time_matches[0].group(1)):02d}:{time_matches[0].group(2)}"
+                            end_time = f"{int(time_matches[1].group(1)):02d}:{time_matches[1].group(2)}"
+                            tail = time_cell[time_matches[1].end() :]
+                            m_dur = re.search(r"\b(\d{1,4})\b", tail)
+                            duration_min = m_dur.group(1) if m_dur else ""
+                        elif len(time_matches) == 1:
+                            start_time = f"{int(time_matches[0].group(1)):02d}:{time_matches[0].group(2)}"
+                            end_time = ""
+                            tail = time_cell[time_matches[0].end() :]
+                            m_dur = re.search(r"\b(\d{1,4})\b", tail)
+                            duration_min = m_dur.group(1) if m_dur else ""
+                        else:
+                            start_time = ""
+                            end_time = ""
+                            m_dur = re.search(r"\b(\d{1,4})\b", time_cell)
+                            duration_min = m_dur.group(1) if m_dur else ""
+                    else:
+                        start_time = _cell_at(cells, col_map.get("start_time", 7))
+                        end_time = _cell_at(cells, col_map.get("end_time", 8))
+                        duration_min = _cell_at(cells, col_map.get("duration", 9))
 
-                    purpose = _cell_at(cells, col_map.get("purpose", 5))
-                    start_time = _cell_at(cells, col_map.get("start_time", 6))
-                    end_time = _cell_at(cells, col_map.get("end_time", 7))
-                    duration_min = _cell_at(cells, col_map.get("duration", 8))
-                    until_date = _cell_at(cells, col_map.get("until", 16))
-                    note = _cell_at(cells, col_map.get("note", 17))
-                    nad = _cell_at(cells, col_map.get("nad", len(cells) - 1)).upper()
+                    until_date = _cell_at(cells, col_map.get("until", 15))
+                    note = _cell_at(cells, col_map.get("note", 16))
+                    nad = _cell_at(cells, col_map.get("nad", len(cells) - 1)).strip().upper()
 
-                    day_cols = col_map.get("day_cols") or list(range(9, min(16, len(cells))))
+                    day_cols = col_map.get("day_cols") or list(range(8, min(15, len(cells))))
                     active_dates: list[str] = []
                     for offset, col_idx in enumerate(day_cols):
                         val = _cell_at(cells, col_idx)
@@ -521,17 +605,33 @@ def _cell_at(cells: list[str], idx: int) -> str:
     return ""
 
 
-def _detect_column_map(table: list[list[Any]]) -> dict[str, Any]:
+def _detect_column_map(table: list[list[Any]]) -> tuple[dict[str, Any], int]:
     col_map: dict[str, Any] = {}
     day_indices: list[int] = []
-    for row in table[:3]:
+    header_row_idx = -1
+
+    for r_idx, row in enumerate(table[:12]):
+        if not row:
+            continue
+        norms = [normalize_sk(clean_cell(c)) for c in row]
+        if any("miesto konania" in n for n in norms) or ("akcia" in norms and "etapa" in norms):
+            header_row_idx = r_idx
+            break
+
+    if header_row_idx < 0:
+        return col_map, 0
+
+    scan_end = min(len(table), header_row_idx + 2)
+    for row in table[header_row_idx:scan_end]:
         if not row:
             continue
         for idx, raw in enumerate(row):
             norm = normalize_sk(clean_cell(raw))
             if not norm:
                 continue
-            if norm == "akcia":
+            if norm in ("p.c.", "pc"):
+                col_map["pc"] = idx
+            elif norm == "akcia":
                 col_map["akcia"] = idx
             elif norm == "etapa":
                 col_map["etapa"] = idx
@@ -539,29 +639,221 @@ def _detect_column_map(table: list[list[Any]]) -> dict[str, Any]:
                 col_map["location"] = idx
             elif norm == "ucel":
                 col_map["purpose"] = idx
+            elif "planovany cas" in norm:
+                col_map["time_combined"] = idx
             elif norm == "od":
                 col_map["start_time"] = idx
             elif norm == "do" and "start_time" in col_map and idx == col_map["start_time"] + 1:
                 col_map["end_time"] = idx
             elif norm in ("min.", "min"):
                 col_map["duration"] = idx
-            elif norm in ("po", "ut", "st", "št", "pi", "so", "ne"):
+            elif norm in ("po", "ut", "st", "st.", "pi", "so", "ne"):
                 if idx not in day_indices:
                     day_indices.append(idx)
-            elif norm == "do" and idx >= 12:
+            elif norm == "do" and (idx >= 12 or (day_indices and idx > max(day_indices))):
                 col_map["until"] = idx
             elif "poznamka" in norm:
                 col_map["note"] = idx
-            elif norm == "nad":
+            elif norm in ("nad", "d a n", "n a d", "dan"):
                 col_map["nad"] = idx
+
     if len(day_indices) == 7:
         col_map["day_cols"] = sorted(day_indices)
-    return col_map
+    return col_map, header_row_idx
+
+
+_VOID_HTML_TAGS = frozenset(
+    {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+)
+_BLOCK_HTML_TAGS = frozenset({"p", "div", "br", "li", "tr", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6", "o:p"})
+_DATETIME_DMY_HM_RE = re.compile(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})\b")
+_ONCLICK_HIDDEN_ROW_RE = re.compile(r"showHideRow\s*\(\s*['\"]([^'\"]+)['\"]", re.IGNORECASE)
+_MAIN_ROW_IDX_RE = re.compile(r"\bmain_row(\d+)\b", re.IGNORECASE)
+
+
+@dataclass
+class _ZsskTableRow:
+    row_idx: int
+    row_id: str
+    onclick: str
+    classes: str
+    stanice_attr: str
+    vlaky_attr: str
+    datum_attr: str
+    td_texts: list[str]
+    td2_first_text: str
+    nad_td_has_icon: bool
+
+
+class _ExclusionsTableParser(HTMLParser):
+    """Stdlib HTMLParser for ZSSK #exclusionsTable when BeautifulSoup is unavailable."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.found_table = False
+        self._in_target_table = False
+        self._table_depth = 0
+        self.main_rows: list[_ZsskTableRow] = []
+        self.hidden_rows: dict[str, tuple[str, str]] = {}
+        self.hidden_order: list[str] = []
+
+        self._row_mode: str | None = None  # "main" | "hidden"
+        self._cur_attrs: dict[str, str] = {}
+        self._td_index = -1
+        self._in_td = False
+        self._td_bufs: list[list[str]] = []
+        self._td2_first_buf: list[str] = []
+        self._td2_first_done = False
+        self._for_mobile_depth = 0
+        self._nad_td_has_icon = False
+
+        self._hidden_id = ""
+        self._full_buf: list[str] = []
+        self._info_buf: list[str] = []
+        self._info_depth = 0
+        self._skip_div_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        low = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        cls = attr_map.get("class", "")
+        cls_tokens = set(cls.lower().split())
+
+        if not self._in_target_table:
+            if low == "table" and attr_map.get("id") == "exclusionsTable":
+                self.found_table = True
+                self._in_target_table = True
+                self._table_depth = 1
+            return
+
+        if low == "table":
+            self._table_depth += 1
+            return
+
+        if self._table_depth == 1 and low == "tr" and self._row_mode is None:
+            rid = attr_map.get("id", "")
+            if "main_row" in cls_tokens or _MAIN_ROW_IDX_RE.search(cls):
+                self._row_mode = "main"
+                self._cur_attrs = attr_map
+                self._td_index = -1
+                self._in_td = False
+                self._td_bufs = []
+                self._td2_first_buf = []
+                self._td2_first_done = False
+                self._for_mobile_depth = 0
+                self._nad_td_has_icon = False
+            elif "hidden_row" in cls_tokens or rid.lower().startswith("hidden_row"):
+                self._row_mode = "hidden"
+                self._hidden_id = rid or f"__hidden_{len(self.hidden_order)}"
+                self._full_buf = []
+                self._info_buf = []
+                self._info_depth = 0
+                self._skip_div_depth = 0
+            return
+
+        if self._row_mode == "main" and self._table_depth == 1:
+            if low == "td":
+                self._td_index += 1
+                self._in_td = True
+                self._td_bufs.append([])
+            elif self._in_td:
+                if self._td_index == 2:
+                    if low == "br":
+                        self._td2_first_done = True
+                    elif low == "span" and "for-mobile-show" in cls_tokens:
+                        self._for_mobile_depth += 1
+                        self._td2_first_done = True
+                    elif self._for_mobile_depth > 0 and low not in _VOID_HTML_TAGS:
+                        self._for_mobile_depth += 1
+                if self._td_index == 5 and low == "img":
+                    src = attr_map.get("src", "").lower()
+                    alt = normalize_sk(attr_map.get("alt", ""))
+                    if "nad.svg" in src or "nahradna autobusova" in alt:
+                        self._nad_td_has_icon = True
+        elif self._row_mode == "hidden":
+            if low in _BLOCK_HTML_TAGS:
+                self._full_buf.append(" ")
+                if self._table_depth == 1 and self._info_depth > 0 and self._skip_div_depth == 0:
+                    self._info_buf.append(" ")
+            if low == "div":
+                if self._skip_div_depth > 0:
+                    self._skip_div_depth += 1
+                elif attr_map.get("id") == "userForm":
+                    self._skip_div_depth = 1
+                elif self._info_depth > 0:
+                    self._info_depth += 1
+                elif "info_na_web_wrapper" in cls_tokens:
+                    self._info_depth = 1
+
+    def handle_data(self, data: str) -> None:
+        if not self._in_target_table or not data:
+            return
+        if self._row_mode == "main" and self._in_td and self._td_index >= 0:
+            self._td_bufs[self._td_index].append(data)
+            if self._td_index == 2 and not self._td2_first_done and self._for_mobile_depth == 0:
+                self._td2_first_buf.append(data)
+        elif self._row_mode == "hidden":
+            self._full_buf.append(data)
+            if self._table_depth == 1 and self._info_depth > 0 and self._skip_div_depth == 0:
+                self._info_buf.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        low = tag.lower()
+        if not self._in_target_table or low in _VOID_HTML_TAGS:
+            return
+        if low == "table":
+            self._table_depth -= 1
+            if self._table_depth <= 0:
+                self._in_target_table = False
+            return
+
+        if self._row_mode == "main" and self._table_depth == 1:
+            if low == "span" and self._for_mobile_depth > 0:
+                self._for_mobile_depth -= 1
+            elif low == "td" and self._in_td:
+                self._in_td = False
+            elif low == "tr":
+                td_texts = [_clean_html_text(" ".join(buf)) for buf in self._td_bufs]
+                td2_first = _clean_html_text("".join(self._td2_first_buf))
+                self.main_rows.append(
+                    _ZsskTableRow(
+                        row_idx=len(self.main_rows),
+                        row_id=self._cur_attrs.get("id", ""),
+                        onclick=self._cur_attrs.get("onclick", ""),
+                        classes=self._cur_attrs.get("class", ""),
+                        stanice_attr=self._cur_attrs.get("data-search-terms-stanice", ""),
+                        vlaky_attr=self._cur_attrs.get("data-search-terms-vlaky", ""),
+                        datum_attr=self._cur_attrs.get("data-search-terms-datum", ""),
+                        td_texts=td_texts,
+                        td2_first_text=td2_first,
+                        nad_td_has_icon=self._nad_td_has_icon,
+                    )
+                )
+                self._row_mode = None
+        elif self._row_mode == "hidden":
+            if low in _BLOCK_HTML_TAGS:
+                self._full_buf.append(" ")
+                if self._table_depth == 1 and self._info_depth > 0 and self._skip_div_depth == 0:
+                    self._info_buf.append(" ")
+            if low == "div":
+                if self._skip_div_depth > 0:
+                    self._skip_div_depth -= 1
+                elif self._info_depth > 0:
+                    self._info_depth -= 1
+            elif low == "tr" and self._table_depth == 1:
+                full_text = _clean_html_text("".join(self._full_buf))
+                info_text = _clean_html_text("".join(self._info_buf))
+                self.hidden_rows[self._hidden_id] = (full_text, info_text)
+                self.hidden_order.append(self._hidden_id)
+                self._row_mode = None
 
 
 class _ZsskBlockParser(HTMLParser):
+    """Stdlib HTMLParser for generic article/card fallback when #exclusionsTable is absent."""
+
     def __init__(self) -> None:
-        super().__init__()
+        super().__init__(convert_charrefs=True)
+        self._skip_depth = 0
         self._depth = 0
         self._block_tag: str | None = None
         self._buf: list[str] = []
@@ -573,10 +865,18 @@ class _ZsskBlockParser(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         low = tag.lower()
+        if low in _VOID_HTML_TAGS:
+            return
+        if self._skip_depth > 0:
+            self._skip_depth += 1
+            return
+        if low in ("header", "nav", "footer", "script", "style"):
+            self._skip_depth = 1
+            return
         attr_map = dict(attrs)
         cls = (attr_map.get("class") or "").lower()
         if self._block_tag is None and (
-            low == "article" or any(k in cls for k in ("card", "post", "vyluka", "closure"))
+            low == "article" or any(k in cls for k in ("card", "post", "vyluka-item", "closure-item"))
         ):
             self._block_tag = low
             self._depth = 1
@@ -594,26 +894,326 @@ class _ZsskBlockParser(HTMLParser):
                 self._heading_buf = []
 
     def handle_data(self, data: str) -> None:
-        if self._block_tag is not None:
+        if self._skip_depth == 0 and self._block_tag is not None:
             self._buf.append(data)
             if self._in_heading:
                 self._heading_buf.append(data)
 
     def handle_endtag(self, tag: str) -> None:
         low = tag.lower()
+        if low in _VOID_HTML_TAGS:
+            return
+        if self._skip_depth > 0:
+            self._skip_depth -= 1
+            return
         if self._block_tag is None:
             return
         if self._in_heading and low in ("h1", "h2", "h3", "h4", "strong"):
-            self._headings.append(re.sub(r"\s+", " ", "".join(self._heading_buf)).strip())
+            self._headings.append(_clean_html_text("".join(self._heading_buf)))
             self._in_heading = False
         if low == self._block_tag:
             self._depth -= 1
             if self._depth <= 0:
-                text = re.sub(r"\s+", " ", "".join(self._buf)).strip()
+                text = _clean_html_text("".join(self._buf))
                 href = self._links[0] if self._links else ""
                 heading = self._headings[0] if self._headings else ""
                 self.blocks.append((heading, text, href))
                 self._block_tag = None
+
+
+def _clean_html_text(text: str) -> str:
+    unescaped = html_lib.unescape(text or "").replace("\xa0", " ")
+    return re.sub(r"\s+", " ", unescaped).strip()
+
+
+def _truncate_at_word(text: str, max_len: int = 380) -> str:
+    if len(text) <= max_len:
+        return text
+    cut = text[: max_len - 1]
+    if " " in cut[max_len // 2 :]:
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(" ,;:-–—.") + "…"
+
+
+def _extract_zssk_table_bs4(html: str) -> tuple[list[_ZsskTableRow], dict[str, tuple[str, str]], list[str]] | None:
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(html, "html.parser")
+    table = soup.find("table", id="exclusionsTable")
+    if table is None:
+        return None
+
+    main_rows: list[_ZsskTableRow] = []
+    hidden_rows: dict[str, tuple[str, str]] = {}
+    hidden_order: list[str] = []
+
+    for tr in table.find_all("tr"):
+        if tr.find_parent("table") != table:
+            continue
+        cls_list = tr.get("class") or []
+        cls = " ".join(cls_list)
+        cls_lower = {c.lower() for c in cls_list}
+        rid = str(tr.get("id") or "")
+
+        if "main_row" in cls_lower or _MAIN_ROW_IDX_RE.search(cls):
+            tds = tr.find_all("td", recursive=False) or tr.find_all("td")
+            td_texts = [_clean_html_text(td.get_text(" ", strip=True)) for td in tds]
+            td2_first = ""
+            if len(tds) > 2:
+                parts: list[str] = []
+                for s in tds[2].strings:
+                    if s.find_parent(class_="for-mobile-show") is not None:
+                        continue
+                    cleaned_s = _clean_html_text(str(s))
+                    if cleaned_s:
+                        parts.append(cleaned_s)
+                        break
+                td2_first = parts[0] if parts else td_texts[2]
+            nad_icon = False
+            if len(tds) > 5:
+                for img in tds[5].find_all("img"):
+                    src = str(img.get("src") or "").lower()
+                    alt = normalize_sk(str(img.get("alt") or ""))
+                    if "nad.svg" in src or "nahradna autobusova" in alt:
+                        nad_icon = True
+                        break
+            main_rows.append(
+                _ZsskTableRow(
+                    row_idx=len(main_rows),
+                    row_id=rid,
+                    onclick=str(tr.get("onclick") or ""),
+                    classes=cls,
+                    stanice_attr=str(tr.get("data-search-terms-stanice") or ""),
+                    vlaky_attr=str(tr.get("data-search-terms-vlaky") or ""),
+                    datum_attr=str(tr.get("data-search-terms-datum") or ""),
+                    td_texts=td_texts,
+                    td2_first_text=td2_first,
+                    nad_td_has_icon=nad_icon,
+                )
+            )
+        elif "hidden_row" in cls_lower or rid.lower().startswith("hidden_row"):
+            full_text = _clean_html_text(tr.get_text(" ", strip=True))
+            for user_form in tr.find_all(id="userForm"):
+                user_form.decompose()
+            for nested_tbl in tr.find_all("table"):
+                nested_tbl.decompose()
+            wrapper = tr.find(class_="info_na_web_wrapper")
+            info_text = _clean_html_text(wrapper.get_text(" ", strip=True)) if wrapper is not None else ""
+            hid_key = rid or f"__hidden_{len(hidden_order)}"
+            hidden_rows[hid_key] = (full_text, info_text)
+            hidden_order.append(hid_key)
+
+    return main_rows, hidden_rows, hidden_order
+
+
+def _parse_zssk_exclusions_table_rows(
+    main_rows: list[_ZsskTableRow],
+    hidden_rows: dict[str, tuple[str, str]],
+    hidden_order: list[str],
+    base_url: str,
+    generated_epoch_ms: int,
+) -> list[dict[str, Any]]:
+    today_sk = (
+        datetime.fromtimestamp(generated_epoch_ms / 1000, tz=BRATISLAVA_TZ).date()
+        if generated_epoch_ms > 0
+        else datetime.now(tz=BRATISLAVA_TZ).date()
+    )
+    items: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+
+    for pos, row in enumerate(main_rows):
+        hidden_key: str | None = None
+        m_click = _ONCLICK_HIDDEN_ROW_RE.search(row.onclick)
+        if m_click and m_click.group(1) in hidden_rows:
+            hidden_key = m_click.group(1)
+        if hidden_key is None:
+            m_cls = _MAIN_ROW_IDX_RE.search(row.classes)
+            if m_cls:
+                candidate_key = f"hidden_row{m_cls.group(1)}"
+                if candidate_key in hidden_rows:
+                    hidden_key = candidate_key
+        if hidden_key is None and pos < len(hidden_order):
+            hidden_key = hidden_order[pos]
+
+        hidden_full_text, hidden_info_raw = hidden_rows.get(hidden_key, ("", "")) if hidden_key else ("", "")
+
+        endpoints: list[str] = []
+        seen_ep_norm: set[str] = set()
+        raw_stations = [s.strip() for s in row.stanice_attr.split(",") if s.strip()]
+        if not raw_stations:
+            if row.td2_first_text:
+                raw_stations.append(row.td2_first_text)
+            if len(row.td_texts) > 3 and row.td_texts[3]:
+                raw_stations.append(row.td_texts[3])
+        for raw_st in raw_stations:
+            expanded = expand_station_abbreviations(raw_st)
+            norm_st = normalize_sk(expanded)
+            if len(norm_st) >= 2 and norm_st not in seen_ep_norm:
+                seen_ep_norm.add(norm_st)
+                endpoints.append(expanded)
+
+        trains_set: set[str] = set()
+        for raw_tr in row.vlaky_attr.split(","):
+            for m_tr in TRAIN_CODE_RE.finditer(raw_tr):
+                trains_set.add(f"{m_tr.group(1).upper()} {m_tr.group(2)}")
+        if not trains_set and hidden_full_text:
+            for m_tr in TRAIN_CODE_RE.finditer(hidden_full_text):
+                trains_set.add(f"{m_tr.group(1).upper()} {m_tr.group(2)}")
+        trains = sorted(trains_set)
+
+        td0_text = row.td_texts[0] if len(row.td_texts) > 0 else ""
+        td1_text = row.td_texts[1] if len(row.td_texts) > 1 else ""
+        td0_matches = list(_DATETIME_DMY_HM_RE.finditer(td0_text))
+        td1_matches = list(_DATETIME_DMY_HM_RE.finditer(td1_text))
+
+        start_dt: tuple[date, int, int] | None = None
+        end_dt: tuple[date, int, int] | None = None
+        if td0_matches:
+            m0 = td0_matches[0]
+            try:
+                start_dt = (date(int(m0.group(3)), int(m0.group(2)), int(m0.group(1))), int(m0.group(4)), int(m0.group(5)))
+            except ValueError:
+                start_dt = None
+        end_match = td1_matches[0] if td1_matches else (td0_matches[1] if len(td0_matches) > 1 else None)
+        if end_match is not None:
+            try:
+                end_dt = (date(int(end_match.group(3)), int(end_match.group(2)), int(end_match.group(1))), int(end_match.group(4)), int(end_match.group(5)))
+            except ValueError:
+                end_dt = None
+
+        parsed_dates: set[date] = set()
+        for tok in row.datum_attr.split(","):
+            tok_s = tok.strip()
+            m_d = re.fullmatch(r"(\d{1,2})\.(\d{1,2})\.(\d{4})", tok_s)
+            if m_d:
+                try:
+                    parsed_dates.add(date(int(m_d.group(3)), int(m_d.group(2)), int(m_d.group(1))))
+                except ValueError:
+                    pass
+
+        if not parsed_dates and start_dt is not None:
+            s_d = start_dt[0]
+            e_d = end_dt[0] if end_dt is not None and end_dt[0] >= s_d else s_d
+            cur_d = s_d
+            while cur_d <= e_d and len(parsed_dates) < 400:
+                parsed_dates.add(cur_d)
+                cur_d += timedelta(days=1)
+
+        if parsed_dates:
+            sorted_date_objs = sorted(parsed_dates)
+            sorted_dates = [d.isoformat() for d in sorted_date_objs]
+            first_date_obj = sorted_date_objs[0]
+            last_date_obj = sorted_date_objs[-1]
+        elif start_dt is not None:
+            first_date_obj = start_dt[0]
+            last_date_obj = end_dt[0] if end_dt is not None else start_dt[0]
+            sorted_dates = [first_date_obj.isoformat()]
+        else:
+            continue
+
+        start_h, start_m = (start_dt[1], start_dt[2]) if start_dt is not None else (0, 0)
+        end_h, end_m = (end_dt[1], end_dt[2]) if end_dt is not None else (23, 59)
+        start_min = max(0, min(1440, start_h * 60 + start_m))
+        end_min_exact = max(0, min(1440, end_h * 60 + end_m))
+        end_min_eff = 1440 if (end_h == 23 and end_m == 59) else end_min_exact
+
+        valid_from_ms = _epoch_ms(start_dt[0] if start_dt else first_date_obj, start_min)
+        valid_until_ms = _epoch_ms(end_dt[0] if end_dt else last_date_obj, end_min_exact)
+
+        if len(sorted_dates) > 60:
+            cutoff_iso = (today_sk - timedelta(days=1)).isoformat()
+            recent_dates = [d for d in sorted_dates if d >= cutoff_iso]
+            window_dates = recent_dates[:60] if recent_dates else sorted_dates[:60]
+        else:
+            window_dates = sorted_dates
+
+        first_iso = sorted_dates[0]
+        last_iso = sorted_dates[-1]
+        windows: list[dict[str, Any]] = []
+        for d_iso in window_dates:
+            if len(sorted_dates) == 1:
+                w_start, w_end = start_min, max(start_min, end_min_eff)
+            else:
+                w_start = start_min if d_iso == first_iso else 0
+                w_end = end_min_eff if d_iso == last_iso else 1440
+            windows.append({"date": d_iso, "startMin": w_start, "endMin": max(w_start, w_end)})
+
+        full_norm = normalize_sk(hidden_full_text)
+        has_nad = row.nad_td_has_icon or "nahradna autobusova doprava (nad): ano" in full_norm
+
+        detail_text = hidden_info_raw
+        if not detail_text and hidden_full_text:
+            m_after = re.search(r"Dôležité informácie\s*:\s*(.*)$", hidden_full_text, re.IGNORECASE)
+            detail_text = m_after.group(1) if m_after else hidden_full_text
+            detail_text = re.split(
+                r"\bV NAD nie je možné zabezpečiť\b|\bBližšie informácie o preprave\b",
+                detail_text,
+                maxsplit=1,
+            )[0]
+        detail_text = re.sub(r"^Dôležité informácie\s*:\s*", "", _clean_html_text(detail_text), flags=re.IGNORECASE).strip()
+        detail_snippet = _truncate_at_word(detail_text, 380)
+
+        detail_norm = normalize_sk(detail_text)
+        if has_nad:
+            severity = "NAD"
+        elif "odriek" in detail_norm or "neprejazdn" in detail_norm:
+            severity = "CANCELLED"
+        else:
+            severity = "INFO"
+
+        section_label = " - ".join(endpoints) if endpoints else "Slovensko"
+        if first_iso == last_iso:
+            date_span = format_date_sk(first_iso)
+        else:
+            date_span = f"{format_date_sk(first_iso)} - {format_date_sk(last_iso)}"
+
+        time_part = ""
+        if start_dt is not None and end_dt is not None and not (start_min == 0 and end_min_eff == 1440):
+            s_str = f"{start_h:02d}:{start_m:02d}"
+            e_str = "24:00" if end_min_eff == 1440 else f"{end_h:02d}:{end_m:02d}"
+            time_part = f", {s_str} - {e_str}"
+
+        if not detail_snippet:
+            if severity == "NAD":
+                detail_snippet = "Náhradná autobusová doprava (NAD)"
+            elif severity == "CANCELLED":
+                detail_snippet = "Odrieknuté vlaky"
+            else:
+                detail_snippet = "Zmena organizácie dopravy"
+
+        body_tail = detail_snippet if detail_snippet.endswith("…") else f"{detail_snippet.rstrip('.')}."
+        summary_text = f"Plánovaná výluka {section_label} ({date_span}{time_part}). {body_tail}"
+
+        base_id = f"zssk_vyluky:{_slugify('-'.join(endpoints) or section_label)}:{first_iso}:{start_min}:{_slugify(severity)}"
+        item_id = base_id
+        if item_id in seen_ids:
+            disambig = _slugify(f"{last_iso}-{trains[0] if trains else row.row_idx}")
+            item_id = f"{base_id}:{disambig}"
+        suffix = 2
+        while item_id in seen_ids:
+            item_id = f"{base_id}:{row.row_idx}_{suffix}"
+            suffix += 1
+        seen_ids.add(item_id)
+
+        items.append(
+            {
+                "id": item_id,
+                "carrier": "ZSSK Výluky",
+                "severity": severity,
+                "planned": True,
+                "minorTrackWork": False,
+                "text": summary_text,
+                "endpoints": endpoints,
+                "windows": windows,
+                "validFromMs": valid_from_ms,
+                "validUntilMs": valid_until_ms,
+                "trains": trains,
+                "epochMs": generated_epoch_ms,
+                "link": base_url,
+            }
+        )
+
+    return items
 
 
 def parse_zssk_closures_html(
@@ -621,20 +1221,46 @@ def parse_zssk_closures_html(
     base_url: str = ZSSK_CLOSURES_URL,
     generated_epoch_ms: int = 0,
 ) -> list[dict[str, Any]]:
+    # Primary path: structured #exclusionsTable on live www.zssk.sk/vyluky/
+    try:
+        bs4_table = _extract_zssk_table_bs4(html)
+    except ImportError:
+        bs4_table = None
+
+    if bs4_table is not None:
+        main_rows, hidden_rows, hidden_order = bs4_table
+        if main_rows:
+            return _parse_zssk_exclusions_table_rows(main_rows, hidden_rows, hidden_order, base_url, generated_epoch_ms)
+        return []
+
+    table_parser = _ExclusionsTableParser()
+    table_parser.feed(html)
+    if table_parser.found_table:
+        if table_parser.main_rows:
+            return _parse_zssk_exclusions_table_rows(
+                table_parser.main_rows,
+                table_parser.hidden_rows,
+                table_parser.hidden_order,
+                base_url,
+                generated_epoch_ms,
+            )
+        return []
+
+    # Hardened fallback for article/card layouts (ignores header/nav/footer/script/style)
     raw_entries: list[tuple[str, str, str]] = []
     try:
         from bs4 import BeautifulSoup
 
         soup = BeautifulSoup(html, "html.parser")
-        candidates = soup.select("article, .vyluka-item, .closure-item, .card, .post, main li")
-        if not candidates:
-            candidates = soup.find_all(["article", "li", "div"], limit=150)
+        for chrome in soup.find_all(["header", "nav", "footer", "script", "style"]):
+            chrome.decompose()
+        candidates = soup.select("main article, article, .vyluka-item, .closure-item, .card, .post, main li")
         for el in candidates:
-            raw_text = re.sub(r"\s+", " ", el.get_text(" ", strip=True)).strip()
+            raw_text = _clean_html_text(el.get_text(" ", strip=True))
             link_el = el.find("a", href=True)
             href = link_el["href"].strip() if link_el else ""
             heading_el = el.find(["h1", "h2", "h3", "h4", "strong"]) or link_el
-            title = re.sub(r"\s+", " ", heading_el.get_text(" ", strip=True)).strip() if heading_el else ""
+            title = _clean_html_text(heading_el.get_text(" ", strip=True)) if heading_el else ""
             raw_entries.append((title, raw_text, href))
     except ImportError:
         p = _ZsskBlockParser()
@@ -665,6 +1291,8 @@ def parse_zssk_closures_html(
         trains = sorted({f"{m.group(1).upper()} {m.group(2)}" for m in TRAIN_CODE_RE.finditer(summary_text)})
         endpoints = _extract_zssk_endpoints(summary_text)
         windows, valid_from_ms, valid_until_ms = _extract_zssk_windows(summary_text)
+        if not endpoints and not trains and valid_from_ms is None:
+            continue
 
         severity = "CANCELLED" if ("odrieknut" in norm_text or "neprejazdn" in norm_text) else "NAD"
         item_id = f"zssk_vyluky:{_slugify(dedup_key)}:{valid_from_ms or 0}"
