@@ -72,10 +72,21 @@ class CsaRouter(private val graph: GtfsGraph) {
 
         val connections = getConnectionsForDate(date)
         val rawJourneys = ArrayList<Journey>(maxResults)
+        val inf = Int.MAX_VALUE / 4
+        val workspace = CsaWorkspace(
+            maxTrainLegs = (effMaxTransfers + 1).coerceIn(1, 5),
+            stopCount = graph.stops.size,
+            tripCount = graph.trips.size,
+            inf = inf
+        )
+        val allowedTripMask = buildAllowedTripMask(wheelchairOnly, allowedCategories)
 
         var currentMinDep = earliestDepSec
         var attempts = 0
         while (rawJourneys.size < maxResults && attempts < 24 && currentMinDep < 86400 + 4 * 3600) {
+            if (attempts > 0) {
+                workspace.reset(inf)
+            }
             attempts++
             val journey = runSingleCsa(
                 connections = connections,
@@ -88,8 +99,8 @@ class CsaRouter(private val graph: GtfsGraph) {
                 maxTransfers = effMaxTransfers,
                 maxWalkMeters = maxWalkMeters,
                 exactStopsOnly = exactStopsOnly,
-                wheelchairOnly = wheelchairOnly,
-                allowedCategories = allowedCategories
+                allowedTripMask = allowedTripMask,
+                workspace = workspace
             )
             if (journey == null) {
                 val walkStopSet = if (!exactStopsOnly && maxWalkMeters > 0) {
@@ -101,7 +112,7 @@ class CsaRouter(private val graph: GtfsGraph) {
                 val nextOriginConn = connections.firstOrNull { conn ->
                     (conn.depStopIndex == originStopIndex || conn.depStopIndex in walkStopSet) &&
                         conn.depSec > currentMinDep &&
-                        isTripAllowed(graph.trips[conn.tripIndex], wheelchairOnly, allowedCategories)
+                        (allowedTripMask == null || allowedTripMask[conn.tripIndex])
                 } ?: break
                 currentMinDep = nextOriginConn.depSec
                 continue
@@ -171,6 +182,16 @@ class CsaRouter(private val graph: GtfsGraph) {
             allowedCategories = allowedCategories
         ).journeys
 
+        val inf = Int.MAX_VALUE / 4
+        val viaWorkspace = CsaWorkspace(
+            maxTrainLegs = (maxTransfers + 1).coerceIn(1, 5),
+            stopCount = graph.stops.size,
+            tripCount = graph.trips.size,
+            inf = inf
+        )
+        val allowedTripMask = buildAllowedTripMask(wheelchairOnly, allowedCategories)
+        var viaAttempts = 0
+
         val stitched = ArrayList<Journey>(maxResults)
         for (first in firstHalves) {
             // 1) Check if the last train leg of `first` continues directly through `via` to `dest` (no transfer!)
@@ -190,6 +211,11 @@ class CsaRouter(private val graph: GtfsGraph) {
             val remainingMaxTransfers = (maxTransfers - firstTrainCount).coerceAtLeast(0)
             if (firstTrainCount > maxTransfers) continue
 
+            if (viaAttempts > 0) {
+                viaWorkspace.reset(inf)
+            }
+            viaAttempts++
+
             // 2) Otherwise find the earliest continuation from `via` -> `dest` within transfer window
             val second = runSingleCsa(
                 connections = connections,
@@ -202,8 +228,8 @@ class CsaRouter(private val graph: GtfsGraph) {
                 maxTransfers = remainingMaxTransfers,
                 maxWalkMeters = maxWalkMeters,
                 exactStopsOnly = exactStopsOnly,
-                wheelchairOnly = wheelchairOnly,
-                allowedCategories = allowedCategories
+                allowedTripMask = allowedTripMask,
+                workspace = viaWorkspace
             ) ?: continue
 
             val layoverSec = second.depSec - first.arrSec
@@ -250,13 +276,24 @@ class CsaRouter(private val graph: GtfsGraph) {
         )
     }
 
+    private fun buildAllowedTripMask(
+        wheelchairOnly: Boolean,
+        allowedCategories: Set<TrainCategory>
+    ): BooleanArray? {
+        if (!wheelchairOnly && allowedCategories.size == TrainCategory.entries.size) return null
+        val categories = graph.tripCategories
+        return BooleanArray(graph.trips.size) { i ->
+            (!wheelchairOnly || graph.trips[i].wheelchairAccessible) && (categories[i] in allowedCategories)
+        }
+    }
+
     private fun isTripAllowed(
         trip: TripInfo,
         wheelchairOnly: Boolean,
         allowedCategories: Set<TrainCategory>
     ): Boolean {
         if (wheelchairOnly && !trip.wheelchairAccessible) return false
-        return TrainCategory.fromTrip(trip) in allowedCategories
+        return graph.tripCategories[trip.index] in allowedCategories
     }
 
     private fun findDirectJourneysVia(
@@ -497,15 +534,20 @@ class CsaRouter(private val graph: GtfsGraph) {
     }
 
     private fun buildConnectionsForDate(date: LocalDate): List<ElementaryConnection> {
-        val list = ArrayList<ElementaryConnection>(26000)
+        val list = ArrayList<ElementaryConnection>((graph.trips.size * 8).coerceAtLeast(16_384))
         val yesterday = date.minusDays(1)
+        val activeTodayCache = HashMap<String, Boolean>(graph.calendars.size + 64)
+        val activeYesterdayCache = HashMap<String, Boolean>(graph.calendars.size + 64)
 
         for (trip in graph.trips) {
             val stops = graph.tripStops[trip.index]
             if (stops.size < 2) continue
 
             // Yesterday's overnight trips extending past 24:00:00 into today
-            if (graph.isServiceActive(trip.serviceId, yesterday)) {
+            val activeYest = activeYesterdayCache.getOrPut(trip.serviceId) {
+                graph.isServiceActive(trip.serviceId, yesterday)
+            }
+            if (activeYest) {
                 for (i in 0 until stops.size - 1) {
                     val a = stops[i]
                     val b = stops[i + 1]
@@ -520,7 +562,10 @@ class CsaRouter(private val graph: GtfsGraph) {
             }
 
             // Today's active trips
-            if (graph.isServiceActive(trip.serviceId, date)) {
+            val activeToday = activeTodayCache.getOrPut(trip.serviceId) {
+                graph.isServiceActive(trip.serviceId, date)
+            }
+            if (activeToday) {
                 for (i in 0 until stops.size - 1) {
                     val a = stops[i]
                     val b = stops[i + 1]
@@ -529,8 +574,42 @@ class CsaRouter(private val graph: GtfsGraph) {
             }
         }
 
-        list.sortWith(compareBy({ it.depSec }, { it.arrSec }))
+        list.sortWith(
+            Comparator { a, b ->
+                val d = a.depSec.compareTo(b.depSec)
+                if (d != 0) d else a.arrSec.compareTo(b.arrSec)
+            }
+        )
         return list
+    }
+
+    private class CsaWorkspace(
+        maxTrainLegs: Int,
+        stopCount: Int,
+        tripCount: Int,
+        inf: Int
+    ) {
+        val arrAfterLeg = Array(maxTrainLegs) { IntArray(stopCount) { inf } }
+        val enterConn = Array(maxTrainLegs) { IntArray(stopCount) { -1 } }
+        val walkReady = Array(maxTrainLegs) { IntArray(stopCount) { inf } }
+        val walkOriginArr = Array(maxTrainLegs) { IntArray(stopCount) { inf } }
+        val walkFromStop = Array(maxTrainLegs) { IntArray(stopCount) { -1 } }
+        val tripBoardConn = Array(maxTrainLegs) { IntArray(tripCount) { -1 } }
+        val tripBoardViaWalk = Array(maxTrainLegs) { BooleanArray(tripCount) }
+        val initWalkArr = IntArray(stopCount) { inf }
+
+        fun reset(inf: Int) {
+            for (r in arrAfterLeg.indices) {
+                java.util.Arrays.fill(arrAfterLeg[r], inf)
+                java.util.Arrays.fill(enterConn[r], -1)
+                java.util.Arrays.fill(walkReady[r], inf)
+                java.util.Arrays.fill(walkOriginArr[r], inf)
+                java.util.Arrays.fill(walkFromStop[r], -1)
+                java.util.Arrays.fill(tripBoardConn[r], -1)
+                java.util.Arrays.fill(tripBoardViaWalk[r], false)
+            }
+            java.util.Arrays.fill(initWalkArr, inf)
+        }
     }
 
     private fun runSingleCsa(
@@ -544,25 +623,23 @@ class CsaRouter(private val graph: GtfsGraph) {
         maxTransfers: Int,
         maxWalkMeters: Int,
         exactStopsOnly: Boolean,
-        wheelchairOnly: Boolean,
-        allowedCategories: Set<TrainCategory>
+        allowedTripMask: BooleanArray?,
+        workspace: CsaWorkspace
     ): Journey? {
         val inf = Int.MAX_VALUE / 4
-        val stopCount = graph.stops.size
-        val tripCount = graph.trips.size
         val maxTrainLegs = (maxTransfers + 1).coerceIn(1, 5)
 
-        val arrAfterLeg = Array(maxTrainLegs) { IntArray(stopCount) { inf } }
-        val enterConn = Array(maxTrainLegs) { IntArray(stopCount) { -1 } }
+        val arrAfterLeg = workspace.arrAfterLeg
+        val enterConn = workspace.enterConn
 
-        val walkReady = Array(maxTrainLegs) { IntArray(stopCount) { inf } }
-        val walkOriginArr = Array(maxTrainLegs) { IntArray(stopCount) { inf } }
-        val walkFromStop = Array(maxTrainLegs) { IntArray(stopCount) { -1 } }
+        val walkReady = workspace.walkReady
+        val walkOriginArr = workspace.walkOriginArr
+        val walkFromStop = workspace.walkFromStop
 
-        val tripBoardConn = Array(maxTrainLegs) { IntArray(tripCount) { -1 } }
-        val tripBoardViaWalk = Array(maxTrainLegs) { BooleanArray(tripCount) }
+        val tripBoardConn = workspace.tripBoardConn
+        val tripBoardViaWalk = workspace.tripBoardViaWalk
 
-        val initWalkArr = IntArray(stopCount) { inf }
+        val initWalkArr = workspace.initWalkArr
         if (!exactStopsOnly && maxWalkMeters > 0) {
             for (fp in graph.footpaths[origin]) {
                 if (fp.distanceMeters > maxWalkMeters) continue
@@ -586,7 +663,7 @@ class CsaRouter(private val graph: GtfsGraph) {
         for (cIdx in low until connections.size) {
             val c = connections[cIdx]
             if (c.depSec >= bestOverallDestArr) break
-            if (!isTripAllowed(graph.trips[c.tripIndex], wheelchairOnly, allowedCategories)) continue
+            if (allowedTripMask != null && !allowedTripMask[c.tripIndex]) continue
 
             for (r in 0 until maxTrainLegs) {
                 val alreadyOnTrip = tripBoardConn[r][c.tripIndex] != -1
@@ -708,7 +785,8 @@ class CsaRouter(private val graph: GtfsGraph) {
             val dayShift = boardConn.depSec - allStopsOfTrip[boardConn.seqIndexInTrip].departureSec
 
             val intermediates = ArrayList<IntermediateStop>()
-            for (s in (boardConn.seqIndexInTrip + 1)..alightConn.seqIndexInTrip) {
+            val alightStopSeq = (alightConn.seqIndexInTrip + 1).coerceAtMost(allStopsOfTrip.lastIndex)
+            for (s in (boardConn.seqIndexInTrip + 1)..alightStopSeq) {
                 val st = allStopsOfTrip[s]
                 intermediates.add(
                     IntermediateStop(

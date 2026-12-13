@@ -83,34 +83,51 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import sk.cmeliak.app.gtfs.Journey
 import sk.cmeliak.app.gtfs.JourneyLeg
+import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.system.AppIconManager
+import sk.cmeliak.app.system.AppShortcutsManager
 import sk.cmeliak.app.system.AppIconOption
 import sk.cmeliak.app.system.CmeliakTicketWidget
+import sk.cmeliak.app.tickets.FullscreenRailCardDialog
 import sk.cmeliak.app.tickets.FullscreenVectorTicketDialog
+import sk.cmeliak.app.tickets.RailCardBarcodeFormat
+import sk.cmeliak.app.tickets.RailCardEditorSheet
+import sk.cmeliak.app.tickets.RailCardType
 import sk.cmeliak.app.tickets.RouteOverrideStore
+import sk.cmeliak.app.tickets.StoredRailCard
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.tickets.TicketVaultScreen
 import sk.cmeliak.app.trip.ActiveTripService
+import sk.cmeliak.app.trip.BatteryReliabilityHelper
+import sk.cmeliak.app.trip.CalendarExporter
 import sk.cmeliak.app.trip.DisruptionSettings
 import sk.cmeliak.app.trip.DisruptionSourceConfig
 import sk.cmeliak.app.trip.DisruptionSourceSlot
 import sk.cmeliak.app.trip.LiveTripTimeline
 import sk.cmeliak.app.trip.SmartDelayPrefs
+import sk.cmeliak.app.trip.TripAlarmReceiver
 import sk.cmeliak.app.trip.ZsskLauncher
+import sk.cmeliak.app.trip.formatDisruptionTimestampSk
+import sk.cmeliak.app.ui.ActiveAlarmsSheet
 import sk.cmeliak.app.ui.DisruptionSettingsSheet
 import sk.cmeliak.app.ui.DisruptionsFeedSheet
 import sk.cmeliak.app.ui.ItineraryBuilder
 import sk.cmeliak.app.ui.ItineraryModel
 import sk.cmeliak.app.ui.MainViewModel
 import sk.cmeliak.app.ui.PendingRouteEditRequest
+import sk.cmeliak.app.ui.CmeliakWrappedDialog
 import sk.cmeliak.app.ui.RailStatsSheet
+import sk.cmeliak.app.ui.WrappedPeriod
 import sk.cmeliak.app.ui.RouteEditorSheet
 import sk.cmeliak.app.ui.RouteItineraryDialog
 import sk.cmeliak.app.ui.SearchScreen
+import sk.cmeliak.app.ui.ZsskAgeCategoryPickerDialog
+import sk.cmeliak.app.ui.ZsskDiscountPickerDialog
 import sk.cmeliak.app.ui.journeyMatchKey
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.CmeliakTheme
@@ -138,7 +155,12 @@ import sk.cmeliak.app.ui.theme.OneUiSettingsRow
 import sk.cmeliak.app.ui.theme.OneUiSwitch
 import sk.cmeliak.app.ui.theme.OneUiSwitchRow
 import sk.cmeliak.app.webview.ZsskAccountStatus
+import sk.cmeliak.app.webview.ZsskAgeCategory
 import sk.cmeliak.app.webview.ZsskCredentials
+import sk.cmeliak.app.webview.ZsskDiscountPreference
+import sk.cmeliak.app.webview.ZsskSeatReservationPreference
+import sk.cmeliak.app.webview.ZsskTicketPreferences
+import sk.cmeliak.app.webview.ZsskTravelClassPreference
 import sk.cmeliak.app.webview.ZsskWebShopScreen
 
 private enum class CmeliakTab(val title: String) {
@@ -164,6 +186,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppIconManager.enforceSeasonalIconAvailability(this)
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.decorView.isForceDarkAllowed = false
@@ -190,6 +213,7 @@ class MainActivity : ComponentActivity() {
                     forcedOpenNextTicket = requestedOpenNextTicket,
                     onConsumeForcedOpenNextTicket = { requestedOpenNextTicket = false },
                     pendingDelayAdjustment = requestedDelayAdjustment,
+                    onOpenManualDelayAdjustment = { requestedDelayAdjustment = it },
                     onConsumeDelayAdjustment = { requestedDelayAdjustment = null }
                 )
             }
@@ -201,6 +225,7 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshSmartDelayGpsPermissionState()
         viewModel.refreshTicketsOnResume()
         viewModel.syncActiveTripNotificationState()
+        viewModel.refreshActiveAlarms()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -232,6 +257,15 @@ class MainActivity : ComponentActivity() {
         if (isInternalMainComponent && intent.action == CmeliakTicketWidget.ACTION_OPEN_NEXT_TICKET) {
             requestedTab = CmeliakTab.TICKETS
             requestedOpenNextTicket = true
+            return
+        }
+        if (isInternalMainComponent && intent.action == AppShortcutsManager.ACTION_OPEN_FAVORITE_ROUTE) {
+            val origId = intent.getStringExtra(AppShortcutsManager.EXTRA_ORIGIN_ID).orEmpty()
+            val destId = intent.getStringExtra(AppShortcutsManager.EXTRA_DEST_ID).orEmpty()
+            if (origId.isNotBlank() && destId.isNotBlank()) {
+                viewModel.openFavoriteRouteByIds(origId, destId)
+                requestedTab = CmeliakTab.SEARCH
+            }
             return
         }
         if (isInternalMainComponent && intent.action == ActiveTripService.ACTION_OPEN_ADJUST_DELAY) {
@@ -273,11 +307,18 @@ private fun CmeliakRoot(
     forcedOpenNextTicket: Boolean,
     onConsumeForcedOpenNextTicket: () -> Unit,
     pendingDelayAdjustment: PendingDelayAdjustment?,
+    onOpenManualDelayAdjustment: (PendingDelayAdjustment) -> Unit,
     onConsumeDelayAdjustment: () -> Unit
 ) {
     val context = LocalContext.current
+    val uiScope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsState()
     var currentTab by remember { mutableStateOf(CmeliakTab.SEARCH) }
+    LaunchedEffect(uiState.showWebShopTab) {
+        if (!uiState.showWebShopTab && currentTab == CmeliakTab.WEBSHOP) {
+            currentTab = CmeliakTab.SEARCH
+        }
+    }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var selectedAppIcon by remember { mutableStateOf(AppIconManager.getActiveIcon(context)) }
     LaunchedEffect(showSettingsSheet) {
@@ -286,6 +327,9 @@ private fun CmeliakRoot(
         }
     }
     var showStatsSheet by remember { mutableStateOf(false) }
+    var showWrappedDialog by remember { mutableStateOf(false) }
+    val activeWrappedPeriod = remember { WrappedPeriod.activeWrappedPeriod() }
+    var showAlarmsSheet by remember { mutableStateOf(false) }
     var showDisruptionsSheet by remember { mutableStateOf(false) }
     var showDisruptionSettingsSheet by remember { mutableStateOf(false) }
     var showGpsPermissionDialog by remember { mutableStateOf(false) }
@@ -294,6 +338,9 @@ private fun CmeliakRoot(
     var activeItinerary by remember { mutableStateOf<Pair<ItineraryModel, List<StoredTicket>>?>(null) }
     var manualRouteEditRequest by remember { mutableStateOf<PendingRouteEditRequest?>(null) }
     var quickTicketDialogTickets by remember { mutableStateOf<List<StoredTicket>?>(null) }
+    var inspectedRailCard by remember { mutableStateOf<StoredRailCard?>(null) }
+    var editingRailCard by remember { mutableStateOf<StoredRailCard?>(null) }
+    var showNewRailCardEditor by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(forcedTab) {
@@ -411,6 +458,7 @@ private fun CmeliakRoot(
     val enableRootHaze = isOneUi
     CompositionLocalProvider(LocalOneUiRootHazeState provides if (enableRootHaze) rootHazeState else null) {
     Box(modifier = Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalOneUiRootHazeState provides null) {
     Scaffold(
         modifier = if (enableRootHaze) {
             Modifier
@@ -424,6 +472,8 @@ private fun CmeliakRoot(
             if (currentTab != CmeliakTab.WEBSHOP) {
                 val disruptionCount = uiState.disruptions.size
                 val badgeText = if (disruptionCount > 99) "99+" else "$disruptionCount"
+                val activeAlarmsCount = uiState.activeAlarms.size
+                val alarmsBadgeText = if (activeAlarmsCount > 99) "99+" else "$activeAlarmsCount"
                 if (isOneUi) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         OneUiProgressiveEdgeBlur(
@@ -443,6 +493,8 @@ private fun CmeliakRoot(
                                 text = currentTab.title,
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .weight(1f)
                                     .graphicsLayer {
@@ -457,6 +509,7 @@ private fun CmeliakRoot(
                             )
                             val headerHaptic = LocalHapticFeedback.current
                             val disruptionsInteraction = remember { MutableInteractionSource() }
+                            val alarmsInteraction = remember { MutableInteractionSource() }
                             val statsInteraction = remember { MutableInteractionSource() }
                             val settingsInteraction = remember { MutableInteractionSource() }
 
@@ -509,6 +562,52 @@ private fun CmeliakRoot(
                                         Icon(
                                             Icons.Default.Campaign,
                                             contentDescription = "Mimoriadnosti na trati",
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(1.dp)
+                                        .height(16.dp)
+                                        .background(headerSepColor)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .oneUiRecoilScale(alarmsInteraction, OneUiRecoilPreset.ICON_BUTTON)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = alarmsInteraction,
+                                            indication = LocalIndication.current,
+                                            role = Role.Button
+                                        ) {
+                                            headerHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            viewModel.refreshActiveAlarms()
+                                            showAlarmsSheet = true
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    val alarmIcon = if (activeAlarmsCount > 0) Icons.Default.AlarmOn else Icons.Default.Alarm
+                                    if (activeAlarmsCount > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge(
+                                                    containerColor = MaterialTheme.colorScheme.primary,
+                                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                                ) { Text(alarmsBadgeText) }
+                                            }
+                                        ) {
+                                            Icon(
+                                                alarmIcon,
+                                                contentDescription = "Aktívne budíky a upozornenia",
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            alarmIcon,
+                                            contentDescription = "Aktívne budíky a upozornenia",
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -621,6 +720,25 @@ private fun CmeliakRoot(
                                 )
                             }
                         }
+                        IconButton(onClick = {
+                            viewModel.refreshActiveAlarms()
+                            showAlarmsSheet = true
+                        }) {
+                            val alarmIcon = if (activeAlarmsCount > 0) Icons.Default.AlarmOn else Icons.Default.Alarm
+                            if (activeAlarmsCount > 0) {
+                                BadgedBox(badge = { Badge { Text(alarmsBadgeText) } }) {
+                                    Icon(
+                                        alarmIcon,
+                                        contentDescription = "Aktívne budíky a upozornenia"
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    alarmIcon,
+                                    contentDescription = "Aktívne budíky a upozornenia"
+                                )
+                            }
+                        }
                         IconButton(onClick = { showStatsSheet = true }) {
                             Icon(
                                 Icons.Default.BarChart,
@@ -661,9 +779,14 @@ private fun CmeliakRoot(
                 val activeSinglesCount = uiState.tickets.count { it.id !in groupedIds && !it.isExpired(now) }
                 activeGroupsCount + activeSinglesCount
             }
+            val visibleTabs = remember(uiState.showWebShopTab) {
+                if (uiState.showWebShopTab) CmeliakTab.entries
+                else listOf(CmeliakTab.SEARCH, CmeliakTab.TICKETS)
+            }
             if (isOneUi) {
                 OneUiFloatingPillNavBar(
                     currentTab = currentTab,
+                    visibleTabs = visibleTabs,
                     ticketCount = activeTripsCount,
                     hazeState = hazeState,
                     canMergeTickets = currentTab == CmeliakTab.TICKETS && uiState.tickets.size >= 2,
@@ -698,12 +821,14 @@ private fun CmeliakRoot(
                         },
                         label = { Text(CmeliakTab.TICKETS.title) }
                     )
-                    NavigationBarItem(
-                        selected = currentTab == CmeliakTab.WEBSHOP,
-                        onClick = { currentTab = CmeliakTab.WEBSHOP },
-                        icon = { Icon(Icons.Default.ShoppingCart, contentDescription = null) },
-                        label = { Text(CmeliakTab.WEBSHOP.title) }
-                    )
+                    if (uiState.showWebShopTab) {
+                        NavigationBarItem(
+                            selected = currentTab == CmeliakTab.WEBSHOP,
+                            onClick = { currentTab = CmeliakTab.WEBSHOP },
+                            icon = { Icon(Icons.Default.ShoppingCart, contentDescription = null) },
+                            label = { Text(CmeliakTab.WEBSHOP.title) }
+                        )
+                    }
                 }
             }
         }
@@ -803,8 +928,12 @@ private fun CmeliakRoot(
                         )
                     },
                     onBuyJourneyInWebShop = { journey ->
-                        viewModel.setWebShopPrefill(journey)
-                        currentTab = CmeliakTab.WEBSHOP
+                        if (uiState.showWebShopTab) {
+                            viewModel.setWebShopPrefill(journey)
+                            currentTab = CmeliakTab.WEBSHOP
+                        } else {
+                            ZsskLauncher.openZsskApp(context)
+                        }
                     },
                     onOpenJourneyItinerary = { journey ->
                         val model = ItineraryBuilder.fromJourney(journey, viewModel.getLoadedGraph())
@@ -828,6 +957,10 @@ private fun CmeliakRoot(
                     },
                     onAddCurrentToFavorites = viewModel::addCurrentRouteToFavorites,
                     onRemoveFavorite = viewModel::removeFavoriteRoute,
+                    onLoadEarlierConnections = viewModel::loadEarlierConnections,
+                    onLoadLaterConnections = viewModel::loadLaterConnections,
+                    onClearRecentStops = viewModel::clearRecentStops,
+                    onOpenDisruptionsSheet = { showDisruptionsSheet = true },
                     getStationDepartures = viewModel::getStationDepartures,
                     searchStops = viewModel::searchStops,
                     contentPadding = screenContentPadding,
@@ -836,12 +969,18 @@ private fun CmeliakRoot(
 
                 CmeliakTab.TICKETS -> TicketVaultScreen(
                     tickets = uiState.tickets,
+                    railCards = uiState.railCards,
                     pendingImports = uiState.pendingImports,
                     tripGroups = uiState.tripGroups,
                     mergeSuggestion = uiState.mergeSuggestion,
                     disruptions = uiState.disruptions,
                     activeTripSnapshot = uiState.activeTripSnapshot,
                     onImportTicketUri = viewModel::importTicketFromUri,
+                    onOpenRailCard = { inspectedRailCard = it },
+                    onAddRailCard = {
+                        editingRailCard = null
+                        showNewRailCardEditor = true
+                    },
                     onRetryPendingImport = viewModel::retryPendingImport,
                     onOpenPendingImport = { pendingId -> viewModel.openPendingImportExternally(context, pendingId) },
                     onDiscardPendingImport = viewModel::discardPendingImport,
@@ -870,8 +1009,12 @@ private fun CmeliakRoot(
                         }
                     },
                     onOpenItineraryForTickets = { tickets ->
-                        val (_, applied) = viewModel.buildItineraryForTickets(tickets)
-                        activeItinerary = applied to tickets
+                        uiScope.launch {
+                            val (_, applied) = withContext(Dispatchers.Default) {
+                                viewModel.buildItineraryForTickets(tickets)
+                            }
+                            activeItinerary = applied to tickets
+                        }
                     },
                     onOpenCodeForTickets = { tickets ->
                         quickTicketDialogTickets = tickets
@@ -886,7 +1029,9 @@ private fun CmeliakRoot(
                 CmeliakTab.WEBSHOP -> ZsskWebShopScreen(
                     accountStatus = uiState.zsskAccountStatus,
                     onLoadCredentials = viewModel::loadZsskCredentialsOnDemand,
-                    prefillJourney = uiState.webShopPrefillJourney,
+                    prefillPayload = uiState.webShopPrefill,
+                    ticketPreferences = uiState.zsskTicketPrefs,
+                    railCards = uiState.railCards,
                     contentPadding = screenContentPadding,
                     onOpenAccountSettings = { showSettingsSheet = true },
                     onTicketBytesDownloaded = { bytes ->
@@ -901,15 +1046,48 @@ private fun CmeliakRoot(
             }
         }
     }
+    }
+
+    LaunchedEffect(
+        uiState.isLoadingGtfs,
+        uiState.isUpdatingGtfs,
+        uiState.isUpdatingCzechGtfs,
+        uiState.feedInfoText,
+        uiState.czechFeedInfoText
+    ) {
+        val current = activeItinerary ?: return@LaunchedEffect
+        val attached = current.second
+        if (attached.isEmpty()) return@LaunchedEffect
+        val (_, refreshed) = withContext(Dispatchers.Default) {
+            viewModel.buildItineraryForTickets(attached)
+        }
+        if (activeItinerary?.second == attached) {
+            activeItinerary = refreshed to attached
+        }
+    }
 
     activeItinerary?.let { (model, attachedTickets) ->
         val attachedIds = attachedTickets.map { it.id }
         val isItineraryPinned = attachedIds.isNotEmpty() &&
             uiState.activeTripSnapshot?.matchesTickets(attachedIds) == true
+        val watchedCodes = remember(uiState.commuterTrains) {
+            uiState.commuterTrains.map { it.trainCode.trim().uppercase() }.toSet()
+        }
         RouteItineraryDialog(
             model = model,
             showTicketButton = attachedTickets.isNotEmpty(),
             isPinnedToNowBar = isItineraryPinned,
+            showPerLegAlarmButtons = uiState.showPerLegAlarmButtons,
+            disruptions = uiState.disruptions,
+            watchedTrainCodes = watchedCodes,
+            onWatchCommuterLeg = { leg ->
+                viewModel.addCommuterTrain(
+                    trainCode = leg.trainCode,
+                    fromStopName = leg.fromName,
+                    toStopName = leg.toName,
+                    depTimeHint = leg.depTime
+                )
+            },
             onOpenTicket = if (attachedTickets.isNotEmpty()) {
                 {
                     activeItinerary = null
@@ -928,16 +1106,26 @@ private fun CmeliakRoot(
             } else null,
             onEditRoute = if (attachedTickets.isNotEmpty()) {
                 {
-                    val (baseModel, _) = viewModel.buildItineraryForTickets(attachedTickets)
-                    val routeKey = RouteOverrideStore.routeKeyForTickets(attachedTickets)
-                    manualRouteEditRequest = PendingRouteEditRequest(
-                        routeKey = routeKey,
-                        tickets = attachedTickets,
-                        baseModel = baseModel,
-                        overlapWarning = null
-                    )
+                    uiScope.launch {
+                        val (baseModel, _) = withContext(Dispatchers.Default) {
+                            viewModel.buildItineraryForTickets(attachedTickets)
+                        }
+                        val routeKey = RouteOverrideStore.routeKeyForTickets(attachedTickets)
+                        manualRouteEditRequest = PendingRouteEditRequest(
+                            routeKey = routeKey,
+                            tickets = attachedTickets,
+                            baseModel = baseModel,
+                            overlapWarning = null
+                        )
+                    }
                 }
             } else null,
+            onBeforeScheduleAlarm = { ensureNotificationPermission() },
+            onOpenAlarmsOverview = {
+                activeItinerary = null
+                viewModel.refreshActiveAlarms()
+                showAlarmsSheet = true
+            },
             onDismiss = { activeItinerary = null }
         )
     }
@@ -954,15 +1142,23 @@ private fun CmeliakRoot(
             onSave = { override ->
                 viewModel.saveRouteOverride(override)
                 if (activeItinerary != null) {
-                    val (_, refreshed) = viewModel.buildItineraryForTickets(req.tickets)
-                    activeItinerary = refreshed to req.tickets
+                    uiScope.launch {
+                        val (_, refreshed) = withContext(Dispatchers.Default) {
+                            viewModel.buildItineraryForTickets(req.tickets)
+                        }
+                        activeItinerary = refreshed to req.tickets
+                    }
                 }
             },
             onReset = {
                 viewModel.clearRouteOverride(req.routeKey)
                 if (activeItinerary != null) {
-                    val (_, refreshed) = viewModel.buildItineraryForTickets(req.tickets)
-                    activeItinerary = refreshed to req.tickets
+                    uiScope.launch {
+                        val (_, refreshed) = withContext(Dispatchers.Default) {
+                            viewModel.buildItineraryForTickets(req.tickets)
+                        }
+                        activeItinerary = refreshed to req.tickets
+                    }
                 }
             },
             onDismiss = {
@@ -987,6 +1183,10 @@ private fun CmeliakRoot(
         FullscreenVectorTicketDialog(
             tickets = latestTickets,
             headerTitle = header,
+            allTickets = uiState.tickets,
+            tripGroups = uiState.tripGroups.map { it.group },
+            railCards = uiState.railCards,
+            onOpenRailCard = { card -> inspectedRailCard = card },
             isPinnedToNowBar = isDialogPinned,
             onPinCurrentToNowBar = {
                 if (isDialogPinned) {
@@ -998,8 +1198,12 @@ private fun CmeliakRoot(
             },
             onOpenRouteItinerary = {
                 quickTicketDialogTickets = null
-                val (_, applied) = viewModel.buildItineraryForTickets(latestTickets)
-                activeItinerary = applied to latestTickets
+                uiScope.launch {
+                    val (_, applied) = withContext(Dispatchers.Default) {
+                        viewModel.buildItineraryForTickets(latestTickets)
+                    }
+                    activeItinerary = applied to latestTickets
+                }
             },
             onUpdateSeatNote = { ticketId, note ->
                 viewModel.updateTicketSeatNote(ticketId, note)
@@ -1008,11 +1212,108 @@ private fun CmeliakRoot(
         )
     }
 
+    inspectedRailCard?.let { activeCard ->
+        val latest = uiState.railCards.firstOrNull { it.id == activeCard.id } ?: activeCard
+        FullscreenRailCardDialog(
+            card = latest,
+            onEdit = {
+                inspectedRailCard = null
+                editingRailCard = latest
+            },
+            onDelete = {
+                inspectedRailCard = null
+                viewModel.deleteRailCard(latest.id)
+            },
+            onDismiss = { inspectedRailCard = null }
+        )
+    }
+
+    if (showNewRailCardEditor || editingRailCard != null) {
+        val suggestedCardIds = remember(uiState.tickets) {
+            uiState.tickets.mapNotNull { it.customerCardId.trim().takeIf { id -> id.isNotBlank() } }.distinct()
+        }
+        RailCardEditorSheet(
+            initial = editingRailCard,
+            suggestedCardIds = suggestedCardIds,
+            existingAccountNumbers = uiState.railCards
+                .filter { it.type == RailCardType.ZSSK_ACCOUNT }
+                .map { it.cardNumber.trim() }
+                .toSet(),
+            onImportAztecUri = viewModel::extractRailCardAztecFromUri,
+            onApplyDiscountToDefaults = viewModel::applyRailCardDiscountToDefaults,
+            onQuickAddZsskAccount = { accountNum, holder ->
+                viewModel.saveRailCard(
+                    StoredRailCard(
+                        id = "",
+                        type = RailCardType.ZSSK_ACCOUNT,
+                        label = "",
+                        cardNumber = accountNum,
+                        holderName = holder,
+                        barcodeFormat = RailCardBarcodeFormat.CODE_128
+                    )
+                )
+            },
+            onSave = { saved ->
+                viewModel.saveRailCard(saved)
+                showNewRailCardEditor = false
+                editingRailCard = null
+            },
+            onDismiss = {
+                showNewRailCardEditor = false
+                editingRailCard = null
+            }
+        )
+    }
+
     if (showStatsSheet) {
         RailStatsSheet(
             tickets = uiState.tickets,
             graph = viewModel.getLoadedGraph(),
+            onOpenWrapped = {
+                showStatsSheet = false
+                showWrappedDialog = true
+            },
             onDismiss = { showStatsSheet = false }
+        )
+    }
+
+    if (showWrappedDialog && activeWrappedPeriod != null) {
+        CmeliakWrappedDialog(
+            tickets = uiState.tickets,
+            tripGroups = uiState.tripGroups,
+            graph = viewModel.getLoadedGraph(),
+            personalStatsEnabled = uiState.personalStatsEnabled,
+            personalStatsEvents = uiState.personalStatsEvents,
+            onTogglePersonalStats = viewModel::setPersonalStatsEnabled,
+            onClearPersonalStats = viewModel::clearPersonalStats,
+            period = activeWrappedPeriod,
+            onDismiss = { showWrappedDialog = false }
+        )
+    }
+
+    if (showAlarmsSheet) {
+        val alarmsLifecycleOwner = LocalLifecycleOwner.current
+        var reliabilityStatus by remember { mutableStateOf(BatteryReliabilityHelper.inspect(context)) }
+        DisposableEffect(alarmsLifecycleOwner) {
+            val obs = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    reliabilityStatus = BatteryReliabilityHelper.inspect(context)
+                }
+            }
+            alarmsLifecycleOwner.lifecycle.addObserver(obs)
+            onDispose { alarmsLifecycleOwner.lifecycle.removeObserver(obs) }
+        }
+        ActiveAlarmsSheet(
+            alarms = uiState.activeAlarms,
+            hasExactAlarmPermission = reliabilityStatus.canScheduleExactAlarms,
+            isIgnoringBatteryOptimizations = reliabilityStatus.ignoringBatteryOptimizations,
+            isXiaomiFamily = reliabilityStatus.isXiaomiFamily,
+            onRequestExactAlarmPermission = { showExactAlarmPermissionDialog = true },
+            onOpenBatteryOptimization = { BatteryReliabilityHelper.openBatteryOptimizationSettings(context) },
+            onOpenXiaomiAutostart = { BatteryReliabilityHelper.openXiaomiAutostartSettings(context) },
+            onCancelAlarm = viewModel::cancelTripAlarm,
+            onCancelAll = viewModel::cancelAllTripAlarms,
+            onDismiss = { showAlarmsSheet = false }
         )
     }
 
@@ -1020,6 +1321,12 @@ private fun CmeliakRoot(
         DisruptionsFeedSheet(
             disruptions = uiState.disruptions,
             settings = uiState.disruptionSettings,
+            commuterTrains = uiState.commuterTrains,
+            onPinCommuterTrain = { sub ->
+                ensureNotificationPermission()
+                viewModel.pinCommuterTrainToNowBar(context, sub)
+            },
+            onRemoveCommuterTrain = viewModel::removeCommuterTrain,
             onRefresh = { viewModel.refreshDisruptions(force = true) },
             onOpenSettings = { showDisruptionSettingsSheet = true },
             onDismiss = { showDisruptionsSheet = false }
@@ -1090,6 +1397,17 @@ private fun CmeliakRoot(
             onToggleShowCarrierLinkInNowBar = viewModel::setShowCarrierLinkInNowBar,
             showHeaderZsskButton = uiState.showHeaderZsskButton,
             onToggleShowHeaderZsskButton = viewModel::setShowHeaderZsskButton,
+            showWebShopTab = uiState.showWebShopTab,
+            onToggleShowWebShopTab = viewModel::setShowWebShopTab,
+            showPerLegAlarmButtons = uiState.showPerLegAlarmButtons,
+            onToggleShowPerLegAlarmButtons = viewModel::setShowPerLegAlarmButtons,
+            personalStatsEnabled = uiState.personalStatsEnabled,
+            onTogglePersonalStats = viewModel::setPersonalStatsEnabled,
+            activeWrappedPeriod = activeWrappedPeriod,
+            onOpenWrapped = {
+                showSettingsSheet = false
+                if (activeWrappedPeriod != null) showWrappedDialog = true
+            },
             onExportBackup = {
                 backupExportLauncher.launch("cmeliak_backup_${LocalDate.now()}.json")
             },
@@ -1103,14 +1421,25 @@ private fun CmeliakRoot(
             },
             accountStatus = uiState.zsskAccountStatus,
             onLoadCredentials = viewModel::loadZsskCredentialsOnDemand,
+            zsskTicketPrefs = uiState.zsskTicketPrefs,
+            onUpdateZsskTicketPrefs = viewModel::updateZsskTicketPrefs,
             isNowBarActive = uiState.pinnedTripLabel != null,
             feedInfoText = uiState.feedInfoText,
             isUpdatingGtfs = uiState.isUpdatingGtfs,
+            czechRailEnabled = uiState.czechRailEnabled,
+            isUpdatingCzechGtfs = uiState.isUpdatingCzechGtfs,
+            czechFeedInfoText = uiState.czechFeedInfoText,
+            blockAutoGtfsUpdateOnMobileData = uiState.blockAutoGtfsUpdateOnMobileData,
+            onToggleBlockAutoGtfsUpdateOnMobileData = viewModel::setBlockAutoGtfsUpdateOnMobileData,
             onSaveCredentials = { email, pass, autoLogin ->
                 viewModel.saveZsskCredentials(email, pass, autoLogin)
             },
             onClearCredentials = viewModel::clearZsskCredentials,
+            onClearWebShopCache = viewModel::clearWebShopCache,
             onUpdateGtfs = viewModel::updateGtfsFromZsr,
+            onToggleCzechRail = viewModel::setCzechRailEnabled,
+            onUpdateCzechGtfs = viewModel::updateCzechRailGtfs,
+            onRefreshAutoNowBar = viewModel::refreshAutoNowBarSchedule,
             onTestNowBar = {
                 ensureNotificationPermission()
                 viewModel.startDemoNowBar(context)
@@ -1131,6 +1460,80 @@ private fun CmeliakRoot(
         )
     }
 
+    uiState.preAnnouncedDelayPrompt?.let { prompt ->
+        if (pendingDelayAdjustment == null) {
+            val timestamp = formatDisruptionTimestampSk(prompt.disruption.publishedEpochMs)
+            AlertDialog(
+                onDismissRequest = { viewModel.dismissPreAnnouncedDelayPrompt(context) },
+                icon = { Icon(Icons.Default.WarningAmber, contentDescription = null) },
+                title = { Text("Predhlásené meškanie ${prompt.trainLabel}") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OneUiDialogWindowBlur(enabled = isOneUi)
+                        Text(
+                            text = "Podľa mimoriadností má vlak predhlásené meškanie ~${prompt.delayMinutes} min.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = prompt.disruption.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (timestamp.isNotBlank()) {
+                            Text(
+                                text = timestamp,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "Chceš toto meškanie nastaviť do živej notifikácie?",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            viewModel.setNowBarDelay(context, prompt.delayMinutes, prompt.segmentIndex)
+                        }
+                    ) {
+                        Text("Nastaviť +${prompt.delayMinutes} min")
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = { viewModel.dismissPreAnnouncedDelayPrompt(context) }
+                        ) {
+                            Text("Nie")
+                        }
+                        TextButton(
+                            onClick = {
+                                val reasonWithTime = buildString {
+                                    append(prompt.disruption.text)
+                                    if (timestamp.isNotBlank()) append(" ($timestamp)")
+                                }
+                                viewModel.dismissPreAnnouncedDelayPrompt(context)
+                                onOpenManualDelayAdjustment(
+                                    PendingDelayAdjustment(
+                                        suggestedMinutes = prompt.delayMinutes,
+                                        confidencePercent = -1,
+                                        reason = reasonWithTime,
+                                        segmentIndex = prompt.segmentIndex
+                                    )
+                                )
+                            }
+                        ) {
+                            Text("Upraviť")
+                        }
+                    }
+                }
+            )
+        }
+    }
+
     if (showGpsPermissionDialog) {
         GpsPermissionRequiredDialog(
             onAllPermissionsGranted = {
@@ -1146,6 +1549,8 @@ private fun CmeliakRoot(
         ExactAlarmPermissionDialog(
             onPermissionGranted = {
                 viewModel.setSmartDelayExactAlarmsEnabled(true)
+                viewModel.refreshActiveAlarms()
+                viewModel.refreshAutoNowBarSchedule()
                 showExactAlarmPermissionDialog = false
             },
             onDismiss = { showExactAlarmPermissionDialog = false }
@@ -1385,7 +1790,11 @@ private fun AdjustDelaySheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Overené meškanie (istota ${pending.confidencePercent} %)",
+                text = if (pending.confidencePercent > 0) {
+                    "Overené meškanie (istota ${pending.confidencePercent} %)"
+                } else {
+                    "Nastaviť meškanie z mimoriadnosti"
+                },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -1446,6 +1855,7 @@ private fun AdjustDelaySheet(
 @Composable
 private fun OneUiFloatingPillNavBar(
     currentTab: CmeliakTab,
+    visibleTabs: List<CmeliakTab> = CmeliakTab.entries,
     ticketCount: Int,
     hazeState: HazeState?,
     canMergeTickets: Boolean = false,
@@ -1471,7 +1881,7 @@ private fun OneUiFloatingPillNavBar(
     val innerPadding = 4.dp
     val indicatorHeight = 50.dp
 
-    val selectedIndex = CmeliakTab.entries.indexOf(currentTab).coerceAtLeast(0)
+    val selectedIndex = visibleTabs.indexOf(currentTab).coerceAtLeast(0)
     val indicatorOffset by animateDpAsState(
         targetValue = tabWidth * selectedIndex,
         animationSpec = spring(dampingRatio = 0.80f, stiffness = 420f),
@@ -1539,7 +1949,7 @@ private fun OneUiFloatingPillNavBar(
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    CmeliakTab.entries.forEach { tab ->
+                    visibleTabs.forEach { tab ->
                         val isTabSelected = tab == currentTab
                         val tabInteraction = remember { MutableInteractionSource() }
                         val contentColor by animateColorAsState(
@@ -1747,7 +2157,7 @@ private fun OneUiFloatingPillNavBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsAndTestSheet(
     uiStyle: AppUiStyle,
@@ -1774,18 +2184,37 @@ private fun SettingsAndTestSheet(
     onToggleShowCarrierLinkInNowBar: (Boolean) -> Unit,
     showHeaderZsskButton: Boolean,
     onToggleShowHeaderZsskButton: (Boolean) -> Unit,
+    showWebShopTab: Boolean,
+    onToggleShowWebShopTab: (Boolean) -> Unit,
+    showPerLegAlarmButtons: Boolean,
+    onToggleShowPerLegAlarmButtons: (Boolean) -> Unit,
+    personalStatsEnabled: Boolean,
+    onTogglePersonalStats: (Boolean) -> Unit,
+    activeWrappedPeriod: WrappedPeriod?,
+    onOpenWrapped: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     activeDisruptionSourcesCount: Int,
     onOpenDisruptionSettings: () -> Unit,
     accountStatus: ZsskAccountStatus,
     onLoadCredentials: suspend () -> ZsskCredentials,
+    zsskTicketPrefs: ZsskTicketPreferences,
+    onUpdateZsskTicketPrefs: (ZsskTicketPreferences) -> Unit,
     isNowBarActive: Boolean,
     feedInfoText: String,
     isUpdatingGtfs: Boolean,
+    czechRailEnabled: Boolean,
+    isUpdatingCzechGtfs: Boolean,
+    czechFeedInfoText: String,
+    blockAutoGtfsUpdateOnMobileData: Boolean,
+    onToggleBlockAutoGtfsUpdateOnMobileData: (Boolean) -> Unit,
     onSaveCredentials: (String, String, Boolean) -> Unit,
     onClearCredentials: () -> Unit,
+    onClearWebShopCache: () -> Unit,
     onUpdateGtfs: () -> Unit,
+    onToggleCzechRail: (Boolean) -> Unit,
+    onUpdateCzechGtfs: () -> Unit,
+    onRefreshAutoNowBar: () -> Unit = {},
     onTestNowBar: () -> Unit,
     onStopNowBar: () -> Unit,
     onDismiss: () -> Unit
@@ -1813,8 +2242,105 @@ private fun SettingsAndTestSheet(
         }
     }
 
+    val sheetContext = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lastPromotable by ActiveTripService.lastNotificationPromotable.collectAsState()
+    var promotedStatus by remember { mutableStateOf(ActiveTripService.inspectPromotedStatus(sheetContext)) }
+    var reliabilityStatus by remember { mutableStateOf(BatteryReliabilityHelper.inspect(sheetContext)) }
+    var alarmClockModeEnabled by remember { mutableStateOf(reliabilityStatus.alarmClockModeEnabled) }
+    LaunchedEffect(lastPromotable) {
+        promotedStatus = ActiveTripService.inspectPromotedStatus(sheetContext)
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                promotedStatus = ActiveTripService.inspectPromotedStatus(sheetContext)
+                reliabilityStatus = BatteryReliabilityHelper.inspect(sheetContext)
+                alarmClockModeEnabled = reliabilityStatus.alarmClockModeEnabled
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val promotedStatusSubtitle = when {
+        !promotedStatus.apiSupported ->
+            "Vyžaduje Android 16 (One UI 8+). Na staršom systéme sa zobrazí trvalé oznámenie."
+        promotedStatus.canPostPromoted && promotedStatus.hasPromotableStructure != false ->
+            "Povolené v systéme • štruktúra oznámenia v poriadku"
+        promotedStatus.canPostPromoted ->
+            "Povolené v systéme • ťuknutím otvoríš nastavenia"
+        promotedStatus.hasPromotableStructure == true ->
+            "Blokované systémom (štruktúra OK) • otvor nastavenia alebo povoľ v Možnostiach vývojára"
+        else ->
+            "Blokované systémom • ťuknutím otvoríš nastavenia dynamických oznámení"
+    }
+    val promotedOk = promotedStatus.canPostPromoted && promotedStatus.hasPromotableStructure != false
+
     val haptic = LocalHapticFeedback.current
     val isOneUi = uiStyle == AppUiStyle.ONE_UI
+    val openExternalUrl: (String) -> Unit = { url ->
+        runCatching {
+            sheetContext.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+    val availableCalendarApps = remember { CalendarExporter.resolveCalendarApps(sheetContext) }
+    var preferredCalendarPkg by remember { mutableStateOf(CalendarExporter.getPreferredCalendarPackage(sheetContext)) }
+    var calendarMenuExpanded by remember { mutableStateOf(false) }
+    val calendarLabelCounts = remember(availableCalendarApps) {
+        availableCalendarApps.groupingBy { it.label.lowercase() }.eachCount()
+    }
+    val selectedCalendarApp = CalendarExporter.selectPreferredCalendarApp(availableCalendarApps, preferredCalendarPkg)
+    val preferredCalendarSubtitle = when {
+        availableCalendarApps.isEmpty() -> "V zariadení sa nenašiel kalendár"
+        selectedCalendarApp == null -> "Vždy sa opýtať"
+        else -> CalendarExporter.formatCalendarOptionLabel(
+            selectedCalendarApp,
+            (calendarLabelCounts[selectedCalendarApp.label.lowercase()] ?: 0) > 1
+        )
+    }
+    val calendarDropdownMenu: @Composable () -> Unit = {
+        DropdownMenu(
+            expanded = calendarMenuExpanded,
+            onDismissRequest = { calendarMenuExpanded = false },
+            modifier = Modifier.heightIn(max = 360.dp)
+        ) {
+            DropdownMenuItem(
+                text = { Text("Vždy sa opýtať") },
+                trailingIcon = {
+                    if (selectedCalendarApp == null) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                onClick = {
+                    preferredCalendarPkg = null
+                    CalendarExporter.setPreferredCalendarPackage(sheetContext, null)
+                    calendarMenuExpanded = false
+                }
+            )
+            availableCalendarApps.forEach { app ->
+                val isSelected = selectedCalendarApp?.packageName == app.packageName
+                val optionLabel = CalendarExporter.formatCalendarOptionLabel(
+                    app,
+                    (calendarLabelCounts[app.label.lowercase()] ?: 0) > 1
+                )
+                DropdownMenuItem(
+                    text = { Text(optionLabel) },
+                    trailingIcon = {
+                        if (isSelected) {
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    },
+                    onClick = {
+                        preferredCalendarPkg = app.packageName
+                        CalendarExporter.setPreferredCalendarPackage(sheetContext, app.packageName)
+                        calendarMenuExpanded = false
+                    }
+                )
+            }
+        }
+    }
 
     OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
         Column(
@@ -1918,6 +2444,20 @@ private fun SettingsAndTestSheet(
                         checked = showHeaderZsskButton,
                         onCheckedChange = onToggleShowHeaderZsskButton
                     )
+                    OneUiInsetDivider()
+                    OneUiSwitchRow(
+                        title = "Karta E-shop",
+                        subtitle = "Vstavaný ZSSK e-shop v dolnej lište",
+                        checked = showWebShopTab,
+                        onCheckedChange = onToggleShowWebShopTab
+                    )
+                    OneUiInsetDivider()
+                    OneUiSwitchRow(
+                        title = "Tlačidlá budíkov na kartách úsekov",
+                        subtitle = "Zobrazí tlačidlá Odchod a Výstup pri každom vlaku v rozpise cesty",
+                        checked = showPerLegAlarmButtons,
+                        onCheckedChange = onToggleShowPerLegAlarmButtons
+                    )
                 }
             } else {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
@@ -1955,6 +2495,48 @@ private fun SettingsAndTestSheet(
                     Switch(
                         checked = showHeaderZsskButton,
                         onCheckedChange = onToggleShowHeaderZsskButton
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Karta E-shop",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "Vstavaný ZSSK e-shop v dolnej lište.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = showWebShopTab,
+                        onCheckedChange = onToggleShowWebShopTab
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Tlačidlá budíkov na kartách úsekov",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "Zobrazí tlačidlá Odchod a Výstup pri každom vlaku v rozpise cesty.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = showPerLegAlarmButtons,
+                        onCheckedChange = onToggleShowPerLegAlarmButtons
                     )
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
@@ -2012,7 +2594,7 @@ private fun SettingsAndTestSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Automaticky prihlásiť pri otvorení e-shopu",
+                            text = "Prihlásiť pri otvorení e-shopu (1× za reláciu, nezasahuje do lístka)",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
@@ -2051,7 +2633,7 @@ private fun SettingsAndTestSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Automaticky prihlásiť pri otvorení e-shopu", style = MaterialTheme.typography.bodyMedium)
+                        Text("Prihlásiť pri otvorení e-shopu (1× za reláciu)", style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = autoLogin, onCheckedChange = { autoLogin = it })
                     }
                     Row(
@@ -2080,6 +2662,155 @@ private fun SettingsAndTestSheet(
                         }
                     }
                 }
+
+                if (isOneUi) OneUiInsetDivider() else HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                Text(
+                    text = "Predvoľby lístka pre e-shop",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (isOneUi) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .toggleable(
+                                value = zsskTicketPrefs.autoPrefillPassengerAndOffer,
+                                role = Role.Switch,
+                                onValueChange = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onUpdateZsskTicketPrefs(zsskTicketPrefs.copy(autoPrefillPassengerAndOffer = it))
+                                }
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Automaticky predvoliť cestujúceho a triedu",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        OneUiSwitch(checked = zsskTicketPrefs.autoPrefillPassengerAndOffer, onCheckedChange = null)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Automaticky predvoliť cestujúceho a triedu",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = zsskTicketPrefs.autoPrefillPassengerAndOffer,
+                            onCheckedChange = {
+                                onUpdateZsskTicketPrefs(zsskTicketPrefs.copy(autoPrefillPassengerAndOffer = it))
+                            }
+                        )
+                    }
+                }
+
+                var ageMenuOpen by remember { mutableStateOf(false) }
+                OutlinedButton(
+                    onClick = { ageMenuOpen = true },
+                    shape = fieldShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Vek: ${zsskTicketPrefs.ageCategory.labelSk}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                }
+                if (ageMenuOpen) {
+                    ZsskAgeCategoryPickerDialog(
+                        selected = zsskTicketPrefs.ageCategory,
+                        onSelect = { cat ->
+                            val nextDisc = if (!cat.isYouthOrChild && zsskTicketPrefs.discountPreference.studentOnly) {
+                                ZsskDiscountPreference.NONE
+                            } else {
+                                zsskTicketPrefs.discountPreference
+                            }
+                            onUpdateZsskTicketPrefs(
+                                zsskTicketPrefs.copy(
+                                    ageCategory = cat,
+                                    discountPreference = nextDisc
+                                )
+                            )
+                            ageMenuOpen = false
+                        },
+                        onDismiss = { ageMenuOpen = false }
+                    )
+                }
+
+                var discMenuOpen by remember { mutableStateOf(false) }
+                OutlinedButton(
+                    onClick = { discMenuOpen = true },
+                    shape = fieldShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Zľava: ${zsskTicketPrefs.discountPreference.labelSk}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                }
+                if (discMenuOpen) {
+                    ZsskDiscountPickerDialog(
+                        options = ZsskDiscountPreference.availableFor(zsskTicketPrefs.ageCategory),
+                        selected = zsskTicketPrefs.discountPreference,
+                        unsetLabel = null,
+                        onSelect = { chosen ->
+                            if (chosen != null) {
+                                onUpdateZsskTicketPrefs(zsskTicketPrefs.copy(discountPreference = chosen))
+                            }
+                            discMenuOpen = false
+                        },
+                        onDismiss = { discMenuOpen = false }
+                    )
+                }
+
+                zsskTicketPrefs.discountPreference.requiresPhysicalNfcOrCardNote?.let { note ->
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ZsskTravelClassPreference.entries.forEach { cls ->
+                        FilterChip(
+                            selected = zsskTicketPrefs.travelClass == cls,
+                            onClick = {
+                                onUpdateZsskTicketPrefs(zsskTicketPrefs.copy(travelClass = cls))
+                            },
+                            label = { Text(cls.labelSk) }
+                        )
+                    }
+                    ZsskSeatReservationPreference.entries.forEach { seat ->
+                        FilterChip(
+                            selected = zsskTicketPrefs.seatReservation == seat,
+                            onClick = {
+                                onUpdateZsskTicketPrefs(zsskTicketPrefs.copy(seatReservation = seat))
+                            },
+                            label = { Text(seat.labelSk) }
+                        )
+                    }
+                }
             }
             if (isOneUi) {
                 OneUiFocusBlock(header = "ZSSK konto (šifrované v Keystore)", content = zsskSection)
@@ -2098,6 +2829,24 @@ private fun SettingsAndTestSheet(
                         },
                         onClick = onOpenDisruptionSettings
                     )
+                    OneUiInsetDivider()
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OneUiSettingsRow(
+                            title = "Predvolený kalendár",
+                            subtitle = preferredCalendarSubtitle,
+                            leadingIcon = Icons.Default.CalendarMonth,
+                            enabled = availableCalendarApps.isNotEmpty(),
+                            trailingContent = {
+                                Icon(
+                                    Icons.Default.ArrowDropDown,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            onClick = { calendarMenuExpanded = true }
+                        )
+                        calendarDropdownMenu()
+                    }
                     OneUiInsetDivider()
                     OneUiSettingsRow(
                         title = "Offline grafikon ŽSR (GTFS)",
@@ -2119,6 +2868,47 @@ private fun SettingsAndTestSheet(
                         onClick = onUpdateGtfs
                     )
                     OneUiInsetDivider()
+                    OneUiSwitchRow(
+                        title = "Český železničný grafikon (ČR)",
+                        subtitle = if (isUpdatingCzechGtfs) {
+                            "Sťahujem a filtrujem české železnice (bez autobusov a MHD)…"
+                        } else {
+                            czechFeedInfoText.ifBlank { "Vypnuté • zapnutím sa stiahne železničný grafikon ČR" }
+                        },
+                        checked = czechRailEnabled,
+                        enabled = !isUpdatingCzechGtfs,
+                        onCheckedChange = onToggleCzechRail
+                    )
+                    if (czechRailEnabled) {
+                        OneUiInsetDivider()
+                        OneUiSettingsRow(
+                            title = "Aktualizovať český grafikon",
+                            subtitle = if (isUpdatingCzechGtfs) "Sťahujem…" else "Skontrolovať a pripraviť aktuálny/nový GVD ČR",
+                            leadingIcon = Icons.Default.CloudDownload,
+                            enabled = !isUpdatingCzechGtfs,
+                            trailingContent = {
+                                if (isUpdatingCzechGtfs) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Text(
+                                        text = "Aktualizovať",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            },
+                            onClick = onUpdateCzechGtfs
+                        )
+                    }
+                    OneUiInsetDivider()
+                    OneUiSwitchRow(
+                        title = "Neaktualizovať grafikony na dátach",
+                        subtitle = "Grafikony sa samovoľne neaktualizujú na mobilných dátach; ručné tlačidlo Aktualizovať funguje vždy",
+                        checked = blockAutoGtfsUpdateOnMobileData,
+                        onCheckedChange = onToggleBlockAutoGtfsUpdateOnMobileData
+                    )
+                    OneUiInsetDivider()
                     OneUiSettingsRow(
                         title = "Exportovať zálohu (JSON)",
                         subtitle = "Nešifrovaný JSON s lístkami, Aztec kódmi a nastaveniami (bez ZSSK hesla)",
@@ -2131,9 +2921,64 @@ private fun SettingsAndTestSheet(
                         leadingIcon = Icons.Default.FileDownload,
                         onClick = onImportBackup
                     )
+                    OneUiInsetDivider()
+                    OneUiSettingsRow(
+                        title = "Vyčistiť cache e-shopu",
+                        subtitle = "Odstráni dočasné súbory prehliadača bez odhlásenia",
+                        leadingIcon = Icons.Default.DeleteSweep,
+                        onClick = onClearWebShopCache
+                    )
                 }
 
                 OneUiSettingsGroup(header = "One UI 9 Now Bar & Live Updates") {
+                    OneUiSettingsRow(
+                        title = "Stav dynamických oznámení",
+                        subtitle = promotedStatusSubtitle,
+                        leadingIcon = if (promotedOk) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
+                        leadingTint = if (promotedOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        onClick = { ActiveTripService.openPromotedNotificationSettings(sheetContext) }
+                    )
+                    OneUiInsetDivider()
+                    OneUiSettingsRow(
+                        title = "Optimalizácia batérie (pozadie)",
+                        subtitle = if (reliabilityStatus.ignoringBatteryOptimizations) {
+                            "Bez obmedzení • notifikácie môžu bežať na pozadí"
+                        } else {
+                            "Obmedzená batéria • systém môže uspať notifikácie"
+                        },
+                        leadingIcon = if (reliabilityStatus.ignoringBatteryOptimizations) Icons.Default.CheckCircle else Icons.Default.BatteryAlert,
+                        leadingTint = if (reliabilityStatus.ignoringBatteryOptimizations) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        onClick = { BatteryReliabilityHelper.openBatteryOptimizationSettings(sheetContext) }
+                    )
+                    OneUiInsetDivider()
+                    OneUiSwitchRow(
+                        title = "Režim systémového budíka (Xiaomi / Doze)",
+                        subtitle = "Výstupové budíky vždy používajú systémový budík; zapnutie ho použije aj pre pripomienky odchodu a auto-pripnutie",
+                        checked = alarmClockModeEnabled,
+                        onCheckedChange = { enabled ->
+                            alarmClockModeEnabled = enabled
+                            BatteryReliabilityHelper.setAlarmClockModeEnabled(sheetContext, enabled)
+                            TripAlarmReceiver.rescheduleAllPendingAlarms(sheetContext)
+                            onRefreshAutoNowBar()
+                        }
+                    )
+                    if (reliabilityStatus.isXiaomiFamily) {
+                        OneUiInsetDivider()
+                        OneUiSettingsRow(
+                            title = "Xiaomi: Automatické spustenie (Autostart)",
+                            subtitle = "Povolí obnovu budíkov po reštarte a zatvorení appky v MIUI / HyperOS",
+                            leadingIcon = Icons.Default.Autorenew,
+                            onClick = { BatteryReliabilityHelper.openXiaomiAutostartSettings(sheetContext) }
+                        )
+                        OneUiInsetDivider()
+                        OneUiSettingsRow(
+                            title = "Xiaomi: Šetrič batérie MIUI / HyperOS",
+                            subtitle = "Nastav Čmeliaka na Bez obmedzení, aby proces nezaspal",
+                            leadingIcon = Icons.Default.BatterySaver,
+                            onClick = { BatteryReliabilityHelper.openXiaomiBatterySaverSettings(sheetContext) }
+                        )
+                    }
+                    OneUiInsetDivider()
                     OneUiSwitchRow(
                         title = "Auto-pripnutie lístka 15 min pred odchodom",
                         checked = autoPinNowBar,
@@ -2245,6 +3090,58 @@ private fun SettingsAndTestSheet(
                         )
                     }
                 }
+                OneUiSettingsGroup(header = "Čmeliak Wrapped a osobné štatistiky") {
+                    OneUiSwitchRow(
+                        title = "Sledovať osobné štatistiky",
+                        subtitle = "Súkromné štatistiky iba pre teba (meškania pri príchode, budíky na výstup, upozornenia na odchod). Ukladajú sa len v telefóne a s nikým sa nezdieľajú.",
+                        checked = personalStatsEnabled,
+                        onCheckedChange = onTogglePersonalStats
+                    )
+                    if (activeWrappedPeriod != null) {
+                        OneUiInsetDivider()
+                        OneUiSettingsRow(
+                            title = "Otvoriť Čmeliak Wrapped",
+                            subtitle = "Súhrn ciest za grafikon ${SlovakDateFormat.formatDate(activeWrappedPeriod.startDate)} – ${SlovakDateFormat.formatDate(activeWrappedPeriod.endDate)}",
+                            leadingIcon = Icons.Default.AutoAwesome,
+                            onClick = onOpenWrapped
+                        )
+                    }
+                }
+                OneUiSettingsGroup(header = "Zdroje dát a licencie") {
+                    OneUiSettingsRow(
+                        title = "Grafikon vlakov SR (GTFS)",
+                        subtitle = "Železnice Slovenskej republiky (data.gov.sk) • licencia CC BY",
+                        leadingIcon = Icons.Default.Train,
+                        onClick = { openExternalUrl("https://data.gov.sk/set/ebeeedf1-aca2-451a-bdc0-35d536714888") }
+                    )
+                    OneUiInsetDivider()
+                    OneUiSettingsRow(
+                        title = "Železničná sieť a mapa",
+                        subtitle = "OpenStreetMap (ODbL) • Natural Earth (Public Domain)",
+                        leadingIcon = Icons.Default.Map,
+                        onClick = { openExternalUrl("https://www.openstreetmap.org/copyright") }
+                    )
+                    OneUiInsetDivider()
+                    OneUiSettingsRow(
+                        title = "Voliteľný český grafikon (ČR)",
+                        subtitle = "CIS JŘ (MD ČR) / tangero/jizdni-rady-czech-republic",
+                        leadingIcon = Icons.Default.Public,
+                        onClick = { openExternalUrl("https://github.com/tangero/jizdni-rady-czech-republic") }
+                    )
+                    OneUiInsetDivider()
+                    OneUiSettingsRow(
+                        title = "Predpoveď počasia v cieli",
+                        subtitle = "Open-Meteo • licencia CC BY 4.0",
+                        leadingIcon = Icons.Default.WbSunny,
+                        onClick = { openExternalUrl("https://open-meteo.com/en/terms") }
+                    )
+                }
+                Text(
+                    text = "Čmeliak je nezávislá aplikácia a nie je oficiálnym produktom ŽSR, ZSSK ani iného dopravcu.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
                 Spacer(Modifier.height(12.dp))
             } else {
                 zsskSection()
@@ -2292,6 +3189,51 @@ private fun SettingsAndTestSheet(
                     }
                 }
 
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable(enabled = availableCalendarApps.isNotEmpty()) {
+                                calendarMenuExpanded = true
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.CalendarMonth,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Predvolený kalendár",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = preferredCalendarSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                Icons.Default.ArrowDropDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    calendarDropdownMenu()
+                }
+
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
@@ -2327,6 +3269,78 @@ private fun SettingsAndTestSheet(
                     }
                 }
 
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Český železničný grafikon (ČR)",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (isUpdatingCzechGtfs) {
+                                "Sťahujem a filtrujem české železnice (bez autobusov a MHD)…"
+                            } else {
+                                czechFeedInfoText.ifBlank { "Vypnuté • zapnutím sa stiahne železničný grafikon ČR" }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = czechRailEnabled,
+                        enabled = !isUpdatingCzechGtfs,
+                        onCheckedChange = onToggleCzechRail
+                    )
+                }
+                if (czechRailEnabled) {
+                    OutlinedButton(
+                        onClick = onUpdateCzechGtfs,
+                        enabled = !isUpdatingCzechGtfs,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isUpdatingCzechGtfs) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Sťahujem český grafikon…")
+                        } else {
+                            Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Aktualizovať český grafikon")
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Neaktualizovať grafikony na dátach",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            "Grafikony sa samovoľne neaktualizujú na mobilných dátach; ručné tlačidlo Aktualizovať funguje vždy.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = blockAutoGtfsUpdateOnMobileData,
+                        onCheckedChange = onToggleBlockAutoGtfsUpdateOnMobileData
+                    )
+                }
+
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
@@ -2360,6 +3374,19 @@ private fun SettingsAndTestSheet(
                         Text("Obnoviť", maxLines = 1, softWrap = false)
                     }
                 }
+                OutlinedButton(
+                    onClick = onClearWebShopCache,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Vyčistiť cache e-shopu")
+                }
+                Text(
+                    "Odstráni dočasné súbory prehliadača bez odhlásenia zo ZSSK.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
@@ -2368,6 +3395,194 @@ private fun SettingsAndTestSheet(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    tonalElevation = 1.dp,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    onClick = { ActiveTripService.openPromotedNotificationSettings(sheetContext) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (promotedOk) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
+                            contentDescription = null,
+                            tint = if (promotedOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Stav dynamických oznámení",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                promotedStatusSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = "Otvoriť nastavenia dynamických oznámení",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    tonalElevation = 1.dp,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    onClick = { BatteryReliabilityHelper.openBatteryOptimizationSettings(sheetContext) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (reliabilityStatus.ignoringBatteryOptimizations) {
+                                Icons.Default.CheckCircle
+                            } else {
+                                Icons.Default.BatteryAlert
+                            },
+                            contentDescription = null,
+                            tint = if (reliabilityStatus.ignoringBatteryOptimizations) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            }
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Optimalizácia batérie (pozadie)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                if (reliabilityStatus.ignoringBatteryOptimizations) {
+                                    "Bez obmedzení • notifikácie môžu bežať na pozadí"
+                                } else {
+                                    "Obmedzená batéria • systém môže uspať notifikácie"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Režim systémového budíka (Xiaomi / Doze)",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "Výstupové budíky vždy používajú systémový budík; zapnutie ho použije aj pre pripomienky odchodu a auto-pripnutie.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = alarmClockModeEnabled,
+                        onCheckedChange = { enabled ->
+                            alarmClockModeEnabled = enabled
+                            BatteryReliabilityHelper.setAlarmClockModeEnabled(sheetContext, enabled)
+                            TripAlarmReceiver.rescheduleAllPendingAlarms(sheetContext)
+                            onRefreshAutoNowBar()
+                        }
+                    )
+                }
+                if (reliabilityStatus.isXiaomiFamily) {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        tonalElevation = 1.dp,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        onClick = { BatteryReliabilityHelper.openXiaomiAutostartSettings(sheetContext) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.Autorenew, contentDescription = null)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Xiaomi: Automatické spustenie (Autostart)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    "Povolí obnovu budíkov po reštarte a zatvorení appky v MIUI / HyperOS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        tonalElevation = 1.dp,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        onClick = { BatteryReliabilityHelper.openXiaomiBatterySaverSettings(sheetContext) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Default.BatterySaver, contentDescription = null)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Xiaomi: Šetrič batérie MIUI / HyperOS",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    "Nastav Čmeliaka na Bez obmedzení, aby proces nezaspal",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -2575,6 +3790,115 @@ private fun SettingsAndTestSheet(
                         }
                     }
                 }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                Text(
+                    "Čmeliak Wrapped a osobné štatistiky",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Sledovať osobné štatistiky", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Iba súkromné štatistiky pre teba (meškania pri príchode, budíky na výstup, upozornenia na odchod). Ukladajú sa iba v zariadení a s nikým sa nezdieľajú.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = personalStatsEnabled, onCheckedChange = onTogglePersonalStats)
+                }
+                if (activeWrappedPeriod != null) {
+                    OutlinedButton(
+                        onClick = onOpenWrapped,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Otvoriť Čmeliak Wrapped (${activeWrappedPeriod.label})")
+                    }
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                Text(
+                    "Zdroje dát a licencie",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    tonalElevation = 1.dp,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        val attributionItems = listOf(
+                            Triple(
+                                "Grafikon vlakov SR (GTFS)",
+                                "Železnice Slovenskej republiky (data.gov.sk) • licencia CC BY",
+                                "https://data.gov.sk/set/ebeeedf1-aca2-451a-bdc0-35d536714888"
+                            ),
+                            Triple(
+                                "Železničná sieť a mapa",
+                                "OpenStreetMap (ODbL) • Natural Earth (Public Domain)",
+                                "https://www.openstreetmap.org/copyright"
+                            ),
+                            Triple(
+                                "Voliteľný český grafikon (ČR)",
+                                "CIS JŘ (MD ČR) / tangero/jizdni-rady-czech-republic",
+                                "https://github.com/tangero/jizdni-rady-czech-republic"
+                            ),
+                            Triple(
+                                "Predpoveď počasia v cieli",
+                                "Open-Meteo • licencia CC BY 4.0",
+                                "https://open-meteo.com/en/terms"
+                            )
+                        )
+                        attributionItems.forEachIndexed { idx, (label, sub, url) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { openExternalUrl(url) }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = sub,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Icon(
+                                    Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (idx < attributionItems.lastIndex) {
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = "Čmeliak je nezávislá aplikácia a nie je oficiálnym produktom ŽSR, ZSSK ani iného dopravcu.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(Modifier.height(12.dp))
             }
         }
@@ -2586,12 +3910,13 @@ private fun AppIconPickerSection(
     selectedIcon: AppIconOption,
     onSelectIcon: (AppIconOption) -> Unit
 ) {
+    val availableIcons = remember { AppIconOption.availableOptions() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            items(AppIconOption.entries, key = { it.id }) { option ->
+            items(availableIcons, key = { it.id }) { option ->
                 val isSelected = option == selectedIcon
                 val cardShape = RoundedCornerShape(16.dp)
                 val cardBg = if (isSelected) {

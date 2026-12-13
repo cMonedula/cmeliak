@@ -97,6 +97,7 @@ data class DisruptionSettings(
 enum class DisruptionSeverity {
     CANCELLED,
     NAD,
+    COACH_ORDER,
     DELAY,
     RESOLVED,
     INFO
@@ -117,6 +118,7 @@ data class TrainDisruption(
     fun shortBadge(): String = when (severity) {
         DisruptionSeverity.CANCELLED -> "Odrieknutý / prerušené"
         DisruptionSeverity.NAD -> "Náhradná doprava (NAD)"
+        DisruptionSeverity.COACH_ORDER -> "Zmena radenia"
         DisruptionSeverity.DELAY -> if (delayMinutes != null) "Meškanie ~$delayMinutes min" else "Meškanie"
         DisruptionSeverity.RESOLVED -> "Podľa CP / obnovené"
         DisruptionSeverity.INFO -> "Mimoriadnosť"
@@ -247,6 +249,10 @@ object DisruptionParser {
             lower.contains("pôjde ako vlak podľa cp") || lower.contains("obnovená") || lower.contains("obnovena") || lower.contains("provoz obnoven") -> DisruptionSeverity.RESOLVED
             lower.contains("odrieknut") || lower.contains("odřeknut") || lower.contains("prerušen") || lower.contains("prerusen") || lower.contains("přerušen") -> DisruptionSeverity.CANCELLED
             lower.contains("náhradnou autobusovou") || lower.contains("nahradnou autobusovou") || lower.contains("náhradní autobus") || lower.contains("výluka") || lower.contains("vyluka") || Regex("""\bnad\b""").containsMatchIn(lower) -> DisruptionSeverity.NAD
+            lower.contains("zmena radenia") || lower.contains("zmenenom raden") || lower.contains("obrátenom raden") || lower.contains("obratenom raden") ||
+                lower.contains("chýba vozeň") || lower.contains("chyba vozen") || lower.contains("bez vozňa") || lower.contains("bez vozna") ||
+                lower.contains("bez reštauračného") || lower.contains("bez restauracneho") || lower.contains("bez 1. triedy") ||
+                lower.contains("změna řazení") || lower.contains("řazení vlaku") -> DisruptionSeverity.COACH_ORDER
             lower.contains("mešk") || lower.contains("mesk") || lower.contains("zpožd") || delayMin != null -> DisruptionSeverity.DELAY
             else -> DisruptionSeverity.INFO
         }
@@ -451,7 +457,7 @@ object DisruptionMatcher {
         return Regex("""(?<![a-z0-9])${Regex.escape(token)}(?![a-z0-9])""").containsMatchIn(haystack)
     }
 
-    private fun endpointMatchesAnyStation(endpoint: String, routeTokens: Set<String>): Boolean {
+    internal fun endpointMatchesAnyStation(endpoint: String, routeTokens: Set<String>): Boolean {
         if (endpoint.length < 3) return false
         return routeTokens.any { st ->
             st == endpoint ||
@@ -573,7 +579,70 @@ object DisruptionMatcher {
         return match(numbers, labels, stopNames, disruptions, nowMs)
     }
 
-    private fun match(
+    /**
+     * Finds the newest active pre-announced DELAY disruption matching any train segment of a live trip.
+     * Enforces a same-day window around nowMs so today's disruption does not prompt for future days.
+     */
+    fun matchPreAnnouncedDelayForSegments(
+        segments: List<LiveSegment>,
+        disruptions: List<TrainDisruption>,
+        nowMs: Long = System.currentTimeMillis()
+    ): PreAnnouncedDelayMatch? {
+        if (segments.isEmpty() || disruptions.isEmpty()) return null
+        val cutoffMs = nowMs - 6 * 60 * 60_000L
+        val candidateDelays = disruptions
+            .filter { d ->
+                d.severity == DisruptionSeverity.DELAY &&
+                    (d.delayMinutes ?: 0) > 0 &&
+                    d.publishedEpochMs >= cutoffMs &&
+                    (d.trainNumbers.isNotEmpty() || d.trainLabels.isNotEmpty())
+            }
+            .sortedByDescending { it.publishedEpochMs }
+        if (candidateDelays.isEmpty()) return null
+
+        for ((idx, seg) in segments.withIndex()) {
+            if (seg.isTransfer) continue
+            if (seg.endEpochMs < nowMs - 30 * 60_000L || seg.startEpochMs > nowMs + 12 * 60 * 60_000L) {
+                continue
+            }
+            val segNumbers = NUM_REGEX.findAll(seg.trainLabel).map { it.value }.toSet()
+            val segLabels = TRAIN_CODE_REGEX.findAll(seg.trainLabel).map { m ->
+                "${m.groupValues[1].uppercase(Locale.ROOT)} ${m.groupValues[2]}"
+            }.toSet()
+            if (segNumbers.isEmpty() && segLabels.isEmpty()) continue
+
+            val matched = candidateDelays.firstOrNull { d ->
+                val dLabels = d.trainLabels
+                    .map { it.uppercase(Locale.ROOT).replace(Regex("""\s+"""), " ").trim() }
+                    .toSet()
+                if (dLabels.isNotEmpty() && segLabels.isNotEmpty()) {
+                    dLabels.any { it in segLabels }
+                } else {
+                    d.trainNumbers.any { it in segNumbers }
+                }
+            }
+            if (matched != null) {
+                val clampedMins = matched.delayMinutes!!.coerceIn(1, LiveTripTimeline.MAX_DELAY_MINUTES)
+                return PreAnnouncedDelayMatch(
+                    segmentIndex = idx,
+                    trainLabel = seg.trainLabel,
+                    delayMinutes = clampedMins,
+                    disruption = matched
+                )
+            }
+        }
+        return null
+    }
+
+    internal fun extractTrainNumbers(trainLabel: String): Set<String> =
+        NUM_REGEX.findAll(trainLabel).map { it.value }.toSet()
+
+    internal fun extractTrainCodes(trainLabel: String): Set<String> =
+        TRAIN_CODE_REGEX.findAll(trainLabel).map { m ->
+            "${m.groupValues[1].uppercase(Locale.ROOT)} ${m.groupValues[2]}"
+        }.toSet()
+
+    internal fun match(
         trainNumbers: Set<String>,
         trainLabels: Set<String>,
         normalizedStops: Set<String>,
@@ -606,11 +675,118 @@ object DisruptionMatcher {
     }
 }
 
+data class PreAnnouncedDelayMatch(
+    val segmentIndex: Int,
+    val trainLabel: String,
+    val delayMinutes: Int,
+    val disruption: TrainDisruption
+)
+
+enum class StopSegmentDisruptionKind {
+    NONE,
+    NAD,
+    CANCELLED,
+    COACH_ORDER,
+    DELAY
+}
+
+data class LegDisruptionOverlay(
+    val disruptions: List<TrainDisruption>,
+    val primaryKind: StopSegmentDisruptionKind,
+    val affectedStopIndices: Set<Int>,
+    val delayMinutes: Int?,
+    val summaryBadge: String
+)
+
+object DisruptionTimelineAnalyzer {
+
+    fun analyzeLeg(
+        legTrainCode: String,
+        stopNames: List<String>,
+        activeStopIndices: Set<Int>,
+        allDisruptions: List<TrainDisruption>,
+        nowMs: Long = System.currentTimeMillis()
+    ): LegDisruptionOverlay? {
+        if (allDisruptions.isEmpty()) return null
+        val numbers = DisruptionMatcher.extractTrainNumbers(legTrainCode)
+        val codes = DisruptionMatcher.extractTrainCodes(legTrainCode)
+        val normStops = stopNames.map(::normalizeSk).filter { it.length >= 4 }.toSet()
+
+        val matched = DisruptionMatcher.match(
+            trainNumbers = numbers,
+            trainLabels = codes,
+            normalizedStops = normStops,
+            disruptions = allDisruptions,
+            nowMs = nowMs
+        ).filter { it.severity != DisruptionSeverity.RESOLVED && it.severity != DisruptionSeverity.INFO }
+
+        if (matched.isEmpty()) return null
+
+        val primary = when {
+            matched.any { it.severity == DisruptionSeverity.CANCELLED } -> StopSegmentDisruptionKind.CANCELLED
+            matched.any { it.severity == DisruptionSeverity.NAD } -> StopSegmentDisruptionKind.NAD
+            matched.any { it.severity == DisruptionSeverity.COACH_ORDER } -> StopSegmentDisruptionKind.COACH_ORDER
+            else -> StopSegmentDisruptionKind.DELAY
+        }
+
+        val normStopList = stopNames.map(::normalizeSk)
+        val affected = LinkedHashSet<Int>()
+        for (d in matched) {
+            if (d.severity != DisruptionSeverity.NAD && d.severity != DisruptionSeverity.CANCELLED) continue
+            val sections = DisruptionMatcher.extractAffectedSections(d.text)
+            for (sec in sections) {
+                val matchedIndices = sec.endpoints.mapNotNull { ep ->
+                    val idx = normStopList.indexOfFirst { st ->
+                        DisruptionMatcher.endpointMatchesAnyStation(ep, setOf(st))
+                    }
+                    idx.takeIf { it >= 0 }
+                }
+                if (matchedIndices.size >= 2) {
+                    val start = matchedIndices.min()
+                    val end = matchedIndices.max()
+                    for (k in start..end) affected.add(k)
+                } else if (matchedIndices.size == 1) {
+                    affected.add(matchedIndices[0])
+                }
+            }
+        }
+        val finalAffected = if (affected.isNotEmpty()) affected else activeStopIndices
+        val topDelay = matched.mapNotNull { it.delayMinutes }.maxOrNull()
+        val topMatch = when (primary) {
+            StopSegmentDisruptionKind.CANCELLED -> matched.first { it.severity == DisruptionSeverity.CANCELLED }
+            StopSegmentDisruptionKind.NAD -> matched.first { it.severity == DisruptionSeverity.NAD }
+            StopSegmentDisruptionKind.COACH_ORDER -> matched.first { it.severity == DisruptionSeverity.COACH_ORDER }
+            else -> matched.first()
+        }
+
+        return LegDisruptionOverlay(
+            disruptions = matched,
+            primaryKind = primary,
+            affectedStopIndices = finalAffected,
+            delayMinutes = topDelay,
+            summaryBadge = topMatch.shortBadge()
+        )
+    }
+}
+
+fun formatDisruptionTimestampSk(
+    epochMs: Long,
+    nowMs: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = ZoneId.of("Europe/Bratislava")
+): String {
+    if (epochMs <= 0L) return ""
+    val zdt = Instant.ofEpochMilli(epochMs).atZone(zoneId)
+    val timeStr = zdt.format(DateTimeFormatter.ofPattern("HH:mm"))
+    val diffMin = ((nowMs - epochMs) / 60_000L).coerceAtLeast(0L)
+    return when {
+        diffMin < 1L -> "práve teraz ($timeStr)"
+        diffMin < 60L -> "pred $diffMin min ($timeStr)"
+        diffMin < 24L * 60L -> "pred ${diffMin / 60L} h ($timeStr)"
+        else -> "${zdt.dayOfMonth}. ${zdt.monthValue}. $timeStr"
+    }
+}
+
 class DisruptionRepository(private val appContext: Context) {
-    @Volatile
-    private var cachedList: List<TrainDisruption> = emptyList()
-    @Volatile
-    private var lastFetchMs: Long = 0L
 
     fun loadSettings(): DisruptionSettings {
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -697,5 +873,9 @@ class DisruptionRepository(private val appContext: Context) {
         private const val KEY_SK_ONLY = "slovakia_only"
         private const val CACHE_TTL_MS = 3 * 60_000L
         private const val MAX_FEED_BYTES = 5 * 1024 * 1024
+        @Volatile
+        private var cachedList: List<TrainDisruption> = emptyList()
+        @Volatile
+        private var lastFetchMs: Long = 0L
     }
 }

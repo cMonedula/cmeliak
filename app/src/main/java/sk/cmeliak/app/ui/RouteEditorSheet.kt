@@ -492,7 +492,7 @@ private fun findAlternativeTrainsForLeg(
     val refSec = if (referenceDepTime.contains(':')) {
         (parseGtfsTimeToSec(referenceDepTime) - 30 * 60).coerceAtLeast(0)
     } else 0
-    val router = CsaRouter(graph)
+    val router = graph.sharedRouter
     return router.search(
         originStopIndex = orig.index,
         destStopIndex = dest.index,

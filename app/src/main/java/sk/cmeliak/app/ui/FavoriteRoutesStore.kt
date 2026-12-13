@@ -15,22 +15,7 @@ class FavoriteRoutesStore(context: Context) {
     private val prefs = context.getSharedPreferences("cmeliak_favorites", Context.MODE_PRIVATE)
 
     fun load(graph: GtfsGraph): List<Pair<Stop, Stop>> {
-        val raw = prefs.getString(KEY_ROUTES, null)
-        if (raw == null) {
-            // Sensible initial defaults on first launch
-            val defaults = listOf(
-                "Zvolen mesto" to "Fiľakovo",
-                "Lučenec" to "Zvolen mesto",
-                "Zvolen mesto" to "Žilina",
-                "Bratislava hl.st." to "Košice"
-            ).mapNotNull { (a, b) ->
-                val sa = graph.stops.firstOrNull { it.name.equals(a, ignoreCase = true) }
-                val sb = graph.stops.firstOrNull { it.name.equals(b, ignoreCase = true) }
-                if (sa != null && sb != null) sa to sb else null
-            }
-            save(defaults)
-            return defaults
-        }
+        val raw = prefs.getString(KEY_ROUTES, null) ?: return emptyList()
 
         return runCatching {
             val arr = JSONArray(raw)

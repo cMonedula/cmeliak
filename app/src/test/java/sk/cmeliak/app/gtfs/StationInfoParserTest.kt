@@ -1,9 +1,12 @@
 package sk.cmeliak.app.gtfs
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 class StationInfoParserTest {
 
@@ -42,5 +45,43 @@ class StationInfoParserTest {
         assertEquals("56", info.parkingSpaces)
         assertTrue(info.platforms.contains("Nástupište 1"))
         assertTrue(info.platforms.contains("Nástupište 2"))
+    }
+
+    @Test
+    fun prunerRemovesExpiredAndExcessStationCacheFilesKeepingNewest() {
+        val dir = Files.createTempDirectory("station_cache_test").toFile()
+        try {
+            val nowMs = 1_700_000_000_000L
+            val expired = File(dir, "100001.json").apply {
+                writeText("{}")
+                setLastModified(nowMs - (31L * 24 * 3600_000L))
+            }
+            val freshOldest = File(dir, "100002.json").apply {
+                writeText("{}")
+                setLastModified(nowMs - 500_000L)
+            }
+            val freshMid = File(dir, "100003.json").apply {
+                writeText("{}")
+                setLastModified(nowMs - 200_000L)
+            }
+            val freshNewest = File(dir, "100004.json").apply {
+                writeText("{}")
+                setLastModified(nowMs - 50_000L)
+            }
+
+            val deleted = StationInfoCachePruner.pruneCacheDir(
+                dir = dir,
+                nowMs = nowMs,
+                maxFiles = 2
+            )
+
+            assertEquals(2, deleted)
+            assertFalse(expired.exists())
+            assertFalse(freshOldest.exists())
+            assertTrue(freshMid.exists())
+            assertTrue(freshNewest.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

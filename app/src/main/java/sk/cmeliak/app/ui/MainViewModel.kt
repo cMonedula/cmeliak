@@ -23,14 +23,21 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.*
+import sk.cmeliak.app.system.AppShortcutsManager
 import sk.cmeliak.app.system.CmeliakBackupManager
 import sk.cmeliak.app.system.CmeliakTicketWidget
+import sk.cmeliak.app.tickets.ExtractedRailCardImport
+import sk.cmeliak.app.tickets.ImportedRailCardBatch
 import sk.cmeliak.app.tickets.MergeSuggestion
 import sk.cmeliak.app.tickets.PendingTicketImport
+import sk.cmeliak.app.tickets.RailCardRepository
 import sk.cmeliak.app.tickets.ResolvedTripGroup
 import sk.cmeliak.app.tickets.RouteOverrideEngine
 import sk.cmeliak.app.tickets.RouteOverrideStore
+import sk.cmeliak.app.tickets.SeatReservationMatcher
+import sk.cmeliak.app.tickets.StoredRailCard
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.tickets.TicketImportAction
 import sk.cmeliak.app.tickets.TicketImportOutcome
@@ -41,17 +48,33 @@ import sk.cmeliak.app.trip.ActiveTripService
 import sk.cmeliak.app.trip.ActiveTripSnapshot
 import sk.cmeliak.app.trip.ActiveTripStateStore
 import sk.cmeliak.app.trip.AutoNowBarScheduler
+import sk.cmeliak.app.trip.CommuterTrainHelper
+import sk.cmeliak.app.trip.CommuterTrainStore
+import sk.cmeliak.app.trip.CommuterTrainSubscription
 import sk.cmeliak.app.trip.DisruptionRepository
 import sk.cmeliak.app.trip.DisruptionSettings
+import sk.cmeliak.app.trip.PersonalStatEvent
+import sk.cmeliak.app.trip.PersonalStatsStore
 import sk.cmeliak.app.trip.LiveNotificationPrefs
 import sk.cmeliak.app.trip.LiveTripTimeline
 import sk.cmeliak.app.trip.MissedConnectionAlert
+import sk.cmeliak.app.trip.PreAnnouncedDelayMatch
+import sk.cmeliak.app.trip.ScheduledTripAlarm
 import sk.cmeliak.app.trip.SmartDelayPrefs
 import sk.cmeliak.app.trip.TrainDisruption
+import sk.cmeliak.app.trip.TripAlarmKind
+import sk.cmeliak.app.trip.TripAlarmReceiver
+import sk.cmeliak.app.trip.TripAlarmStore
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.webview.ZsskAccountStatus
+import sk.cmeliak.app.webview.ZsskAgeCategory
 import sk.cmeliak.app.webview.ZsskCredentialStore
 import sk.cmeliak.app.webview.ZsskCredentials
+import sk.cmeliak.app.webview.ZsskDiscountPreference
+import sk.cmeliak.app.webview.ZsskShopPrefillPayload
+import sk.cmeliak.app.webview.ZsskTicketPreferences
+import sk.cmeliak.app.webview.ZsskTicketPreferencesStore
+import sk.cmeliak.app.webview.ZsskWebCacheCleaner
 import java.io.InputStream
 import java.time.Instant
 import java.time.LocalDate
@@ -80,6 +103,10 @@ data class MainUiState(
     val isLoadingGtfs: Boolean = true,
     val isUpdatingGtfs: Boolean = false,
     val feedInfoText: String = "",
+    val czechRailEnabled: Boolean = false,
+    val isUpdatingCzechGtfs: Boolean = false,
+    val czechFeedInfoText: String = "",
+    val blockAutoGtfsUpdateOnMobileData: Boolean = true,
     val origin: Stop? = null,
     val viaStop: Stop? = null,
     val destination: Stop? = null,
@@ -92,9 +119,12 @@ data class MainUiState(
     val returnDepartureSec: Int = shiftSearchDateTime(selectedDate, departureSec, 180).second,
     val discountProfile: ZsskDiscountProfile = ZsskDiscountProfile.STANDARD,
     val quickRoutes: List<Pair<Stop, Stop>> = emptyList(),
+    val recentStops: List<Stop> = emptyList(),
     val lastSearchResult: SearchResult? = null,
     val lastReturnSearchResult: SearchResult? = null,
     val tickets: List<StoredTicket> = emptyList(),
+    val railCards: List<StoredRailCard> = emptyList(),
+    val commuterTrains: List<CommuterTrainSubscription> = emptyList(),
     val pendingImports: List<PendingTicketImport> = emptyList(),
     val tripGroups: List<ResolvedTripGroup> = emptyList(),
     val mergeSuggestion: MergeSuggestion? = null,
@@ -104,7 +134,9 @@ data class MainUiState(
     val canAdjustNowBarDelay: Boolean = false,
     val activeTripSnapshot: ActiveTripSnapshot? = null,
     val missedConnectionAlert: MissedConnectionAlert? = null,
+    val preAnnouncedDelayPrompt: PreAnnouncedDelayMatch? = null,
     val pendingOverlapPrompt: PendingRouteEditRequest? = null,
+    val railNetworkReady: Boolean = false,
     val autoPinNowBar: Boolean = false,
     val smartDelayGpsEnabled: Boolean = false,
     val smartDelayAllowInPowerSave: Boolean = false,
@@ -115,26 +147,38 @@ data class MainUiState(
     val lockscreenPublicNowBar: Boolean = false,
     val showCarrierLinkInNowBar: Boolean = true,
     val showHeaderZsskButton: Boolean = true,
+    val showWebShopTab: Boolean = true,
+    val showPerLegAlarmButtons: Boolean = true,
     val zsskAccountStatus: ZsskAccountStatus = ZsskAccountStatus(),
-    val webShopPrefillJourney: Journey? = null,
+    val zsskTicketPrefs: ZsskTicketPreferences = ZsskTicketPreferences(),
+    val webShopPrefill: ZsskShopPrefillPayload? = null,
     val disruptionSettings: DisruptionSettings = DisruptionSettings(),
-    val disruptions: List<TrainDisruption> = emptyList()
+    val disruptions: List<TrainDisruption> = emptyList(),
+    val activeAlarms: List<ScheduledTripAlarm> = emptyList(),
+    val personalStatsEnabled: Boolean = false,
+    val personalStatsEvents: List<PersonalStatEvent> = emptyList()
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val gtfsRepo = GtfsRepository(app)
     val ticketRepo = TicketRepository(app)
+    private val railCardRepo = RailCardRepository(app)
+    private val commuterTrainStore = CommuterTrainStore(app)
+    private val stationHistoryStore = StationHistoryStore(app)
     private val credentialStore = ZsskCredentialStore(app)
+    private val zsskTicketPrefsStore = ZsskTicketPreferencesStore(app)
     private val favoritesStore = FavoriteRoutesStore(app)
     private val disruptionRepo = DisruptionRepository(app)
     val routeOverrideStore = RouteOverrideStore(app)
 
     private var pendingAltSearch: Triple<String, String, Long>? = null
+    private var pendingFavoriteRouteIds: Pair<String, String>? = null
     private var rawQuickRoutes: List<Pair<Stop, Stop>> = emptyList()
     private var lastKnownCoords: Pair<Double, Double>? = null
     private var hasSyncedTicketsOnce = false
 
+    @Volatile
     private var timetableSet: GtfsTimetableSet? = null
 
     private val graph: GtfsGraph?
@@ -173,7 +217,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             val accountStatus = withContext(Dispatchers.IO) { credentialStore.loadStatus() }
+            val loadedTicketPrefs = withContext(Dispatchers.IO) { zsskTicketPrefsStore.load() }
             val loadedDisruptionSettings = withContext(Dispatchers.IO) { disruptionRepo.loadSettings() }
+            withContext(Dispatchers.IO) { TripAlarmReceiver.rescheduleAllPendingAlarms(app) }
             val autoPin = AutoNowBarScheduler.isEnabled(app)
             val smartDelay = SmartDelayPrefs.isEnabled(app)
             val smartDelayAllowPowerSave = SmartDelayPrefs.isAllowInPowerSave(app)
@@ -185,9 +231,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val lockPublic = LiveNotificationPrefs.isLockscreenPublic(app)
             val showCarrierLink = LiveNotificationPrefs.isShowCarrierLink(app)
             val showHeaderZssk = AppUiStyle.isShowHeaderZsskButton(app)
+            val showWebShop = AppUiStyle.isShowWebShopTab(app)
+            val showPerLegAlarm = AppUiStyle.isShowPerLegAlarmButtons(app)
+            val blockMobileAutoGtfs = gtfsRepo.isBlockAutoUpdateOnMobileData()
+            val personalStatsOn = PersonalStatsStore.isEnabled(app)
+            val personalEvents = withContext(Dispatchers.IO) { PersonalStatsStore.loadEvents(app) }
             _uiState.update {
                 it.copy(
                     zsskAccountStatus = accountStatus,
+                    zsskTicketPrefs = loadedTicketPrefs,
                     disruptionSettings = loadedDisruptionSettings,
                     autoPinNowBar = autoPin,
                     smartDelayGpsEnabled = smartDelay,
@@ -199,7 +251,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     discountProfile = discount,
                     lockscreenPublicNowBar = lockPublic,
                     showCarrierLinkInNowBar = showCarrierLink,
-                    showHeaderZsskButton = showHeaderZssk
+                    showHeaderZsskButton = showHeaderZssk,
+                    showWebShopTab = showWebShop,
+                    showPerLegAlarmButtons = showPerLegAlarm,
+                    blockAutoGtfsUpdateOnMobileData = blockMobileAutoGtfs,
+                    personalStatsEnabled = personalStatsOn,
+                    personalStatsEvents = personalEvents
                 )
             }
             viewModelScope.launch {
@@ -229,6 +286,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             syncActiveTripNotificationState()
             viewModelScope.launch {
+                TripAlarmStore.activeAlarms.collect { alarms ->
+                    _uiState.update { it.copy(activeAlarms = alarms) }
+                }
+            }
+            viewModelScope.launch {
                 ActiveTripService.liveDelayMinutes.collect { mins ->
                     _uiState.update { it.copy(nowBarDelayMinutes = mins) }
                 }
@@ -243,29 +305,78 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _uiState.update { it.copy(missedConnectionAlert = alert) }
                 }
             }
+            viewModelScope.launch {
+                ActiveTripService.preAnnouncedDelayPrompt.collect { prompt ->
+                    _uiState.update { it.copy(preAnnouncedDelayPrompt = prompt) }
+                }
+            }
+            viewModelScope.launch(Dispatchers.IO) {
+                if (RailTrackNetwork.load(app) != null) {
+                    _uiState.update { it.copy(railNetworkReady = true) }
+                }
+            }
             refreshDisruptions(force = false)
+
+            val loadedCommuter = withContext(Dispatchers.IO) { commuterTrainStore.loadAll() }
+            lastKnownCoords = readLastKnownCoordsSilent(app)
+
+            val twoStageCz = gtfsRepo.isCzechRailEnabled() && gtfsRepo.hasDownloadedCzechRail()
+            if (twoStageCz) {
+                val skSet = gtfsRepo.ensureLoadedSkOnly()
+                timetableSet = skSet
+                val skGraph = skSet.forDate(LocalDate.now()).graph
+                rawQuickRoutes = withContext(Dispatchers.IO) { favoritesStore.load(skGraph) }
+                val skRecent = withContext(Dispatchers.IO) { stationHistoryStore.load(skGraph) }
+                _uiState.update {
+                    it.copy(
+                        isLoadingGtfs = false,
+                        feedInfoText = skSet.formatFeedInfoText(updatedJustNow = false),
+                        czechRailEnabled = true,
+                        czechFeedInfoText = "Načítavam český grafikon…",
+                        origin = null,
+                        destination = null,
+                        quickRoutes = displayedQuickRoutes(),
+                        recentStops = skRecent,
+                        commuterTrains = loadedCommuter
+                    )
+                }
+            }
 
             val loadedSet = gtfsRepo.ensureLoadedSet()
             timetableSet = loadedSet
+            ticketRepo.freezeTicketsWithTimetableSet(loadedSet)
             val g = loadedSet.forDate(LocalDate.now()).graph
 
             val savedFavs = withContext(Dispatchers.IO) { favoritesStore.load(g) }
             rawQuickRoutes = savedFavs
-            lastKnownCoords = readLastKnownCoordsSilent(app)
+            val savedRecentStops = withContext(Dispatchers.IO) { stationHistoryStore.load(g) }
 
+            val czEnabled = gtfsRepo.isCzechRailEnabled()
             // Leave origin and destination empty by default on startup
             _uiState.update {
                 it.copy(
                     isLoadingGtfs = false,
                     feedInfoText = loadedSet.formatFeedInfoText(updatedJustNow = false),
-                    origin = null,
-                    destination = null,
-                    quickRoutes = displayedQuickRoutes()
+                    czechRailEnabled = czEnabled,
+                    czechFeedInfoText = loadedSet.formatCzechFeedInfoText(czEnabled),
+                    origin = it.origin.takeIf { o -> twoStageCz && o != null },
+                    destination = it.destination.takeIf { d -> twoStageCz && d != null },
+                    quickRoutes = displayedQuickRoutes(),
+                    recentStops = savedRecentStops,
+                    commuterTrains = loadedCommuter
                 )
             }
+            if (twoStageCz) {
+                runSearch()
+            }
+            AppShortcutsManager.refresh(getApplication(), _uiState.value.tickets, displayedQuickRoutes())
             // Re-resolve trip groups now that GTFS is loaded so exact arrival->departure layovers are computed
             refreshTicketsAndGroups()
             refreshDisruptions(force = false)
+            pendingFavoriteRouteIds?.let { (origId, destId) ->
+                pendingFavoriteRouteIds = null
+                openFavoriteRouteByIds(origId, destId)
+            }
             pendingAltSearch?.let { (origName, destName, depMs) ->
                 pendingAltSearch = null
                 prefillAlternativeConnection(origName, destName, depMs)
@@ -280,20 +391,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun refreshTicketsAndGroups() {
+        val currentSet = timetableSet
+        if (currentSet != null) {
+            ticketRepo.freezeTicketsWithTimetableSet(currentSet)
+        }
         val loadedTickets = ticketRepo.listTickets()
+        val loadedCards = railCardRepo.listCards()
         val pending = ticketRepo.listPendingImports()
         val rawGroups = ticketRepo.listTripGroups()
+        val personalStatsOn = PersonalStatsStore.isEnabled(getApplication())
+        val personalEvents = withContext(Dispatchers.IO) { PersonalStatsStore.loadEvents(getApplication()) }
         val byId = loadedTickets.associateBy { it.id }
-        val resolved = rawGroups.mapNotNull { grp ->
-            val resolvedTickets = grp.ticketIds.mapNotNull { byId[it] }
-                .sortedBy { it.departureEpochMillis }
-            if (resolvedTickets.size < 2) return@mapNotNull null
+        val resolved = withContext(Dispatchers.Default) {
+            rawGroups.mapNotNull { grp ->
+                val resolvedTickets = grp.ticketIds.mapNotNull { byId[it] }
+                    .sortedBy { it.departureEpochMillis }
+                if (resolvedTickets.size < 2) return@mapNotNull null
 
-            val layovers = (0 until resolvedTickets.lastIndex).map { idx ->
-                val pairGraph = graphForTickets(listOf(resolvedTickets[idx], resolvedTickets[idx + 1]))
-                computeTicketLayoverMinutes(resolvedTickets[idx], resolvedTickets[idx + 1], pairGraph)
+                val layovers = (0 until resolvedTickets.lastIndex).map { idx ->
+                    val pairGraph = graphForTickets(listOf(resolvedTickets[idx], resolvedTickets[idx + 1]))
+                    computeTicketLayoverMinutes(resolvedTickets[idx], resolvedTickets[idx + 1], pairGraph)
+                }
+                ResolvedTripGroup(grp, resolvedTickets, layovers)
             }
-            ResolvedTripGroup(grp, resolvedTickets, layovers)
         }
         val groupedIds = resolved.flatMap { it.tickets.map { t -> t.id } }.toSet()
         val standalone = loadedTickets.filterNot { it.id in groupedIds }
@@ -302,22 +422,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val prev = _uiState.value
         val changed = !hasSyncedTicketsOnce ||
             loadedTickets != prev.tickets ||
+            loadedCards != prev.railCards ||
             pending != prev.pendingImports ||
             resolved != prev.tripGroups ||
-            suggestion != prev.mergeSuggestion
+            suggestion != prev.mergeSuggestion ||
+            personalStatsOn != prev.personalStatsEnabled ||
+            personalEvents != prev.personalStatsEvents
         hasSyncedTicketsOnce = true
 
         if (changed) {
             _uiState.update {
                 it.copy(
                     tickets = loadedTickets,
+                    railCards = loadedCards,
                     pendingImports = pending,
                     tripGroups = resolved,
-                    mergeSuggestion = suggestion
+                    mergeSuggestion = suggestion,
+                    personalStatsEnabled = personalStatsOn,
+                    personalStatsEvents = personalEvents
                 )
             }
             AutoNowBarScheduler.scheduleNext(getApplication(), loadedTickets, resolved)
             CmeliakTicketWidget.refreshAll(getApplication())
+            AppShortcutsManager.refresh(getApplication(), loadedTickets, displayedQuickRoutes())
         }
     }
 
@@ -349,7 +476,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         second: StoredTicket,
         graph: GtfsGraph?
     ): Int? {
-        if (graph != null) {
+        if (graph != null || (first.frozenRoute != null && second.frozenRoute != null)) {
             val firstModel = ItineraryBuilder.fromTickets(listOf(first), graph)
             val secondModel = ItineraryBuilder.fromTickets(listOf(second), graph)
             val firstArrStr = firstModel.legs.lastOrNull()?.arrTime.orEmpty()
@@ -475,16 +602,54 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectOrigin(stop: Stop) {
         _uiState.update { it.copy(origin = stop) }
+        recordRecentStop(stop)
         runSearch()
     }
 
     fun selectViaStop(stop: Stop?) {
         _uiState.update { it.copy(viaStop = stop) }
+        if (stop != null) recordRecentStop(stop)
         runSearch()
     }
 
     fun selectDestination(stop: Stop) {
         _uiState.update { it.copy(destination = stop) }
+        recordRecentStop(stop)
+        runSearch()
+    }
+
+    private fun recordRecentStop(stop: Stop) {
+        val g = graph ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = stationHistoryStore.record(stop, g)
+            _uiState.update { it.copy(recentStops = updated) }
+        }
+    }
+
+    fun clearRecentStops() {
+        viewModelScope.launch(Dispatchers.IO) {
+            stationHistoryStore.clear()
+            _uiState.update { it.copy(recentStops = emptyList()) }
+        }
+        _snackbarEvents.tryEmit("História hľadaných staníc vymazaná.")
+    }
+
+    fun openFavoriteRouteByIds(originId: String, destId: String) {
+        val g = graph
+        if (g == null) {
+            pendingFavoriteRouteIds = originId to destId
+            return
+        }
+        val o = g.stopIdToIndex[originId]?.let { g.stops.getOrNull(it) } ?: return
+        val d = g.stopIdToIndex[destId]?.let { g.stops.getOrNull(it) } ?: return
+        _uiState.update {
+            it.copy(
+                origin = o,
+                destination = d,
+                viaStop = null,
+                searchByArrival = false
+            )
+        }
         runSearch()
     }
 
@@ -543,6 +708,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             favoritesStore.save(updated)
             CmeliakTicketWidget.refreshAll(getApplication())
+            AppShortcutsManager.refresh(getApplication(), _uiState.value.tickets, displayedQuickRoutes())
         }
         _snackbarEvents.tryEmit("Trasa ${o.name} → ${d.name} pridaná medzi obľúbené.")
     }
@@ -557,11 +723,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             favoritesStore.save(updated)
             CmeliakTicketWidget.refreshAll(getApplication())
+            AppShortcutsManager.refresh(getApplication(), _uiState.value.tickets, displayedQuickRoutes())
         }
     }
 
     fun setWebShopPrefill(journey: Journey) {
-        _uiState.update { it.copy(webShopPrefillJourney = journey) }
+        _uiState.update { st ->
+            st.copy(
+                webShopPrefill = ZsskShopPrefillPayload(
+                    journey = journey,
+                    viaStopName = st.viaStop?.name,
+                    searchByArrival = st.searchByArrival,
+                    filters = st.searchFilters,
+                    returnTripEnabled = st.returnTripEnabled,
+                    returnDate = st.returnDate,
+                    returnDepartureSec = st.returnDepartureSec,
+                    ticketPrefs = st.zsskTicketPrefs
+                )
+            )
+        }
+    }
+
+    fun updateZsskTicketPrefs(prefs: ZsskTicketPreferences) {
+        zsskTicketPrefsStore.save(prefs)
+        _uiState.update { st ->
+            st.copy(
+                zsskTicketPrefs = prefs,
+                webShopPrefill = st.webShopPrefill?.copy(ticketPrefs = prefs)
+            )
+        }
     }
 
     fun shiftDateDays(deltaDays: Long) {
@@ -814,10 +1004,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     .firstOrNull { it.group.id == created.id }
                     ?.tickets
                     .orEmpty()
-                val ticketGraph = graphForTickets(mergedTickets)
-                val overlap = RouteOverrideEngine.detectOverlap(mergedTickets, ticketGraph)
-                if (overlap != null && mergedTickets.size >= 2) {
-                    val baseModel = ItineraryBuilder.fromTickets(mergedTickets, ticketGraph)
+                val overlapResult = withContext(Dispatchers.Default) {
+                    val ticketGraph = graphForTickets(mergedTickets)
+                    val overlap = RouteOverrideEngine.detectOverlap(mergedTickets, ticketGraph)
+                    if (overlap != null && mergedTickets.size >= 2) {
+                        overlap to ItineraryBuilder.fromTickets(mergedTickets, ticketGraph)
+                    } else null
+                }
+                if (overlapResult != null) {
+                    val (overlap, baseModel) = overlapResult
                     val routeKey = RouteOverrideStore.routeKeyForTickets(mergedTickets)
                     _uiState.update {
                         it.copy(
@@ -909,9 +1104,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 nowBarDelayTrainLabel = null,
                 canAdjustNowBarDelay = false,
                 activeTripSnapshot = null,
-                missedConnectionAlert = null
+                missedConnectionAlert = null,
+                preAnnouncedDelayPrompt = null
             )
         }
+    }
+
+    fun dismissPreAnnouncedDelayPrompt(context: Context) {
+        ActiveTripService.clearPreAnnouncedDelayPrompt()
+        runCatching {
+            context.startService(
+                Intent(context, ActiveTripService::class.java).apply {
+                    action = ActiveTripService.ACTION_DISMISS_DELAY_SUGGESTION
+                }
+            )
+        }
+        _uiState.update { it.copy(preAnnouncedDelayPrompt = null) }
     }
 
     fun stopPinnedJourney(context: Context) {
@@ -967,6 +1175,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun clearWebShopCache() {
+        viewModelScope.launch {
+            val freed = ZsskWebCacheCleaner.clearWebViewHttpCache(getApplication())
+            val msg = if (freed > 0L) {
+                "Cache e-shopu vyčistená (uvoľnených ${ZsskWebCacheCleaner.formatBytesSk(freed)}). Prihlásenie ostalo zachované."
+            } else {
+                "Cache e-shopu vyčistená. Prihlásenie ostalo zachované."
+            }
+            _snackbarEvents.tryEmit(msg)
+        }
+    }
+
     fun importTicketFromUri(uri: Uri) {
         importTicketsFromUris(listOf(uri))
     }
@@ -975,23 +1195,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
             val allOutcomes = ArrayList<TicketImportOutcome>()
+            val cardBatches = ArrayList<ImportedRailCardBatch>()
             var savedPending = false
             for (u in uris) {
+                val cardBatch = railCardRepo.tryImportCustomerCardPdfFromUri(u)
+                if (cardBatch != null) {
+                    cardBatches.add(cardBatch)
+                    continue
+                }
                 val res = ticketRepo.importFromUriDetailed(u, source = "Importovaný súbor")
                 allOutcomes.addAll(res.outcomes)
                 if (res.savedPendingFile != null) savedPending = true
             }
             refreshTicketsAndGroups()
-            if (allOutcomes.isNotEmpty()) {
-                _snackbarEvents.tryEmit(formatImportSummary(allOutcomes, fromShop = false))
-            } else if (savedPending) {
-                _snackbarEvents.tryEmit(
-                    "Aztec kód sa zatiaľ nepodarilo prečítať. Súbor ostal v dočasnom úložisku na opätovné spracovanie."
-                )
-            } else {
-                _snackbarEvents.tryEmit("V súbore sa nepodarilo nájsť platný ZSSK Aztec kód.")
+            val cardMsg = formatImportedRailCardSummary(cardBatches)
+            when {
+                cardMsg != null && allOutcomes.isNotEmpty() -> {
+                    _snackbarEvents.tryEmit("$cardMsg ${formatImportSummary(allOutcomes, fromShop = false)}")
+                }
+                cardMsg != null -> {
+                    _snackbarEvents.tryEmit(cardMsg)
+                }
+                allOutcomes.isNotEmpty() -> {
+                    _snackbarEvents.tryEmit(formatImportSummary(allOutcomes, fromShop = false))
+                }
+                savedPending -> {
+                    _snackbarEvents.tryEmit(
+                        "Kód lístka sa zatiaľ nepodarilo prečítať. Súbor ostal v dočasnom úložisku na opätovné spracovanie."
+                    )
+                }
+                else -> {
+                    _snackbarEvents.tryEmit("V súbore sa nepodarilo nájsť platný kód lístka (Aztec / QR).")
+                }
             }
         }
+    }
+
+    private fun formatImportedRailCardSummary(batches: List<ImportedRailCardBatch>): String? {
+        if (batches.isEmpty()) return null
+        if (batches.size == 1) {
+            val b = batches.first()
+            val passVerb = if (b.passUpdated) "aktualizovaný" else "uložený"
+            val acctPart = b.accountCard?.let { " aj ZSSK konto ${it.cardNumber}" }.orEmpty()
+            return "Preukaz ${b.passCard.cardNumber} $passVerb$acctPart."
+        }
+        return "Načítané ${batches.size} zákaznícke preukazy."
     }
 
     fun exportBackupToUri(uri: Uri) {
@@ -1000,7 +1248,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 context = getApplication(),
                 uri = uri,
                 ticketRepo = ticketRepo,
-                favoritesStore = favoritesStore
+                favoritesStore = favoritesStore,
+                railCardRepo = railCardRepo,
+                commuterTrainStore = commuterTrainStore
             )
             res.onSuccess { count ->
                 _snackbarEvents.tryEmit("Záloha uložená ($count lístkov, obľúbené trasy a nastavenia).")
@@ -1016,16 +1266,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 context = getApplication(),
                 uri = uri,
                 ticketRepo = ticketRepo,
-                favoritesStore = favoritesStore
+                favoritesStore = favoritesStore,
+                railCardRepo = railCardRepo,
+                commuterTrainStore = commuterTrainStore
             )
             res.onSuccess { summary ->
                 refreshTicketsAndGroups()
+                val restoredCommuter = withContext(Dispatchers.IO) { commuterTrainStore.loadAll() }
                 val g = graph
                 val favs = if (g != null) withContext(Dispatchers.IO) { favoritesStore.load(g) } else rawQuickRoutes
                 rawQuickRoutes = favs
+                val restoredPersonalOn = PersonalStatsStore.isEnabled(getApplication())
+                val restoredPersonalEvents = withContext(Dispatchers.IO) { PersonalStatsStore.loadEvents(getApplication()) }
                 _uiState.update {
                     it.copy(
                         quickRoutes = displayedQuickRoutes(),
+                        commuterTrains = restoredCommuter,
                         discountProfile = ZsskDiscountProfile.load(getApplication()),
                         autoPinNowBar = AutoNowBarScheduler.isEnabled(getApplication()),
                         smartDelayGpsEnabled = SmartDelayPrefs.isEnabled(getApplication()),
@@ -1036,7 +1292,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         smartDelayMinDelayMinutes = SmartDelayPrefs.getMinDelayMinutes(getApplication()),
                         lockscreenPublicNowBar = LiveNotificationPrefs.isLockscreenPublic(getApplication()),
                         showCarrierLinkInNowBar = LiveNotificationPrefs.isShowCarrierLink(getApplication()),
-                        showHeaderZsskButton = AppUiStyle.isShowHeaderZsskButton(getApplication())
+                        showHeaderZsskButton = AppUiStyle.isShowHeaderZsskButton(getApplication()),
+                        showWebShopTab = AppUiStyle.isShowWebShopTab(getApplication()),
+                        showPerLegAlarmButtons = AppUiStyle.isShowPerLegAlarmButtons(getApplication()),
+                        blockAutoGtfsUpdateOnMobileData = gtfsRepo.isBlockAutoUpdateOnMobileData(),
+                        personalStatsEnabled = restoredPersonalOn,
+                        personalStatsEvents = restoredPersonalEvents
                     )
                 }
                 CmeliakTicketWidget.refreshAll(getApplication())
@@ -1129,7 +1390,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val t = outcome.ticket
             val tc = t.documentNumber.takeIf { it.isNotBlank() }?.let { "TČ $it" } ?: "„${t.title}“"
             return when (outcome.action) {
-                TicketImportAction.ADDED -> if (fromShop) {
+                TicketImportAction.ADDED -> if (t.isSeatReservation) {
+                    val isUnpaired = SeatReservationMatcher.isUnpairedSeatReservation(
+                        ticket = t,
+                        allTickets = _uiState.value.tickets,
+                        groups = _uiState.value.tripGroups.map { it.group }
+                    )
+                    if (isUnpaired) {
+                        "Miestenka „${t.title}“ uložená – zatiaľ bez priradeného cestovného lístka."
+                    } else {
+                        "Miestenka „${t.title}“ uložená a spárovaná s cestovným lístkom."
+                    }
+                } else if (fromShop) {
                     "Lístok „${t.title}“ automaticky naparsovaný z e-shopu."
                 } else {
                     "Lístok „${t.title}“ naparsovaný a uložený offline."
@@ -1160,9 +1432,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_uiState.value.isUpdatingGtfs) return
         viewModelScope.launch {
             _uiState.update { it.copy(isUpdatingGtfs = true) }
-            val result = gtfsRepo.updateFromZsrOfficial()
+            val result = gtfsRepo.updateFromZsrOfficial(origin = GtfsUpdateOrigin.MANUAL)
             result.onSuccess { res ->
                 timetableSet = res.timetableSet
+                ticketRepo.freezeTicketsWithTimetableSet(res.timetableSet)
                 val activeGraph = res.timetableSet.forDate(LocalDate.now()).graph
                 val savedFavs = withContext(Dispatchers.IO) { favoritesStore.load(activeGraph) }
                 rawQuickRoutes = savedFavs
@@ -1170,6 +1443,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(
                         isUpdatingGtfs = false,
                         feedInfoText = res.timetableSet.formatFeedInfoText(updatedJustNow = true),
+                        czechFeedInfoText = res.timetableSet.formatCzechFeedInfoText(gtfsRepo.isCzechRailEnabled()),
                         quickRoutes = displayedQuickRoutes()
                     )
                 }
@@ -1191,6 +1465,118 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setCzechRailEnabled(enabled: Boolean) {
+        if (_uiState.value.isUpdatingCzechGtfs) return
+        if (enabled) {
+            viewModelScope.launch {
+                _uiState.update {
+                    it.copy(
+                        czechRailEnabled = true,
+                        isUpdatingCzechGtfs = true,
+                        czechFeedInfoText = "Sťahujem a filtrujem české železnice…"
+                    )
+                }
+                applyCzechRailUpdateResult(gtfsRepo.updateCzechRailFromTangero(origin = GtfsUpdateOrigin.MANUAL))
+            }
+        } else {
+            viewModelScope.launch {
+                val pureSkSet = gtfsRepo.disableAndClearCzechRail()
+                timetableSet = pureSkSet
+                val activeGraph = pureSkSet.forDate(LocalDate.now()).graph
+                val savedFavs = withContext(Dispatchers.IO) { favoritesStore.load(activeGraph) }
+                rawQuickRoutes = savedFavs
+                val savedRecentStops = withContext(Dispatchers.IO) { stationHistoryStore.load(activeGraph) }
+                _uiState.update { st ->
+                    val nextOrigin = st.origin?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                    val nextDest = st.destination?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                    val nextVia = st.viaStop?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                    st.copy(
+                        czechRailEnabled = false,
+                        isUpdatingCzechGtfs = false,
+                        feedInfoText = pureSkSet.formatFeedInfoText(updatedJustNow = false),
+                        czechFeedInfoText = pureSkSet.formatCzechFeedInfoText(false),
+                        origin = nextOrigin,
+                        destination = nextDest,
+                        viaStop = nextVia,
+                        quickRoutes = displayedQuickRoutes(),
+                        recentStops = savedRecentStops,
+                        lastSearchResult = if (nextOrigin != null && nextDest != null) st.lastSearchResult else null,
+                        lastReturnSearchResult = if (nextOrigin != null && nextDest != null) st.lastReturnSearchResult else null
+                    )
+                }
+                refreshTicketsAndGroups()
+                CmeliakTicketWidget.refreshAll(getApplication())
+                runSearch()
+                _snackbarEvents.tryEmit("Český grafikon bol vypnutý a odstránený zo zariadenia.")
+            }
+        }
+    }
+
+    fun updateCzechRailGtfs() {
+        if (_uiState.value.isUpdatingCzechGtfs || !gtfsRepo.isCzechRailEnabled()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingCzechGtfs = true) }
+            applyCzechRailUpdateResult(gtfsRepo.updateCzechRailFromTangero(origin = GtfsUpdateOrigin.MANUAL))
+        }
+    }
+
+    fun setBlockAutoGtfsUpdateOnMobileData(enabled: Boolean) {
+        gtfsRepo.setBlockAutoUpdateOnMobileData(enabled)
+        _uiState.update { it.copy(blockAutoGtfsUpdateOnMobileData = enabled) }
+        _snackbarEvents.tryEmit(
+            if (enabled) "Samovoľné aktualizácie grafikonov na mobilných dátach sú vypnuté."
+            else "Automatické aktualizácie grafikonov na dátach sú povolené."
+        )
+    }
+
+    private suspend fun applyCzechRailUpdateResult(result: Result<sk.cmeliak.app.gtfs.GtfsUpdateResult>) {
+        result.onSuccess { res ->
+            timetableSet = res.timetableSet
+            ticketRepo.freezeTicketsWithTimetableSet(res.timetableSet)
+            val activeGraph = res.timetableSet.forDate(LocalDate.now()).graph
+            val savedFavs = withContext(Dispatchers.IO) { favoritesStore.load(activeGraph) }
+            rawQuickRoutes = savedFavs
+            val savedRecentStops = withContext(Dispatchers.IO) { stationHistoryStore.load(activeGraph) }
+            val czEnabled = gtfsRepo.isCzechRailEnabled()
+            _uiState.update {
+                it.copy(
+                    czechRailEnabled = czEnabled,
+                    isUpdatingCzechGtfs = false,
+                    feedInfoText = res.timetableSet.formatFeedInfoText(updatedJustNow = false),
+                    czechFeedInfoText = res.timetableSet.formatCzechFeedInfoText(czEnabled),
+                    quickRoutes = displayedQuickRoutes(),
+                    recentStops = savedRecentStops
+                )
+            }
+            refreshTicketsAndGroups()
+            CmeliakTicketWidget.refreshAll(getApplication())
+            runSearch()
+            val snackbarMsg = if (res.stagedAsUpcoming) {
+                val upStart = formatGtfsYmdSk(res.downloadedGraph.feedStartDate)
+                val upEnd = formatGtfsYmdSk(res.downloadedGraph.feedEndDate)
+                "Nový český grafikon (platný od $upStart do $upEnd) bol pripravený do pamäte; aktuálny ostáva zachovaný."
+            } else {
+                val endDisplay = formatGtfsYmdSk(res.downloadedGraph.feedEndDate)
+                "Český železničný grafikon stiahnutý (${res.downloadedGraph.stops.size} staníc, platný do $endDisplay)."
+            }
+            _snackbarEvents.tryEmit(snackbarMsg)
+        }.onFailure { err ->
+            if (!gtfsRepo.hasDownloadedCzechRail()) {
+                gtfsRepo.setCzechRailEnabledPref(false)
+            }
+            val czEnabled = gtfsRepo.isCzechRailEnabled()
+            _uiState.update {
+                it.copy(
+                    czechRailEnabled = czEnabled,
+                    isUpdatingCzechGtfs = false,
+                    czechFeedInfoText = timetableSet?.formatCzechFeedInfoText(czEnabled)
+                        ?: if (czEnabled) "Zapnuté • čaká na stiahnutie" else "Vypnuté • zapnutím sa stiahne český železničný grafikon"
+                )
+            }
+            _snackbarEvents.tryEmit("Stiahnutie českého grafikonu zlyhalo: ${err.message ?: "skontroluj pripojenie"}")
+        }
+    }
+
     fun setAutoPinNowBar(enabled: Boolean) {
         AutoNowBarScheduler.setEnabled(getApplication(), enabled)
         _uiState.update { it.copy(autoPinNowBar = enabled) }
@@ -1201,6 +1587,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             _snackbarEvents.tryEmit("Auto-pripnutie Now Bar vypnuté.")
         }
+    }
+
+    fun refreshAutoNowBarSchedule() {
+        val app = getApplication<Application>()
+        if (!AutoNowBarScheduler.isEnabled(app)) return
+        val st = _uiState.value
+        AutoNowBarScheduler.scheduleNext(app, st.tickets, st.tripGroups)
     }
 
     fun setSmartDelayGpsEnabled(enabled: Boolean): Boolean {
@@ -1287,6 +1680,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun refreshActiveAlarms() {
+        val app = getApplication<Application>()
+        val active = TripAlarmStore.loadActive(app)
+        if (active.isNotEmpty() && TripAlarmReceiver.canScheduleExactAlarms(app)) {
+            TripAlarmReceiver.rescheduleAllPendingAlarms(app)
+        }
+    }
+
+    fun cancelTripAlarm(alarm: ScheduledTripAlarm) {
+        TripAlarmReceiver.cancelAlarm(getApplication(), alarm.id)
+        _snackbarEvents.tryEmit(
+            when (alarm.kind) {
+                TripAlarmKind.ARRIVAL_WAKEUP -> "Výstupový budík zrušený."
+                TripAlarmKind.DEPARTURE_REMINDER -> "Upozornenie pred odchodom zrušené."
+            }
+        )
+    }
+
+    fun cancelAllTripAlarms() {
+        TripAlarmReceiver.cancelAllAlarms(getApplication())
+        _snackbarEvents.tryEmit("Všetky budíky a upozornenia boli zrušené.")
+    }
+
+    fun setPersonalStatsEnabled(enabled: Boolean) {
+        val app = getApplication<Application>()
+        PersonalStatsStore.setEnabled(app, enabled)
+        _uiState.update { it.copy(personalStatsEnabled = enabled) }
+        _snackbarEvents.tryEmit(
+            if (enabled) "Sledovanie osobných štatistík zapnuté (iba lokálne v zariadení)."
+            else "Sledovanie osobných štatistík pozastavené."
+        )
+    }
+
+    fun clearPersonalStats() {
+        val app = getApplication<Application>()
+        PersonalStatsStore.clearEvents(app)
+        _uiState.update { it.copy(personalStatsEvents = emptyList()) }
+        _snackbarEvents.tryEmit("Zaznamenané osobné štatistiky boli vymazané.")
+    }
+
     fun setLockscreenPublicNowBar(enabled: Boolean) {
         LiveNotificationPrefs.setLockscreenPublic(getApplication(), enabled)
         _uiState.update { it.copy(lockscreenPublicNowBar = enabled) }
@@ -1316,9 +1749,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    fun setShowWebShopTab(enabled: Boolean) {
+        AppUiStyle.setShowWebShopTab(getApplication(), enabled)
+        _uiState.update { it.copy(showWebShopTab = enabled) }
+        _snackbarEvents.tryEmit(
+            if (enabled) "Karta E-shop je zobrazená."
+            else "Karta E-shop bola skrytá."
+        )
+    }
+
+    fun setShowPerLegAlarmButtons(enabled: Boolean) {
+        AppUiStyle.setShowPerLegAlarmButtons(getApplication(), enabled)
+        _uiState.update { it.copy(showPerLegAlarmButtons = enabled) }
+        _snackbarEvents.tryEmit(
+            if (enabled) "Tlačidlá budíkov na kartách úsekov sú zobrazené."
+            else "Tlačidlá budíkov na kartách úsekov boli skryté."
+        )
+    }
+
     fun setNowBarDelay(context: Context, minutes: Int, segmentIndex: Int = -1) {
         val clamped = minutes.coerceIn(0, LiveTripTimeline.MAX_DELAY_MINUTES)
+        ActiveTripService.clearPreAnnouncedDelayPrompt()
         ActiveTripService.setDelay(context, clamped, segmentIndex)
+        _uiState.update { it.copy(preAnnouncedDelayPrompt = null) }
         if (segmentIndex < 0) {
             _uiState.update { it.copy(nowBarDelayMinutes = clamped) }
         }
@@ -1364,6 +1817,242 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun saveRailCard(card: StoredRailCard) {
+        viewModelScope.launch {
+            railCardRepo.saveCard(card)
+            refreshTicketsAndGroups()
+            _snackbarEvents.tryEmit("Preukaz „${card.displayTitle()}“ bol šifrovane uložený.")
+        }
+    }
+
+    fun deleteRailCard(cardId: String) {
+        viewModelScope.launch {
+            railCardRepo.deleteCard(cardId)
+            refreshTicketsAndGroups()
+            _snackbarEvents.tryEmit("Preukaz bol odstránený.")
+        }
+    }
+
+    suspend fun extractRailCardAztecFromUri(uri: Uri): ExtractedRailCardImport? =
+        railCardRepo.extractAztecFromUri(uri)
+
+    fun applyRailCardDiscountToDefaults(discount: ZsskDiscountPreference) {
+        val currentPrefs = _uiState.value.zsskTicketPrefs
+        val updatedAge = if (discount.studentOnly && !currentPrefs.ageCategory.isYouthOrChild) {
+            ZsskAgeCategory.YOUTH_18_25
+        } else {
+            currentPrefs.ageCategory
+        }
+        updateZsskTicketPrefs(
+            currentPrefs.copy(
+                ageCategory = updatedAge,
+                discountPreference = discount
+            )
+        )
+        val tariffProfile = discount.toTariffDiscountProfile()
+        setDiscountProfile(tariffProfile)
+        if (_uiState.value.origin != null && _uiState.value.destination != null) {
+            runSearch()
+        }
+        _snackbarEvents.tryEmit(
+            "Zľava „${discount.labelSk}“ nastavená pre e-shop aj odhad cien (${tariffProfile.shortLabel})."
+        )
+    }
+
+    fun addCommuterTrain(
+        trainCode: String,
+        fromStopName: String,
+        toStopName: String,
+        daysMask: Int = CommuterTrainHelper.WEEKDAYS_MASK,
+        depTimeHint: String = ""
+    ) {
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                commuterTrainStore.addOrUpdate(trainCode, fromStopName, toStopName, daysMask, depTimeHint)
+            }
+            _uiState.update { it.copy(commuterTrains = updated) }
+            _snackbarEvents.tryEmit("Vlak $trainCode pridaný medzi pravidelné dochádzkové vlaky.")
+        }
+    }
+
+    fun removeCommuterTrain(id: String) {
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                commuterTrainStore.remove(id)
+            }
+            _uiState.update { it.copy(commuterTrains = updated) }
+            _snackbarEvents.tryEmit("Sledovanie pravidelného vlaku odstránené.")
+        }
+    }
+
+    fun pinCommuterTrainToNowBar(context: Context, sub: CommuterTrainSubscription) {
+        val g = graph
+        if (g == null) {
+            _snackbarEvents.tryEmit("Grafikon sa ešte načítava.")
+            return
+        }
+        val journey = CommuterTrainHelper.buildTodayJourney(sub, g, LocalDate.now())
+        if (journey != null) {
+            pinJourney(context, journey)
+        } else {
+            _snackbarEvents.tryEmit("Vlak ${sub.trainCode} sa v dnešnom grafikone nepodarilo nájsť.")
+        }
+    }
+
+    fun loadEarlierConnections(forReturn: Boolean = false) {
+        val state = _uiState.value
+        val orig = if (forReturn) state.destination else state.origin
+        val dest = if (forReturn) state.origin else state.destination
+        val currentRes = if (forReturn) state.lastReturnSearchResult else state.lastSearchResult
+        val first = currentRes?.journeys?.firstOrNull()
+        if (orig == null || dest == null || first == null) return
+        val filters = state.searchFilters
+
+        viewModelScope.launch {
+            val merged = withContext(Dispatchers.Default) {
+                fun searchBack(offsetMinutes: Int): List<Journey> {
+                    val (winDate, winSec) = shiftSearchDateTime(first.date, first.depSec, offsetMinutes)
+                    val tt = timetableForDate(winDate) ?: return emptyList()
+                    val oIdx = tt.graph.resolveStopIndex(orig) ?: return emptyList()
+                    val dIdx = tt.graph.resolveStopIndex(dest) ?: return emptyList()
+                    val vIdx = state.viaStop?.let { tt.graph.resolveStopIndex(it) }
+                    if (state.viaStop != null && vIdx == null) return emptyList()
+                    val res = tt.router.search(
+                        originStopIndex = oIdx,
+                        destStopIndex = dIdx,
+                        date = winDate,
+                        earliestDepSec = winSec,
+                        maxResults = 16,
+                        minTransferSec = filters.effectiveMinTransferSec,
+                        directOnly = filters.effectiveDirectOnly,
+                        maxWalkMeters = filters.effectiveMaxWalkMeters,
+                        exactStopsOnly = filters.exactStopsOnly,
+                        viaStopIndex = vIdx,
+                        maxTransfers = filters.effectiveMaxTransfers,
+                        maxTransferSec = filters.effectiveMaxTransferSec,
+                        wheelchairOnly = filters.wheelchairOnly,
+                        allowedCategories = filters.allowedCategories
+                    )
+                    return res.journeys.filter { j ->
+                        j.date.isBefore(first.date) || (j.date == first.date && j.depSec < first.depSec)
+                    }
+                }
+
+                var earlier = searchBack(-240)
+                if (earlier.isEmpty()) {
+                    earlier = searchBack(-720)
+                }
+                if (earlier.isEmpty()) return@withContext null
+                val slice = earlier.takeLast(4)
+                val railGraph = RailTrackNetwork.getCached()
+                if (railGraph != null) {
+                    slice.forEach { ZsskTariffCalculator.estimateForJourney(it, state.discountProfile, railGraph) }
+                }
+                JourneyPaginationHelper.mergeAndSort(
+                    existing = currentRes.journeys,
+                    incoming = slice,
+                    maxTotal = 24,
+                    keepLatest = false
+                )
+            }
+            if (merged == null || merged.size == currentRes.journeys.size) {
+                _snackbarEvents.tryEmit("Skoršie spoje sa v grafikone nenašli.")
+                return@launch
+            }
+            val updatedRes = currentRes.copy(journeys = merged)
+            _uiState.update { st ->
+                if (forReturn) st.copy(lastReturnSearchResult = updatedRes)
+                else st.copy(lastSearchResult = updatedRes)
+            }
+        }
+    }
+
+    fun loadLaterConnections(forReturn: Boolean = false) {
+        val state = _uiState.value
+        val orig = if (forReturn) state.destination else state.origin
+        val dest = if (forReturn) state.origin else state.destination
+        val currentRes = if (forReturn) state.lastReturnSearchResult else state.lastSearchResult
+        if (orig == null || dest == null || currentRes == null) return
+        val last = currentRes.journeys.lastOrNull()
+        val filters = state.searchFilters
+
+        viewModelScope.launch {
+            val merged = withContext(Dispatchers.Default) {
+                fun queryLater(winDate: LocalDate, winSec: Int): List<Journey> {
+                    val tt = timetableForDate(winDate) ?: return emptyList()
+                    val oIdx = tt.graph.resolveStopIndex(orig) ?: return emptyList()
+                    val dIdx = tt.graph.resolveStopIndex(dest) ?: return emptyList()
+                    val vIdx = state.viaStop?.let { tt.graph.resolveStopIndex(it) }
+                    if (state.viaStop != null && vIdx == null) return emptyList()
+                    return tt.router.search(
+                        originStopIndex = oIdx,
+                        destStopIndex = dIdx,
+                        date = winDate,
+                        earliestDepSec = winSec,
+                        maxResults = 6,
+                        minTransferSec = filters.effectiveMinTransferSec,
+                        directOnly = filters.effectiveDirectOnly,
+                        maxWalkMeters = filters.effectiveMaxWalkMeters,
+                        exactStopsOnly = filters.exactStopsOnly,
+                        viaStopIndex = vIdx,
+                        maxTransfers = filters.effectiveMaxTransfers,
+                        maxTransferSec = filters.effectiveMaxTransferSec,
+                        wheelchairOnly = filters.wheelchairOnly,
+                        allowedCategories = filters.allowedCategories
+                    ).journeys
+                }
+
+                val later = if (last != null) {
+                    val (winDate, winSec) = shiftSearchDateTime(last.date, last.depSec, 1)
+                    val sameDay = queryLater(winDate, winSec).filter { j ->
+                        j.date.isAfter(last.date) || (j.date == last.date && j.depSec > last.depSec)
+                    }
+                    if (sameDay.isNotEmpty()) {
+                        sameDay
+                    } else {
+                        val nextDate = winDate.plusDays(1)
+                        queryLater(nextDate, 0).filter { j ->
+                            j.date.isAfter(last.date) || (j.date == last.date && j.depSec > last.depSec)
+                        }
+                    }
+                } else {
+                    val baseDate = if (forReturn) state.returnDate else state.selectedDate
+                    val baseSec = if (forReturn) state.returnDepartureSec else state.departureSec
+                    val sameDay = queryLater(baseDate, baseSec).filter { it.depSec >= baseSec }
+                    if (sameDay.isNotEmpty()) {
+                        sameDay
+                    } else {
+                        queryLater(baseDate.plusDays(1), 0)
+                    }
+                }
+                if (later.isEmpty()) return@withContext null
+                val railGraph = RailTrackNetwork.getCached()
+                if (railGraph != null) {
+                    later.forEach { ZsskTariffCalculator.estimateForJourney(it, state.discountProfile, railGraph) }
+                }
+                JourneyPaginationHelper.mergeAndSort(
+                    existing = currentRes.journeys,
+                    incoming = later,
+                    maxTotal = 24,
+                    keepLatest = last != null
+                )
+            }
+            if (merged == null || merged.size == currentRes.journeys.size) {
+                _snackbarEvents.tryEmit("Neskoršie spoje sa v grafikone nenašli.")
+                return@launch
+            }
+            val updatedRes = currentRes.copy(
+                journeys = merged,
+                nextLaterDate = null,
+                nextLaterDepSec = null
+            )
+            _uiState.update { st ->
+                if (forReturn) st.copy(lastReturnSearchResult = updatedRes)
+                else st.copy(lastSearchResult = updatedRes)
+            }
+        }
+    }
+
     fun saveDisruptionSettings(settings: DisruptionSettings) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { disruptionRepo.saveSettings(settings) }
@@ -1402,10 +2091,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         viewModelScope.launch {
             val (outboundRes, returnRes) = withContext(Dispatchers.Default) {
+                fun probeNextDayFirst(
+                    searchDate: LocalDate,
+                    searchTimeSec: Int,
+                    fromStop: Stop,
+                    toStop: Stop
+                ): Pair<LocalDate, Int>? {
+                    val nextDate = searchDate.plusDays(1)
+                    val nextTt = timetableForDate(nextDate) ?: return null
+                    val nOrig = nextTt.graph.resolveStopIndex(fromStop) ?: return null
+                    val nDest = nextTt.graph.resolveStopIndex(toStop) ?: return null
+                    val nVia = state.viaStop?.let { nextTt.graph.resolveStopIndex(it) }
+                    if (state.viaStop != null && nVia == null) return null
+                    val probe = nextTt.router.search(
+                        originStopIndex = nOrig,
+                        destStopIndex = nDest,
+                        date = nextDate,
+                        earliestDepSec = 0,
+                        maxResults = 1,
+                        minTransferSec = filters.effectiveMinTransferSec,
+                        directOnly = filters.effectiveDirectOnly,
+                        maxWalkMeters = filters.effectiveMaxWalkMeters,
+                        exactStopsOnly = filters.exactStopsOnly,
+                        viaStopIndex = nVia,
+                        maxTransfers = filters.effectiveMaxTransfers,
+                        maxTransferSec = filters.effectiveMaxTransferSec,
+                        wheelchairOnly = filters.wheelchairOnly,
+                        allowedCategories = filters.allowedCategories
+                    ).journeys.firstOrNull() ?: return null
+                    return if (JourneyPaginationHelper.isWithinNextDayRolloverWindow(
+                            searchDate = searchDate,
+                            searchTimeSec = searchTimeSec,
+                            candidateDate = probe.date,
+                            candidateDepSec = probe.depSec
+                        )
+                    ) {
+                        probe.date to probe.depSec
+                    } else null
+                }
+
                 val outOrigIdx = outTt.graph.resolveStopIndex(orig)
                 val outDestIdx = outTt.graph.resolveStopIndex(dest)
                 val outViaIdx = state.viaStop?.let { outTt.graph.resolveStopIndex(it) }
-                val out = if (outOrigIdx == null || outDestIdx == null || (state.viaStop != null && outViaIdx == null)) {
+                var out = if (outOrigIdx == null || outDestIdx == null || (state.viaStop != null && outViaIdx == null)) {
                     SearchResult(emptyList(), 0.0, 0)
                 } else if (byArrival) {
                     outTt.router.searchByArrival(
@@ -1442,7 +2170,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         allowedCategories = filters.allowedCategories
                     )
                 }
-                val ret = if (retTt != null) {
+                if (out.journeys.isEmpty() && !byArrival) {
+                    probeNextDayFirst(date, timeSec, orig, dest)?.let { (nd, ns) ->
+                        out = out.copy(nextLaterDate = nd, nextLaterDepSec = ns)
+                    }
+                }
+                var ret = if (retTt != null) {
                     val retOrigIdx = retTt.graph.resolveStopIndex(dest)
                     val retDestIdx = retTt.graph.resolveStopIndex(orig)
                     val retViaIdx = state.viaStop?.let { retTt.graph.resolveStopIndex(it) }
@@ -1467,6 +2200,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 } else null
+                if (ret != null && ret.journeys.isEmpty()) {
+                    probeNextDayFirst(retDate, retTimeSec, dest, orig)?.let { (nd, ns) ->
+                        ret = ret.copy(nextLaterDate = nd, nextLaterDepSec = ns)
+                    }
+                }
+                val railGraph = RailTrackNetwork.getCached()
+                if (railGraph != null) {
+                    out.journeys.forEach { ZsskTariffCalculator.estimateForJourney(it, state.discountProfile, railGraph) }
+                    ret?.journeys?.forEach { ZsskTariffCalculator.estimateForJourney(it, state.discountProfile, railGraph) }
+                }
                 out to ret
             }
             _uiState.update {

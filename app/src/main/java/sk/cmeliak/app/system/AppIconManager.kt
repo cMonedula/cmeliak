@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.annotation.DrawableRes
 import sk.cmeliak.app.R
+import java.time.LocalDate
+import java.time.Month
 
 /** Categories for grouping selectable launcher icons (extensible for future locos or seasonal sets). */
 enum class AppIconCategory(val label: String) {
@@ -22,7 +24,8 @@ enum class AppIconOption(
     val category: AppIconCategory,
     @DrawableRes val previewBgRes: Int,
     @DrawableRes val previewFgRes: Int,
-    val isManifestDefault: Boolean = false
+    val isManifestDefault: Boolean = false,
+    val isWinterOnly: Boolean = false
 ) {
     CMELIAK_770_CLASSIC(
         id = "cmeliak_770_classic",
@@ -52,6 +55,16 @@ enum class AppIconOption(
         previewBgRes = R.drawable.ic_launcher_side_background,
         previewFgRes = R.drawable.ic_launcher_side_foreground
     ),
+    CMELIAK_770_WINTER(
+        id = "cmeliak_770_winter",
+        aliasClassName = "sk.cmeliak.app.LauncherCmeliak770Winter",
+        title = "Vianočný Čmeliak",
+        subtitle = "Zimná edícia (dec – feb)",
+        category = AppIconCategory.CMELIAK,
+        previewBgRes = R.drawable.ic_launcher_winter_background,
+        previewFgRes = R.drawable.ic_launcher_winter_foreground,
+        isWinterOnly = true
+    ),
     LEGACY_CLASSIC(
         id = "legacy_classic",
         aliasClassName = "sk.cmeliak.app.LauncherLegacy",
@@ -69,6 +82,9 @@ enum class AppIconOption(
         fun fromId(id: String?): AppIconOption =
             entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) }
                 ?: defaultOption()
+
+        fun availableOptions(date: LocalDate = LocalDate.now()): List<AppIconOption> =
+            entries.filter { !it.isWinterOnly || AppIconManager.isWinterSeason(date) }
     }
 }
 
@@ -81,8 +97,12 @@ object AppIconManager {
     internal const val STATE_ENABLED = PackageManager.COMPONENT_ENABLED_STATE_ENABLED
     internal const val STATE_DISABLED = PackageManager.COMPONENT_ENABLED_STATE_DISABLED
 
-    /** Resolves active launcher icon purely from alias enabled states and saved preference ID. */
-    internal fun resolveActiveOption(
+    /** Winter edition applies from December 1 through the end of February. */
+    fun isWinterSeason(date: LocalDate = LocalDate.now()): Boolean =
+        date.month == Month.DECEMBER || date.month == Month.JANUARY || date.month == Month.FEBRUARY
+
+    /** Resolves raw active alias without seasonal filtering. */
+    private fun resolveRawActiveOption(
         states: Map<AppIconOption, Int>,
         savedId: String?
     ): AppIconOption {
@@ -96,6 +116,42 @@ object AppIconManager {
         return AppIconOption.entries.firstOrNull {
             it.isManifestDefault && states[it] != STATE_DISABLED
         } ?: AppIconOption.defaultOption()
+    }
+
+    /** Resolves active launcher icon from alias enabled states, saved ID, and seasonal availability. */
+    internal fun resolveActiveOption(
+        states: Map<AppIconOption, Int>,
+        savedId: String?,
+        date: LocalDate = LocalDate.now()
+    ): AppIconOption {
+        val raw = resolveRawActiveOption(states, savedId)
+        return if (raw.isWinterOnly && !isWinterSeason(date)) {
+            AppIconOption.defaultOption()
+        } else {
+            raw
+        }
+    }
+
+    /** Reverts a seasonal winter icon back to default outside Dec 1 – end of Feb. */
+    fun enforceSeasonalIconAvailability(
+        context: Context,
+        date: LocalDate = LocalDate.now()
+    ): Boolean {
+        if (isWinterSeason(date)) return false
+        val pm = context.packageManager
+        val states = AppIconOption.entries.associateWith { option ->
+            runCatching {
+                pm.getComponentEnabledSetting(ComponentName(context.packageName, option.aliasClassName))
+            }.getOrDefault(STATE_DEFAULT)
+        }
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val savedId = prefs.getString(KEY_SELECTED_ICON_ID, null)
+        val raw = resolveRawActiveOption(states, savedId)
+        val savedIsWinter = !savedId.isNullOrBlank() && AppIconOption.fromId(savedId).isWinterOnly
+        if (raw.isWinterOnly || savedIsWinter) {
+            return selectIcon(context, AppIconOption.defaultOption())
+        }
+        return false
     }
 
     fun getActiveIcon(context: Context): AppIconOption {
@@ -126,6 +182,9 @@ object AppIconManager {
 
     /** Switches active launcher alias safely: enables target first before disabling previous aliases. */
     fun selectIcon(context: Context, option: AppIconOption): Boolean {
+        if (option.isWinterOnly && !isWinterSeason()) {
+            return false
+        }
         return runCatching {
             val pm = context.packageManager
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

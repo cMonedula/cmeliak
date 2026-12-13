@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import sk.cmeliak.app.MainActivity
 import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsRepository
+import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.tickets.ResolvedTripGroup
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.tickets.TicketRepository
@@ -114,8 +115,8 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                 views.setTextColor(R.id.widget_countdown_pill, context.getColor(R.color.widget_accent))
             }
             if (primaryTicket != null) {
-                val depTime = primaryTicket.validFromDisplay.substringAfter(' ', "--:--").ifBlank { "--:--" }
-                val datePart = primaryTicket.validFromDisplay.substringBefore(' ', "")
+                val depTime = SlovakDateFormat.extractTimePart(primaryTicket.validFromDisplay, fallback = "--:--")
+                val datePart = SlovakDateFormat.extractDatePart(primaryTicket.validFromDisplay)
                 val title = activeGroup?.combinedTitle ?: primaryTicket.title
                 val trains = activeGroup?.allTrainsSummary?.ifBlank { primaryTicket.trainsSummary }
                     ?: primaryTicket.trainsSummary
@@ -195,7 +196,7 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                 diffMin <= 0 -> "Práve ide"
                 diffMin < 60 -> "O $diffMin min"
                 diffMin < 24 * 60 -> "O ${diffMin / 60}h ${diffMin % 60}m"
-                else -> "O ${diffMin / (24 * 60)} d • ${dateFallback.take(5)}"
+                else -> "O ${diffMin / (24 * 60)} d • ${SlovakDateFormat.extractShortDayMonth(dateFallback)}"
             }
         }
 

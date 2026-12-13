@@ -1,6 +1,7 @@
 package sk.cmeliak.app.gtfs
 
 import android.content.Context
+import sk.cmeliak.app.geo.RailTrackGraph
 import sk.cmeliak.app.trip.Carrier
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -68,8 +69,9 @@ data class TariffEstimate(
 
 /**
  * Deterministic Slovak rail distance & ZSSK 2nd-class tariff estimator (Cenník č. 1).
- * Uses stop-by-stop Haversine polyline length along GTFS stops with Slovak rail track curvature
- * factor (1.16x) and piecewise ZSSK kilometer tariff interpolation.
+ * Uses physical track polyline length along the offline OSM rail graph when available,
+ * falling back to Haversine polyline length with Slovak rail track curvature factor (1.16x),
+ * and piecewise ZSSK kilometer tariff interpolation.
  */
 object ZsskTariffCalculator {
 
@@ -104,27 +106,35 @@ object ZsskTariffCalculator {
         500 to 19.65
     )
 
-    fun estimateRailKmForLeg(leg: JourneyLeg.TrainLeg): Int {
-        var meters = 0.0
-        var prevLat = leg.fromStop.lat
-        var prevLon = leg.fromStop.lon
-        val points = leg.intermediateStops
-        if (points.isNotEmpty()) {
-            for (st in points) {
-                val lat = st.stop.lat
-                val lon = st.stop.lon
-                if (prevLat != 0.0 && prevLon != 0.0 && lat != 0.0 && lon != 0.0) {
-                    meters += haversineMeters(prevLat, prevLon, lat, lon)
-                }
-                if (lat != 0.0 && lon != 0.0) {
-                    prevLat = lat
-                    prevLon = lon
-                }
-            }
-        } else if (prevLat != 0.0 && prevLon != 0.0 && leg.toStop.lat != 0.0 && leg.toStop.lon != 0.0) {
-            meters = haversineMeters(prevLat, prevLon, leg.toStop.lat, leg.toStop.lon).toDouble()
+    internal fun estimateRailMetersForLeg(
+        leg: JourneyLeg.TrainLeg,
+        railGraph: RailTrackGraph? = null
+    ): Double {
+        val orderedStops = ArrayList<Stop>(leg.intermediateStops.size + 2)
+        orderedStops.add(leg.fromStop)
+        for (st in leg.intermediateStops) {
+            orderedStops.add(st.stop)
         }
-        val km = ((meters / 1000.0) * RAIL_TORTUOSITY_FACTOR).roundToInt()
+        if (leg.intermediateStops.lastOrNull()?.stop?.id != leg.toStop.id) {
+            orderedStops.add(leg.toStop)
+        }
+        val validStops = orderedStops.filter { it.lat != 0.0 && it.lon != 0.0 }
+        var meters = 0.0
+        for (i in 0 until validStops.lastIndex) {
+            val a = validStops[i]
+            val b = validStops[i + 1]
+            if (a.id == b.id) continue
+            val trackMeters = railGraph?.routeSegmentDistanceMeters(a.lat, a.lon, b.lat, b.lon)
+            meters += trackMeters ?: (haversineMeters(a.lat, a.lon, b.lat, b.lon) * RAIL_TORTUOSITY_FACTOR)
+        }
+        return meters
+    }
+
+    fun estimateRailKmForLeg(
+        leg: JourneyLeg.TrainLeg,
+        railGraph: RailTrackGraph? = null
+    ): Int {
+        val km = (estimateRailMetersForLeg(leg, railGraph) / 1000.0).roundToInt()
         return km.coerceAtLeast(1)
     }
 
@@ -160,28 +170,34 @@ object ZsskTariffCalculator {
         }
     }
 
-    fun estimateForJourney(journey: Journey, discount: ZsskDiscountProfile): TariffEstimate {
+    fun estimateForJourney(
+        journey: Journey,
+        discount: ZsskDiscountProfile,
+        railGraph: RailTrackGraph? = null
+    ): TariffEstimate {
         val trainLegs = journey.legs.filterIsInstance<JourneyLeg.TrainLeg>()
         if (trainLegs.isEmpty()) {
             return TariffEstimate(1, null, isFullyZssk = false, hasZsskLegs = false, discount = discount)
         }
-        var totalKm = 0
-        var zsskKm = 0
+        var totalMeters = 0.0
+        var zsskMeters = 0.0
         var zsskLegs = 0
         for (leg in trainLegs) {
-            val legKm = estimateRailKmForLeg(leg)
-            totalKm += legKm
+            val legMeters = estimateRailMetersForLeg(leg, railGraph)
+            totalMeters += legMeters
             val carrier = Carrier.detect(leg.trip.route, leg.trainLabel, leg.trip.headsign)
             if (carrier == Carrier.ZSSK) {
-                zsskKm += legKm
+                zsskMeters += legMeters
                 zsskLegs++
             }
         }
+        val totalKm = (totalMeters / 1000.0).roundToInt().coerceAtLeast(1)
+        val zsskKm = (zsskMeters / 1000.0).roundToInt().coerceAtLeast(1)
         val hasZssk = zsskLegs > 0
         val fullyZssk = zsskLegs == trainLegs.size
         val price = if (hasZssk) estimatePriceEur(zsskKm, discount) else null
         return TariffEstimate(
-            estimatedKm = totalKm.coerceAtLeast(1),
+            estimatedKm = totalKm,
             estimatedPriceEur = price,
             isFullyZssk = fullyZssk,
             hasZsskLegs = hasZssk,

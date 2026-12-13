@@ -49,8 +49,8 @@ class ZsskTicketParserTest {
 
         val parsed = ZsskTicketParser.parseZsskDecompressedText(sample)
         assertEquals("Lučenec → Zvolen mesto", parsed.displayTitle)
-        assertEquals("29.11.2026 13:47", parsed.validFromDisplay)
-        assertEquals("30.11.2026 04:00", parsed.validToDisplay)
+        assertEquals("29. 11. 2026 13:47", parsed.validFromDisplay)
+        assertEquals("30. 11. 2026 04:00", parsed.validToDisplay)
         assertEquals("R 916, Os 7320", parsed.trainsSummary)
         assertEquals("2.tr.", parsed.travelClass)
         assertEquals("Bezplatne (0,00 €)", parsed.priceDisplay)
@@ -114,8 +114,8 @@ class ZsskTicketParserTest {
 
         val parsed = ZsskTicketParser.parseZsskDecompressedText(sample)
         assertEquals("Zvolen mesto → Žilina", parsed.displayTitle)
-        assertEquals("29.11.2026 16:09", parsed.validFromDisplay)
-        assertEquals("30.11.2026 12:00", parsed.validToDisplay)
+        assertEquals("29. 11. 2026 16:09", parsed.validFromDisplay)
+        assertEquals("30. 11. 2026 12:00", parsed.validToDisplay)
         assertEquals("R 942", parsed.trainsSummary)
         assertEquals(1, parsed.legs.size)
     }

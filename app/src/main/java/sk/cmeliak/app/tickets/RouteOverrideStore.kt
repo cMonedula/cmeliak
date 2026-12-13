@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import sk.cmeliak.app.gtfs.GtfsGraph
+import sk.cmeliak.app.gtfs.StationNameMatcher
 import sk.cmeliak.app.gtfs.formatGtfsTime
 import sk.cmeliak.app.gtfs.normalizeSk
 import sk.cmeliak.app.gtfs.parseGtfsTimeToSec
@@ -210,10 +211,8 @@ object RouteOverrideEngine {
 
         // Recompute layover minutes between remaining legs
         val finalLegs = updatedLegs.mapIndexed { idx, leg ->
-            val wait = if (idx < updatedLegs.lastIndex && leg.arrTime.contains(':') && updatedLegs[idx + 1].depTime.contains(':')) {
-                val arrS = parseGtfsTimeToSec(leg.arrTime)
-                val nextDepS = parseGtfsTimeToSec(updatedLegs[idx + 1].depTime)
-                ((nextDepS - arrS) / 60).takeIf { it in 0..600 }
+            val wait = if (idx < updatedLegs.lastIndex) {
+                ItineraryBuilder.computeTransferWaitMinutes(leg.arrTime, updatedLegs[idx + 1].depTime)
             } else null
             leg.copy(transferWaitMinutesAfter = wait)
         }
@@ -260,10 +259,8 @@ object RouteOverrideEngine {
         val toName = ov.replacementToName ?: baseLeg.toName
         val matchedTrip = graph?.matchTicketLegToTrip(code, fromName, toName)
         val fullStops = matchedTrip?.let { graph.getFullStopsForTrip(it.index) }.orEmpty()
-        val normFrom = normalizeSk(fromName)
-        val normTo = normalizeSk(toName)
-        val boardIdx = fullStops.indexOfFirst { it.stop.normalizedName.startsWith(normFrom) }
-        val alightIdx = fullStops.indexOfLast { it.stop.normalizedName.startsWith(normTo) }
+        val boardIdx = StationNameMatcher.findStopIndexOnTrip(fullStops, fromName, preferLast = false)
+        val alightIdx = StationNameMatcher.findStopIndexOnTrip(fullStops, toName, preferLast = true)
 
         if (fullStops.isNotEmpty() && boardIdx >= 0 && alightIdx > boardIdx) {
             val stopPoints = fullStops.mapIndexed { i, st ->

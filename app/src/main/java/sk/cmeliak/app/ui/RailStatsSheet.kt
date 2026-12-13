@@ -2,23 +2,30 @@ package sk.cmeliak.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -31,10 +38,12 @@ import kotlinx.coroutines.withContext
 import sk.cmeliak.app.geo.RailTrackGraph
 import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.GtfsGraph
+import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.gtfs.haversineMeters
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
+import sk.cmeliak.app.ui.theme.OneUiChipPill
 import sk.cmeliak.app.ui.theme.OneUiDottedDivider
 import sk.cmeliak.app.ui.theme.OneUiFloatingModalSheet
 import sk.cmeliak.app.ui.theme.OneUiThickPillMetricBar
@@ -43,18 +52,44 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+internal enum class RailStatsScope(val label: String) {
+    ALL_RECORDED("Všetky zaznamenané cesty"),
+    CURRENT_TIMETABLE("Len tento grafikon")
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RailStatsSheet(
     tickets: List<StoredTicket>,
     graph: GtfsGraph?,
+    onOpenWrapped: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    val stats = remember(tickets, graph) { computeRailStats(tickets, graph) }
+    val activeWrappedPeriod = remember { WrappedPeriod.activeWrappedPeriod() }
+    val currentTimetable = remember { WrappedPeriod.currentTimetable() }
+    var selectedScope by remember { mutableStateOf(RailStatsScope.ALL_RECORDED) }
+    val activeFilterPeriod = if (selectedScope == RailStatsScope.CURRENT_TIMETABLE) currentTimetable else null
+    val statsState by produceState<ComputedRailStats?>(initialValue = null, tickets, graph, activeFilterPeriod) {
+        value = withContext(Dispatchers.Default) {
+            computeRailStats(tickets = tickets, graph = graph, period = activeFilterPeriod)
+        }
+    }
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
 
     OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
-        Column(
+        val stats = statsState
+        if (stats == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp)
+                    .then(if (isOneUi) Modifier else Modifier.navigationBarsPadding()),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
@@ -68,32 +103,113 @@ fun RailStatsSheet(
                 fontWeight = FontWeight.ExtraBold
             )
 
-            // KPI grid or Device Care thick metric pill bars in One UI 9
+            // Seasonal Čmeliak Wrapped banner (only available 1 month before to 1 month after a timetable's end)
+            if (activeWrappedPeriod != null) {
+                val wrappedPalette = rememberWrappedGradientColors()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    wrappedPalette.start,
+                                    wrappedPalette.end
+                                )
+                            )
+                        )
+                        .clickable(onClick = onOpenWrapped)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = wrappedPalette.primaryText,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Čmeliak Wrapped • ${activeWrappedPeriod.label}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = wrappedPalette.primaryText
+                            )
+                            Text(
+                                text = "Súhrn grafikonu ${SlovakDateFormat.formatDate(activeWrappedPeriod.startDate)} – ${SlovakDateFormat.formatDate(activeWrappedPeriod.endDate)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = wrappedPalette.secondaryText
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Otvoriť Čmeliak Wrapped",
+                            tint = wrappedPalette.primaryText
+                        )
+                    }
+                }
+            }
+
+            // Scope toggle: all recorded journeys vs current timetable only
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(RailStatsScope.entries.size) { idx ->
+                        val scope = RailStatsScope.entries[idx]
+                        val isSelected = selectedScope == scope
+                        if (isOneUi) {
+                            OneUiChipPill(
+                                label = scope.label,
+                                selected = isSelected,
+                                onClick = { selectedScope = scope }
+                            )
+                        } else {
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedScope = scope },
+                                label = { Text(scope.label, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
+                }
+                if (selectedScope == RailStatsScope.CURRENT_TIMETABLE) {
+                    Text(
+                        text = "${currentTimetable.label} (${SlovakDateFormat.formatDate(currentTimetable.startDate)} – ${SlovakDateFormat.formatDate(currentTimetable.endDate)})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // High-contrast Device Care metric bars in One UI or metric cards in Material 3
             if (isOneUi) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OneUiThickPillMetricBar(
                         icon = Icons.Default.Route,
                         label = "Precestované",
                         valueText = "${stats.totalKm} km",
-                        fraction = (stats.totalKm / 1000f).coerceIn(0.24f, 1f),
-                        accentStart = Color(0xFF2EC4B6),
-                        accentEnd = Color(0xFF3E91FF)
+                        fraction = if (stats.totalKm <= 0) 0f else (stats.totalKm / 1000f).coerceIn(0.08f, 1f),
+                        accentStart = Color(0xFF0E7490),
+                        accentEnd = Color(0xFF1D4ED8)
                     )
                     OneUiThickPillMetricBar(
                         icon = Icons.Default.ConfirmationNumber,
                         label = "Lístkov",
                         valueText = "${stats.totalTickets}",
-                        fraction = (stats.totalTickets / 30f).coerceIn(0.22f, 1f),
-                        accentStart = Color(0xFF3E91FF),
-                        accentEnd = Color(0xFF6366F1)
+                        fraction = if (stats.totalTickets <= 0) 0f else (stats.totalTickets / 30f).coerceIn(0.08f, 1f),
+                        accentStart = Color(0xFF1D4ED8),
+                        accentEnd = Color(0xFF4F46E5)
                     )
                     OneUiThickPillMetricBar(
                         icon = Icons.Default.Eco,
                         label = "Úspora CO₂",
                         valueText = String.format(Locale.forLanguageTag("sk-SK"), "%.1f kg", stats.co2SavedKg),
-                        fraction = (stats.co2SavedKg.toFloat() / 150f).coerceIn(0.22f, 1f),
-                        accentStart = Color(0xFF2ECC71),
-                        accentEnd = Color(0xFF10B981)
+                        fraction = if (stats.co2SavedKg <= 0.0) 0f else (stats.co2SavedKg.toFloat() / 150f).coerceIn(0.08f, 1f),
+                        accentStart = Color(0xFF15803D),
+                        accentEnd = Color(0xFF0F766E)
                     )
                 }
                 OneUiDottedDivider()
@@ -176,6 +292,7 @@ fun RailStatsSheet(
             )
 
             Spacer(Modifier.height(12.dp))
+            }
         }
     }
 }
@@ -202,19 +319,21 @@ private fun StatMetricCard(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
             )
         }
     }
 }
 
 @Composable
-private fun AllTimeSlovakiaMap(
+internal fun AllTimeSlovakiaMap(
     polylines: List<List<Pair<Double, Double>>>,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val regions = remember { SlovakiaBasemap.loadRegions(context) }
+    val neighborCountries = remember { SlovakiaBasemap.loadNeighborCountries(context) }
     val railOverlay by produceState<Pair<RailTrackGraph?, List<List<Pair<Double, Double>>>>>(
         initialValue = null to polylines,
         context,
@@ -233,6 +352,8 @@ private fun AllTimeSlovakiaMap(
         }
     }
     val seaBg = MaterialTheme.colorScheme.surfaceContainerLowest
+    val neighborLandFill = MaterialTheme.colorScheme.surfaceContainer
+    val neighborBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val landFill = MaterialTheme.colorScheme.surfaceContainerHigh
     val border = MaterialTheme.colorScheme.outlineVariant
     val bgRailColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
@@ -240,11 +361,27 @@ private fun AllTimeSlovakiaMap(
     val dotCenter = MaterialTheme.colorScheme.onPrimary
 
     Canvas(modifier = modifier.background(seaBg)) {
-        val cosLat = cos(Math.toRadians(48.7))
-        val minLat = 47.65
-        val maxLat = 49.68
-        val minLon = 16.75
-        val maxLon = 22.65
+        val routedPts = railOverlay.second.flatten()
+        val hasCrossBorderPts = routedPts.any { (lat, lon) ->
+            lat != 0.0 && lon != 0.0 && SlovakiaBasemap.isOutsideSlovakia(lat, lon)
+        }
+        val minLat: Double
+        val maxLat: Double
+        val minLon: Double
+        val maxLon: Double
+        if (hasCrossBorderPts) {
+            val validPts = routedPts.filter { it.first != 0.0 && it.second != 0.0 }
+            minLat = minOf(47.65, validPts.minOf { it.first } - 0.35).coerceAtLeast(45.8)
+            maxLat = maxOf(49.68, validPts.maxOf { it.first } + 0.35).coerceAtMost(53.8)
+            minLon = minOf(16.75, validPts.minOf { it.second } - 0.45).coerceAtLeast(10.5)
+            maxLon = maxOf(22.65, validPts.maxOf { it.second } + 0.45).coerceAtMost(24.8)
+        } else {
+            minLat = 47.65
+            maxLat = 49.68
+            minLon = 16.75
+            maxLon = 22.65
+        }
+        val cosLat = cos(Math.toRadians((minLat + maxLat) * 0.5))
         val padPx = 12.dp.toPx()
         val availW = (size.width - padPx * 2).coerceAtLeast(1f)
         val availH = (size.height - padPx * 2).coerceAtLeast(1f)
@@ -258,6 +395,33 @@ private fun AllTimeSlovakiaMap(
             offsetX + ((lon - minLon) * cosLat).toFloat() * scale,
             offsetY + (maxLat - lat).toFloat() * scale
         )
+
+        val neighborStroke = Stroke(width = 0.85.dp.toPx())
+        for (country in neighborCountries) {
+            for (ring in country.rings) {
+                var rMinLon = Double.POSITIVE_INFINITY
+                var rMaxLon = Double.NEGATIVE_INFINITY
+                var rMinLat = Double.POSITIVE_INFINITY
+                var rMaxLat = Double.NEGATIVE_INFINITY
+                for ((lon, lat) in ring) {
+                    if (lon < rMinLon) rMinLon = lon
+                    if (lon > rMaxLon) rMaxLon = lon
+                    if (lat < rMinLat) rMinLat = lat
+                    if (lat > rMaxLat) rMaxLat = lat
+                }
+                if (rMaxLon < minLon - 0.5 || rMinLon > maxLon + 0.5 || rMaxLat < minLat - 0.5 || rMinLat > maxLat + 0.5) {
+                    continue
+                }
+                val p = Path()
+                ring.forEachIndexed { idx, (lon, lat) ->
+                    val o = toOffset(lat, lon)
+                    if (idx == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y)
+                }
+                p.close()
+                drawPath(p, neighborLandFill)
+                drawPath(p, neighborBorder, style = neighborStroke)
+            }
+        }
 
         for (region in regions) {
             for (ring in region.rings) {
@@ -303,7 +467,7 @@ private fun AllTimeSlovakiaMap(
     }
 }
 
-private data class ComputedRailStats(
+internal data class ComputedRailStats(
     val totalKm: Int,
     val totalTickets: Int,
     val co2SavedKg: Double,
@@ -312,15 +476,26 @@ private data class ComputedRailStats(
     val routePolylines: List<List<Pair<Double, Double>>>
 )
 
-private fun computeRailStats(tickets: List<StoredTicket>, graph: GtfsGraph?): ComputedRailStats {
+internal fun computeRailStats(
+    tickets: List<StoredTicket>,
+    graph: GtfsGraph?,
+    nowMs: Long = System.currentTimeMillis(),
+    period: WrappedPeriod? = null
+): ComputedRailStats {
     var totalKm = 0
     val stationCounts = HashMap<String, Int>()
     val trainCounts = HashMap<String, Int>()
     val polylines = ArrayList<List<Pair<Double, Double>>>()
 
     val kmRegex = Regex("""Km:\s*(\d+)""", RegexOption.IGNORE_CASE)
+    val filteredTickets = tickets.filter { t ->
+        if (t.isSeatReservation) return@filter false
+        if (period == null) return@filter true
+        val d = CmeliakWrappedEngine.extractTicketDate(t) ?: return@filter false
+        !d.isBefore(period.startDate) && !d.isAfter(period.endDate)
+    }
 
-    for (t in tickets) {
+    for (t in filteredTickets) {
         if (t.origin.isNotBlank()) stationCounts[t.origin] = (stationCounts[t.origin] ?: 0) + 1
         if (t.destination.isNotBlank()) stationCounts[t.destination] = (stationCounts[t.destination] ?: 0) + 1
 
@@ -330,17 +505,23 @@ private fun computeRailStats(tickets: List<StoredTicket>, graph: GtfsGraph?): Co
             val km = kmRegex.find(leg.info)?.groupValues?.getOrNull(1)?.toIntOrNull()
             if (km != null) ticketKm += km
         }
-        if (ticketKm == 0 && graph != null && t.origin.isNotBlank() && t.destination.isNotBlank()) {
+        val frozenKm = t.frozenRoute?.estimatedKm ?: 0
+        if (ticketKm == 0 && frozenKm > 0 && (t.isExpired(nowMs) || graph == null)) {
+            ticketKm = frozenKm
+        } else if (ticketKm == 0 && graph != null && t.origin.isNotBlank() && t.destination.isNotBlank()) {
             val a = graph.searchStops(t.origin, 1).firstOrNull()
             val b = graph.searchStops(t.destination, 1).firstOrNull()
             if (a != null && b != null) {
                 ticketKm = ((haversineMeters(a.lat, a.lon, b.lat, b.lon) / 1000.0) * 1.25).roundToInt()
             }
         }
+        if (ticketKm == 0 && frozenKm > 0) {
+            ticketKm = frozenKm
+        }
         totalKm += ticketKm
 
-        if (graph != null) {
-            val model = ItineraryBuilder.fromTickets(listOf(t), graph)
+        if (graph != null || t.frozenRoute != null) {
+            val model = ItineraryBuilder.fromTickets(listOf(t), graph, nowMs)
             for (leg in model.legs) {
                 val pts = leg.allStops.filter { it.isActiveSegment && it.lat != 0.0 && it.lon != 0.0 }
                     .map { it.lat to it.lon }
@@ -351,7 +532,7 @@ private fun computeRailStats(tickets: List<StoredTicket>, graph: GtfsGraph?): Co
 
     return ComputedRailStats(
         totalKm = totalKm,
-        totalTickets = tickets.size,
+        totalTickets = filteredTickets.size,
         co2SavedKg = totalKm * 0.145, // Avg car ~165g CO2/km vs electric/rail ~20g -> ~145g saved/km
         topStation = stationCounts.maxByOrNull { it.value }?.key,
         topTrain = trainCounts.maxByOrNull { it.value }?.key,

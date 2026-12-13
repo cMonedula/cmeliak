@@ -12,9 +12,12 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
@@ -26,9 +29,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import sk.cmeliak.app.security.SecurityValidators
+import sk.cmeliak.app.trip.CommuterTrainHelper
+import sk.cmeliak.app.trip.CommuterTrainSubscription
 import sk.cmeliak.app.trip.DisruptionSettings
 import sk.cmeliak.app.trip.DisruptionSeverity
 import sk.cmeliak.app.trip.TrainDisruption
+import sk.cmeliak.app.trip.formatDisruptionTimestampSk
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
 import sk.cmeliak.app.ui.theme.OneUiDottedDivider
@@ -36,13 +42,11 @@ import sk.cmeliak.app.ui.theme.OneUiFloatingModalSheet
 import sk.cmeliak.app.ui.theme.OneUiOutlinedPillBar
 import sk.cmeliak.app.ui.theme.OneUiOutlinedPillItem
 import sk.cmeliak.app.ui.theme.OneUiPillButton
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 fun DisruptionSeverity.badgeIcon(): ImageVector = when (this) {
     DisruptionSeverity.CANCELLED -> Icons.Default.Block
     DisruptionSeverity.NAD -> Icons.Default.DirectionsBus
+    DisruptionSeverity.COACH_ORDER -> Icons.Default.SwapHoriz
     DisruptionSeverity.DELAY -> Icons.Default.Warning
     DisruptionSeverity.RESOLVED -> Icons.Default.CheckCircle
     DisruptionSeverity.INFO -> Icons.Default.Info
@@ -60,6 +64,9 @@ private enum class DisruptionFilter(val label: String) {
 fun DisruptionsFeedSheet(
     disruptions: List<TrainDisruption>,
     settings: DisruptionSettings,
+    commuterTrains: List<CommuterTrainSubscription> = emptyList(),
+    onPinCommuterTrain: (CommuterTrainSubscription) -> Unit = {},
+    onRemoveCommuterTrain: (String) -> Unit = {},
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit
@@ -74,7 +81,9 @@ fun DisruptionsFeedSheet(
             DisruptionFilter.ALL -> disruptions
             DisruptionFilter.DELAYS -> disruptions.filter { it.severity == DisruptionSeverity.DELAY }
             DisruptionFilter.NAD_CANCEL -> disruptions.filter {
-                it.severity == DisruptionSeverity.NAD || it.severity == DisruptionSeverity.CANCELLED
+                it.severity == DisruptionSeverity.NAD ||
+                    it.severity == DisruptionSeverity.CANCELLED ||
+                    it.severity == DisruptionSeverity.COACH_ORDER
             }
             DisruptionFilter.RESOLVED -> disruptions.filter { it.severity == DisruptionSeverity.RESOLVED }
         }
@@ -176,7 +185,9 @@ fun DisruptionsFeedSheet(
                                 DisruptionFilter.ALL -> disruptions.size
                                 DisruptionFilter.DELAYS -> disruptions.count { it.severity == DisruptionSeverity.DELAY }
                                 DisruptionFilter.NAD_CANCEL -> disruptions.count {
-                                    it.severity == DisruptionSeverity.NAD || it.severity == DisruptionSeverity.CANCELLED
+                                    it.severity == DisruptionSeverity.NAD ||
+                                        it.severity == DisruptionSeverity.CANCELLED ||
+                                        it.severity == DisruptionSeverity.COACH_ORDER
                                 }
                                 DisruptionFilter.RESOLVED -> disruptions.count { it.severity == DisruptionSeverity.RESOLVED }
                             }
@@ -200,7 +211,9 @@ fun DisruptionsFeedSheet(
                                 DisruptionFilter.ALL -> disruptions.size
                                 DisruptionFilter.DELAYS -> disruptions.count { it.severity == DisruptionSeverity.DELAY }
                                 DisruptionFilter.NAD_CANCEL -> disruptions.count {
-                                    it.severity == DisruptionSeverity.NAD || it.severity == DisruptionSeverity.CANCELLED
+                                    it.severity == DisruptionSeverity.NAD ||
+                                        it.severity == DisruptionSeverity.CANCELLED ||
+                                        it.severity == DisruptionSeverity.COACH_ORDER
                                 }
                                 DisruptionFilter.RESOLVED -> disruptions.count { it.severity == DisruptionSeverity.RESOLVED }
                             }
@@ -237,6 +250,30 @@ fun DisruptionsFeedSheet(
                         contentPadding = PaddingValues(bottom = 20.dp),
                         modifier = Modifier.weight(1f)
                     ) {
+                        if (commuterTrains.isNotEmpty() && filter == DisruptionFilter.ALL) {
+                            item(key = "commuter_section_hdr") {
+                                Text(
+                                    text = "Moje pravidelné vlaky",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            items(commuterTrains, key = { "comm_${it.id}" }) { sub ->
+                                CommuterWatchCard(
+                                    sub = sub,
+                                    matches = remember(sub, disruptions) {
+                                        CommuterTrainHelper.matchingDisruptions(sub, disruptions)
+                                    },
+                                    isOneUi = isOneUi,
+                                    onPinToNowBar = { onPinCommuterTrain(sub) },
+                                    onRemove = { onRemoveCommuterTrain(sub.id) }
+                                )
+                            }
+                            item(key = "all_disruptions_hdr") {
+                                OneUiDottedDivider()
+                            }
+                        }
                         items(filtered, key = { it.id }) { item ->
                             DisruptionFeedCard(
                                 item = item,
@@ -270,13 +307,13 @@ private fun DisruptionFeedCard(
 ) {
     val badgeBg = when (item.severity) {
         DisruptionSeverity.CANCELLED, DisruptionSeverity.NAD -> MaterialTheme.colorScheme.errorContainer
-        DisruptionSeverity.DELAY -> MaterialTheme.colorScheme.tertiaryContainer
+        DisruptionSeverity.COACH_ORDER, DisruptionSeverity.DELAY -> MaterialTheme.colorScheme.tertiaryContainer
         DisruptionSeverity.RESOLVED -> MaterialTheme.colorScheme.primaryContainer
         DisruptionSeverity.INFO -> MaterialTheme.colorScheme.surfaceVariant
     }
     val badgeFg = when (item.severity) {
         DisruptionSeverity.CANCELLED, DisruptionSeverity.NAD -> MaterialTheme.colorScheme.onErrorContainer
-        DisruptionSeverity.DELAY -> MaterialTheme.colorScheme.onTertiaryContainer
+        DisruptionSeverity.COACH_ORDER, DisruptionSeverity.DELAY -> MaterialTheme.colorScheme.onTertiaryContainer
         DisruptionSeverity.RESOLVED -> MaterialTheme.colorScheme.onPrimaryContainer
         DisruptionSeverity.INFO -> MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -316,7 +353,7 @@ private fun DisruptionFeedCard(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = formatRelativeTimeSk(item.publishedEpochMs, nowMs),
+                        text = formatDisruptionTimestampSk(item.publishedEpochMs, nowMs),
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -390,15 +427,93 @@ private fun DisruptionFeedCard(
     }
 }
 
-private fun formatRelativeTimeSk(epochMs: Long, nowMs: Long): String {
-    val diffMin = ((nowMs - epochMs) / 60_000L).coerceAtLeast(0L)
-    val timeStr = Instant.ofEpochMilli(epochMs)
-        .atZone(ZoneId.of("Europe/Bratislava"))
-        .format(DateTimeFormatter.ofPattern("HH:mm"))
-    return when {
-        diffMin < 1 -> "práve teraz"
-        diffMin < 60 -> "pred $diffMin min ($timeStr)"
-        diffMin < 24 * 60 -> "pred ${diffMin / 60} h ($timeStr)"
-        else -> timeStr
+@Composable
+private fun CommuterWatchCard(
+    sub: CommuterTrainSubscription,
+    matches: List<TrainDisruption>,
+    isOneUi: Boolean,
+    onPinToNowBar: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val hasAlert = matches.isNotEmpty()
+    val containerColor = if (hasAlert) {
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val content: @Composable ColumnScope.() -> Unit = {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Default.NotificationsActive,
+                    contentDescription = null,
+                    tint = if (hasAlert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${sub.trainCode} • ${sub.fromStopName} → ${sub.toStopName}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    val timePart = sub.depTimeHint.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
+                    Text(
+                        text = "${CommuterTrainHelper.formatDaysSk(sub.daysMask)}$timePart",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(
+                    onClick = onPinToNowBar,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text("Now Bar")
+                }
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        Icons.Default.DeleteOutline,
+                        contentDescription = "Odstrániť sledovanie",
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            if (hasAlert) {
+                val top = matches.first()
+                Text(
+                    text = "${top.shortBadge()}: ${top.text}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            } else {
+                Text(
+                    text = "Aktuálne bez mimoriadností",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+    if (isOneUi) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+            content = content
+        )
+    } else {
+        OutlinedCard(
+            modifier = Modifier.fillMaxWidth(),
+            content = content
+        )
     }
 }

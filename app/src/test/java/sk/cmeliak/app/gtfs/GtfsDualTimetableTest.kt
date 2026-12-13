@@ -103,7 +103,7 @@ class GtfsDualTimetableTest {
         assertEquals(upcomingGraph, set.forDate(LocalDate.of(2026, 12, 15)).graph)
 
         val infoText = set.formatFeedInfoText()
-        assertEquals("Aktuálny GVD do 12.12.2026 • Nový od 13.12.2026 do 11.12.2027", infoText)
+        assertEquals("Aktuálny GVD do 12. 12. 2026 • Nový od 13. 12. 2026 do 11. 12. 2027", infoText)
     }
 
     @Test
@@ -140,5 +140,122 @@ class GtfsDualTimetableTest {
         assertTrue(calGraph.isFutureOnly(LocalDate.of(2026, 12, 3)))
         assertFalse(calGraph.coversDate(LocalDate.of(2026, 12, 3)))
         assertTrue(calGraph.coversDate(LocalDate.of(2026, 12, 13)))
+    }
+
+    @Test
+    fun deduplicatesDownloadedVsBundledSafelyWithoutDroppingNewerOrActiveFeeds() {
+        val today = LocalDate.of(2026, 12, 5)
+        val bundled = GtfsFeedHeader("20261113", "20251214", "20261212")
+
+        // 1. Exact duplicate -> delete redundant downloaded ZIP
+        assertEquals(
+            BundledComparisonDecision.USE_BUNDLED_AND_DELETE_DOWNLOADED,
+            GtfsDualSlotPlanner.decideDownloadedVsBundled(bundled, bundled, today)
+        )
+
+        // 2. Old expired download vs active bundled -> delete expired download
+        val expiredDownload = GtfsFeedHeader("20251101", "20241215", "20251213")
+        assertEquals(
+            BundledComparisonDecision.USE_BUNDLED_AND_DELETE_DOWNLOADED,
+            GtfsDualSlotPlanner.decideDownloadedVsBundled(expiredDownload, bundled, today)
+        )
+
+        // 3. Same end date, bundled has newer feedVersion -> use bundled
+        val olderSamePeriod = GtfsFeedHeader("20261001", "20251214", "20261212")
+        assertEquals(
+            BundledComparisonDecision.USE_BUNDLED_AND_DELETE_DOWNLOADED,
+            GtfsDualSlotPlanner.decideDownloadedVsBundled(olderSamePeriod, bundled, today)
+        )
+
+        // 4. Downloaded has newer feedVersion -> keep downloaded
+        val newerDownload = GtfsFeedHeader("20261201", "20251214", "20261212")
+        assertEquals(
+            BundledComparisonDecision.KEEP_DOWNLOADED,
+            GtfsDualSlotPlanner.decideDownloadedVsBundled(newerDownload, bundled, today)
+        )
+
+        // 5. Bundled is future-only while downloaded covers today -> keep downloaded
+        val futureBundled = GtfsFeedHeader("20261201", "20261213", "20271211")
+        assertEquals(
+            BundledComparisonDecision.KEEP_DOWNLOADED,
+            GtfsDualSlotPlanner.decideDownloadedVsBundled(bundled, futureBundled, today)
+        )
+    }
+
+    @Test
+    fun mobileDataGuardBlocksOnlyAutoUpdatesAndAlwaysAllowsManual() {
+        assertTrue(
+            GtfsRepository.shouldBlockUpdateForNetwork(
+                origin = GtfsUpdateOrigin.AUTO,
+                blockAutoOnMobileData = true,
+                isMeteredOrMobile = true
+            )
+        )
+        assertFalse(
+            GtfsRepository.shouldBlockUpdateForNetwork(
+                origin = GtfsUpdateOrigin.MANUAL,
+                blockAutoOnMobileData = true,
+                isMeteredOrMobile = true
+            )
+        )
+        assertFalse(
+            GtfsRepository.shouldBlockUpdateForNetwork(
+                origin = GtfsUpdateOrigin.AUTO,
+                blockAutoOnMobileData = false,
+                isMeteredOrMobile = true
+            )
+        )
+        assertFalse(
+            GtfsRepository.shouldBlockUpdateForNetwork(
+                origin = GtfsUpdateOrigin.AUTO,
+                blockAutoOnMobileData = true,
+                isMeteredOrMobile = false
+            )
+        )
+    }
+
+    @Test
+    fun nextDayRolloverWindowMatchesLateNightToNextMorningOnly() {
+        val dec10 = LocalDate.of(2026, 12, 10)
+        val dec11 = LocalDate.of(2026, 12, 11)
+        val dec12 = LocalDate.of(2026, 12, 12)
+        val late2320 = 23 * 3600 + 20 * 60
+
+        // 23:20 -> next day 04:45 (wait 5h 25m <= 18h) -> true
+        assertTrue(
+            JourneyPaginationHelper.isWithinNextDayRolloverWindow(
+                searchDate = dec10,
+                searchTimeSec = late2320,
+                candidateDate = dec11,
+                candidateDepSec = 4 * 3600 + 45 * 60
+            )
+        )
+        // 23:20 -> next day 19:00 (wait 19h 40m > 18h) -> false
+        assertFalse(
+            JourneyPaginationHelper.isWithinNextDayRolloverWindow(
+                searchDate = dec10,
+                searchTimeSec = late2320,
+                candidateDate = dec11,
+                candidateDepSec = 19 * 3600
+            )
+        )
+        // Same day -> false
+        assertFalse(
+            JourneyPaginationHelper.isWithinNextDayRolloverWindow(
+                searchDate = dec10,
+                searchTimeSec = late2320,
+                candidateDate = dec10,
+                candidateDepSec = 23 * 3600 + 50 * 60
+            )
+        )
+        // Two days later -> false
+        assertFalse(
+            JourneyPaginationHelper.isWithinNextDayRolloverWindow(
+                searchDate = dec10,
+                searchTimeSec = late2320,
+                candidateDate = dec12,
+                candidateDepSec = 4 * 3600 + 45 * 60
+            )
+        )
     }
 }

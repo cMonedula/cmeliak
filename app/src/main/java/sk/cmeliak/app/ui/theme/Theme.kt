@@ -27,6 +27,8 @@ enum class AppUiStyle(val key: String, val label: String) {
         private const val PREFS = "cmeliak_ui_prefs"
         private const val KEY_STYLE = "ui_style"
         private const val KEY_SHOW_HEADER_ZSSK_BUTTON = "show_header_zssk_button"
+        private const val KEY_SHOW_WEBSHOP_TAB = "show_webshop_tab"
+        private const val KEY_SHOW_PER_LEG_ALARM_BUTTONS = "show_per_leg_alarm_buttons"
 
         fun load(context: Context): AppUiStyle {
             val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -49,6 +51,28 @@ enum class AppUiStyle(val key: String, val label: String) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_SHOW_HEADER_ZSSK_BUTTON, enabled)
+                .apply()
+        }
+
+        fun isShowWebShopTab(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_SHOW_WEBSHOP_TAB, true)
+
+        fun setShowWebShopTab(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_SHOW_WEBSHOP_TAB, enabled)
+                .apply()
+        }
+
+        fun isShowPerLegAlarmButtons(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_SHOW_PER_LEG_ALARM_BUTTONS, true)
+
+        fun setShowPerLegAlarmButtons(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_SHOW_PER_LEG_ALARM_BUTTONS, enabled)
                 .apply()
         }
     }

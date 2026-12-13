@@ -82,4 +82,25 @@ class CmeliakLoadingPaletteTest {
         assertTrue(greenPalette.stripe.luminance() > greenPalette.hoodMain.luminance())
         assertTrue(lightPalette.stripe.luminance() > lightPalette.hoodMain.luminance())
     }
+
+    @Test
+    fun resolveCmeliakLoadingPalette_darkModeMaintainsCrispInternalAndBackgroundContrast() {
+        // Typical Material You Dark dynamic colors (Tone 80 primary/tertiary, Tone 30 containers)
+        val darkDynamic = darkColorScheme(
+            primary = Color(0xFFA8C7FA),
+            primaryContainer = Color(0xFF1F4C8F),
+            onPrimaryContainer = Color(0xFFD3E3FD),
+            tertiary = Color(0xFFDFB8F7),
+            tertiaryContainer = Color(0xFF5B3972),
+            background = Color(0xFF010102)
+        )
+        val p = resolveCmeliakLoadingPalette(darkDynamic)
+
+        assertTrue(p.stripe.luminance() - p.hoodMain.luminance() >= 0.35f)
+        assertTrue(p.stripe.luminance() - p.frameMain.luminance() >= 0.25f)
+        assertTrue(p.hoodMain.luminance() >= 0.05f)
+        assertTrue(p.frameMain.luminance() >= 0.04f)
+        assertTrue(p.cabMain.luminance() > p.hoodMain.luminance())
+        assertTrue(p.stripe.luminance() > p.handrail.luminance() + 0.15f)
+    }
 }

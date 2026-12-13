@@ -8,8 +8,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Color
@@ -17,12 +19,14 @@ import android.graphics.drawable.Icon
 import android.location.Location
 import android.location.LocationManager
 import android.location.LocationRequest
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -92,6 +96,12 @@ object LiveNotificationPrefs {
             .apply()
     }
 }
+
+data class PromotedNotificationStatus(
+    val apiSupported: Boolean,
+    val canPostPromoted: Boolean,
+    val hasPromotableStructure: Boolean?
+)
 
 data class ActiveTripSnapshot(
     val label: String,
@@ -305,18 +315,40 @@ class ActiveTripService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var tickerJob: Job? = null
+    private var disruptionCheckJob: Job? = null
     private var activeSpec: LiveTripSpec? = null
     private val checkedStopKeys = HashSet<String>()
     private val retriedTunnelKeys = HashSet<String>()
     private val lastConfirmedAnchors = HashMap<Int, TrackAnchor>()
     private val notifiedMissedConnKeys = HashSet<String>()
     private val gpsCheckMutex = Mutex()
+    private var isScreenWakeRegistered = false
+
+    private val screenWakeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            if (action != Intent.ACTION_SCREEN_ON && action != Intent.ACTION_USER_PRESENT) return
+            val current = activeSpec ?: return
+            val now = System.currentTimeMillis()
+            val resolved = LiveTripTimeline.resolve(current, now)
+            if (now > resolved.tripEndMs + LiveTripTimeline.AUTO_STOP_AFTER_ARRIVAL_MS) {
+                finishExpiredTrip(now)
+                return
+            }
+            getSystemService(NotificationManager::class.java)
+                ?.notify(NOTIFICATION_ID, buildRichNotification(current, now))
+            scheduleNextMilestoneAlarm(current, now)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
         tickerJob?.cancel()
+        disruptionCheckJob?.cancel()
         cancelGpsAlarm()
+        cancelMilestoneAlarm()
+        unregisterScreenWakeReceiver()
         isRunning = false
         if (activeSpec == null) {
             _activeTripSnapshot.value = null
@@ -328,9 +360,16 @@ class ActiveTripService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val recoveredSpec = activeSpec ?: ActiveTripStateStore.load(this)?.also { activeSpec = it }
         when (intent?.action) {
-            ACTION_STOP -> {
+                ACTION_STOP -> {
+                recoveredSpec?.let { spec ->
+                    val now = System.currentTimeMillis()
+                    recordArrivedSegmentDelays(spec, LiveTripTimeline.resolve(spec, now), now)
+                }
                 tickerJob?.cancel()
+                disruptionCheckJob?.cancel()
                 cancelGpsAlarm()
+                cancelMilestoneAlarm()
+                unregisterScreenWakeReceiver()
                 activeSpec = null
                 checkedStopKeys.clear()
                 retriedTunnelKeys.clear()
@@ -353,10 +392,12 @@ class ActiveTripService : Service() {
                 val (updated, _) = LiveTripTimeline.withShiftedDelay(current, now, delta)
                 activeSpec = updated
                 ActiveTripStateStore.save(this, updated)
+                _preAnnouncedDelayPrompt.value = null
                 val nm = getSystemService(NotificationManager::class.java)
                 nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
                 nm.notify(NOTIFICATION_ID, buildRichNotification(updated, now))
                 scheduleNextGpsAlarm(updated, now)
+                scheduleNextMilestoneAlarm(updated, now)
                 return START_REDELIVER_INTENT
             }
             ACTION_SET_DELAY -> {
@@ -373,10 +414,12 @@ class ActiveTripService : Service() {
                 )
                 activeSpec = updated
                 ActiveTripStateStore.save(this, updated)
+                _preAnnouncedDelayPrompt.value = null
                 val nm = getSystemService(NotificationManager::class.java)
                 nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
                 nm.notify(NOTIFICATION_ID, buildRichNotification(updated, now))
                 scheduleNextGpsAlarm(updated, now)
+                scheduleNextMilestoneAlarm(updated, now)
                 return START_REDELIVER_INTENT
             }
             ACTION_RESET_DELAY -> {
@@ -385,13 +428,16 @@ class ActiveTripService : Service() {
                 val (updated, _) = LiveTripTimeline.withDelayForCurrentOrTarget(current, now, 0)
                 activeSpec = updated
                 ActiveTripStateStore.save(this, updated)
+                _preAnnouncedDelayPrompt.value = null
                 val nm = getSystemService(NotificationManager::class.java)
                 nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
                 nm.notify(NOTIFICATION_ID, buildRichNotification(updated, now))
                 scheduleNextGpsAlarm(updated, now)
+                scheduleNextMilestoneAlarm(updated, now)
                 return START_REDELIVER_INTENT
             }
             ACTION_DISMISS_DELAY_SUGGESTION -> {
+                _preAnnouncedDelayPrompt.value = null
                 getSystemService(NotificationManager::class.java).cancel(DELAY_SUGGEST_NOTIFICATION_ID)
                 return START_REDELIVER_INTENT
             }
@@ -407,10 +453,36 @@ class ActiveTripService : Service() {
                 }
                 return START_REDELIVER_INTENT
             }
+            ACTION_LIVE_MILESTONE_TICK -> {
+                val current = recoveredSpec ?: return START_NOT_STICKY
+                val pm = getSystemService(PowerManager::class.java)
+                val wl = runCatching {
+                    pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cmeliak:MilestoneTick")?.apply {
+                        setReferenceCounted(false)
+                        acquire(5_000L)
+                    }
+                }.getOrNull()
+                try {
+                    val now = System.currentTimeMillis()
+                    val resolved = LiveTripTimeline.resolve(current, now)
+                    if (now > resolved.tripEndMs + LiveTripTimeline.AUTO_STOP_AFTER_ARRIVAL_MS) {
+                        finishExpiredTrip(now)
+                        return START_NOT_STICKY
+                    }
+                    getSystemService(NotificationManager::class.java)
+                        .notify(NOTIFICATION_ID, buildRichNotification(current, now))
+                    scheduleNextMilestoneAlarm(current, now)
+                    return START_REDELIVER_INTENT
+                } finally {
+                    if (wl?.isHeld == true) runCatching { wl.release() }
+                }
+            }
             ACTION_REFRESH_NOTIFICATION -> {
                 val current = recoveredSpec ?: return START_NOT_STICKY
+                val now = System.currentTimeMillis()
                 getSystemService(NotificationManager::class.java)
-                    .notify(NOTIFICATION_ID, buildRichNotification(current, System.currentTimeMillis()))
+                    .notify(NOTIFICATION_ID, buildRichNotification(current, now))
+                scheduleNextMilestoneAlarm(current, now)
                 return START_STICKY
             }
             ACTION_REFRESH_GPS_TRACKING -> {
@@ -447,6 +519,8 @@ class ActiveTripService : Service() {
         }
 
         clearRecentStopMarker()
+        disruptionCheckJob?.cancel()
+        _preAnnouncedDelayPrompt.value = null
         activeSpec = spec
         isRunning = true
         ActiveTripStateStore.save(this, spec)
@@ -458,8 +532,26 @@ class ActiveTripService : Service() {
         ensureChannel()
         val initialNotification = buildRichNotification(spec, nowStart)
         startForegroundCompat(initialNotification)
+        registerScreenWakeReceiver()
         if (!spec.isDemo) {
             scheduleNextGpsAlarm(spec, nowStart)
+            scheduleNextMilestoneAlarm(spec, nowStart)
+        }
+        if (parsedFromIntent != null && !spec.isDemo) {
+            disruptionCheckJob = serviceScope.launch {
+                val disruptions = runCatching {
+                    DisruptionRepository(applicationContext).fetchLatest(force = false)
+                }.getOrDefault(emptyList())
+                if (activeSpec !== spec) return@launch
+                val match = DisruptionMatcher.matchPreAnnouncedDelayForSegments(
+                    segments = spec.segments,
+                    disruptions = disruptions,
+                    nowMs = System.currentTimeMillis()
+                ) ?: return@launch
+                if ((spec.segmentDelays[match.segmentIndex] ?: 0) > 0) return@launch
+                _preAnnouncedDelayPrompt.value = match
+                postPreAnnouncedDelayNotification(match)
+            }
         }
 
         tickerJob?.cancel()
@@ -479,24 +571,105 @@ class ActiveTripService : Service() {
                 }
 
                 val resolved = LiveTripTimeline.resolve(current, now)
-                if (now > resolved.tripEndMs + 10 * 60_000L) {
-                    cancelGpsAlarm()
-                    activeSpec = null
-                    checkedStopKeys.clear()
-                    retriedTunnelKeys.clear()
-                    lastConfirmedAnchors.clear()
-                    ActiveTripStateStore.clear(this@ActiveTripService)
-                    nm.cancel(NOTIFICATION_ID)
-                    nm.cancel(DELAY_SUGGEST_NOTIFICATION_ID)
-                    nm.cancel(MISSED_CONNECTION_NOTIFICATION_ID)
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    markStoppedAndEmit(now)
-                    stopSelf()
+                if (now > resolved.tripEndMs + LiveTripTimeline.AUTO_STOP_AFTER_ARRIVAL_MS) {
+                    finishExpiredTrip(now)
                     break
                 }
             }
         }
         return START_REDELIVER_INTENT
+    }
+
+    private fun finishExpiredTrip(nowMs: Long) {
+        activeSpec?.let { spec ->
+            recordArrivedSegmentDelays(spec, LiveTripTimeline.resolve(spec, nowMs), nowMs)
+        }
+        tickerJob?.cancel()
+        cancelGpsAlarm()
+        cancelMilestoneAlarm()
+        unregisterScreenWakeReceiver()
+        activeSpec = null
+        checkedStopKeys.clear()
+        retriedTunnelKeys.clear()
+        lastConfirmedAnchors.clear()
+        notifiedMissedConnKeys.clear()
+        ActiveTripStateStore.clear(this)
+        getSystemService(NotificationManager::class.java)?.apply {
+            cancel(NOTIFICATION_ID)
+            cancel(DELAY_SUGGEST_NOTIFICATION_ID)
+            cancel(MISSED_CONNECTION_NOTIFICATION_ID)
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        markStoppedAndEmit(nowMs)
+        stopSelf()
+    }
+
+    private fun registerScreenWakeReceiver() {
+        if (isScreenWakeRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                screenWakeReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            isScreenWakeRegistered = true
+        }
+    }
+
+    private fun unregisterScreenWakeReceiver() {
+        if (!isScreenWakeRegistered) return
+        runCatching { unregisterReceiver(screenWakeReceiver) }
+        isScreenWakeRegistered = false
+    }
+
+    private fun scheduleNextMilestoneAlarm(spec: LiveTripSpec, nowMs: Long) {
+        if (spec.isDemo) {
+            cancelMilestoneAlarm()
+            return
+        }
+        val resolved = LiveTripTimeline.resolve(spec, nowMs)
+        val nextMs = LiveTripTimeline.nextNotificationMilestoneEpochMs(resolved, nowMs)
+        if (nextMs == null) {
+            cancelMilestoneAlarm()
+            return
+        }
+        val am = getSystemService(AlarmManager::class.java) ?: return
+        val pi = PendingIntent.getService(
+            this,
+            LIVE_MILESTONE_REQ_CODE,
+            Intent(this, ActiveTripService::class.java).apply { action = ACTION_LIVE_MILESTONE_TICK },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val triggerAt = nextMs.coerceAtLeast(nowMs + 1_000L)
+        if (TripAlarmReceiver.canScheduleExactAlarms(this)) {
+            val exactOk = runCatching {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                true
+            }.getOrDefault(false)
+            if (exactOk) return
+        }
+        runCatching {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+        }
+    }
+
+    private fun cancelMilestoneAlarm() {
+        val am = getSystemService(AlarmManager::class.java) ?: return
+        val pi = PendingIntent.getService(
+            this,
+            LIVE_MILESTONE_REQ_CODE,
+            Intent(this, ActiveTripService::class.java).apply { action = ACTION_LIVE_MILESTONE_TICK },
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pi != null) {
+            am.cancel(pi)
+            pi.cancel()
+        }
     }
 
     private fun startForegroundCompat(notification: Notification) {
@@ -909,6 +1082,67 @@ class ActiveTripService : Service() {
         getSystemService(NotificationManager::class.java).notify(DELAY_SUGGEST_NOTIFICATION_ID, notif)
     }
 
+    private fun postPreAnnouncedDelayNotification(match: PreAnnouncedDelayMatch) {
+        val approvePending = PendingIntent.getService(
+            this,
+            721,
+            Intent(this, ActiveTripService::class.java).apply {
+                action = ACTION_SET_DELAY
+                putExtra(EXTRA_DELAY_MINUTES, match.delayMinutes)
+                putExtra(EXTRA_DELAY_SEGMENT_INDEX, match.segmentIndex)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val timestamp = formatDisruptionTimestampSk(match.disruption.publishedEpochMs)
+        val reasonText = buildString {
+            append(match.disruption.text)
+            if (timestamp.isNotBlank()) {
+                append("\n($timestamp)")
+            }
+        }
+        val adjustPending = PendingIntent.getActivity(
+            this,
+            722,
+            Intent(this, MainActivity::class.java).apply {
+                action = ACTION_OPEN_ADJUST_DELAY
+                putExtra(EXTRA_DELAY_MINUTES, match.delayMinutes)
+                putExtra(EXTRA_DELAY_CONFIDENCE, -1)
+                putExtra(EXTRA_DELAY_REASON, reasonText)
+                putExtra(EXTRA_DELAY_SEGMENT_INDEX, match.segmentIndex)
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val dismissPending = PendingIntent.getService(
+            this,
+            723,
+            Intent(this, ActiveTripService::class.java).apply {
+                action = ACTION_DISMISS_DELAY_SUGGESTION
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notif = NotificationCompat.Builder(this, CHANNEL_DELAY_SUGGEST)
+            .setSmallIcon(R.drawable.ic_stat_cmeliak)
+            .setContentTitle("Predhlásené meškanie ${match.trainLabel} (~${match.delayMinutes} min)")
+            .setContentText(match.disruption.text)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("$reasonText\n\nChceš nastaviť meškanie +${match.delayMinutes} min do živej notifikácie?")
+            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(adjustPending)
+            .addAction(0, "Áno (+${match.delayMinutes} min)", approvePending)
+            .addAction(0, "Upraviť", adjustPending)
+            .addAction(0, "Nie", dismissPending)
+            .build()
+
+        getSystemService(NotificationManager::class.java).notify(DELAY_SUGGEST_NOTIFICATION_ID, notif)
+    }
+
     private fun handleMissedConnectionAlert(alert: MissedConnectionAlert?) {
         _missedConnectionAlert.value = alert
         val nm = getSystemService(NotificationManager::class.java)
@@ -918,6 +1152,13 @@ class ActiveTripService : Service() {
             return
         }
         if (!notifiedMissedConnKeys.add(alert.key)) return
+        if (activeSpec?.isDemo != true) {
+            PersonalStatsStore.recordMissedConnectionAlert(
+                context = this,
+                alertKey = "missed:${alert.key}",
+                detectedAtEpochMs = System.currentTimeMillis()
+            )
+        }
 
         val zone = ZoneId.of("Europe/Bratislava")
         val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
@@ -953,10 +1194,39 @@ class ActiveTripService : Service() {
         nm.notify(MISSED_CONNECTION_NOTIFICATION_ID, notif)
     }
 
+    private fun recordArrivedSegmentDelays(
+        spec: LiveTripSpec,
+        resolved: ResolvedLiveTrip,
+        nowMs: Long
+    ) {
+        if (spec.isDemo || !PersonalStatsStore.isEnabled(this)) return
+        val firstTrainStart = spec.segments.firstOrNull { !it.isTransfer }?.startEpochMs
+            ?: spec.segments.firstOrNull()?.startEpochMs
+            ?: 0L
+        val baseKey = LiveTripTimeline.buildTripMatchKey(
+            originName = spec.originName,
+            destinationName = spec.destinationName,
+            firstTrainStartEpochMs = firstTrainStart,
+            trainLabels = spec.segments.filterNot { it.isTransfer }.map { it.trainLabel }
+        )
+        resolved.segments.forEachIndexed { idx, seg ->
+            if (!seg.isTransfer && nowMs >= seg.endEpochMs) {
+                val delayMin = (spec.segmentDelays[idx] ?: 0).coerceAtLeast(0)
+                PersonalStatsStore.recordArrivalOutcome(
+                    context = this,
+                    legKey = "$baseKey:seg:$idx",
+                    arrivalEpochMs = seg.endEpochMs,
+                    delayMinutes = delayMin
+                )
+            }
+        }
+    }
+
     private fun buildRichNotification(spec: LiveTripSpec, nowMs: Long): Notification {
         val zone = ZoneId.of("Europe/Bratislava")
         val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
         val resolved = LiveTripTimeline.resolve(spec, nowMs)
+        recordArrivedSegmentDelays(spec, resolved, nowMs)
         _liveDelayMinutes.value = resolved.activeDisplayDelayMinutes
         _liveDelayTrainLabel.value = resolved.delayTargetTrainLabel
         _activeTripSnapshot.value = buildSnapshot(spec, nowMs)
@@ -987,7 +1257,8 @@ class ActiveTripService : Service() {
         val seatSuffix = if (spec.seatNote.isNotBlank()) " • ${spec.seatNote}" else ""
         val title: String
         val subtitle: String
-        val shortChip: String
+        val compatSubText: String
+        val criticalChipText: String
         val countdownTargetMs: Long
 
         when {
@@ -996,7 +1267,8 @@ class ActiveTripService : Service() {
                 title = "$firstTrain → ${shortenStop(spec.destinationName)}"
                 val depStr = Instant.ofEpochMilli(tripStartMs).atZone(zone).format(timeFmt)
                 subtitle = "Odchod z ${spec.originName} o $minsToDep min ($depStr)$delaySuffix$seatSuffix"
-                shortChip = if (currentDelayMin > 0) "o ${minsToDep}m (+${currentDelayMin})" else "o ${minsToDep} min"
+                compatSubText = if (currentDelayMin > 0) "o ${minsToDep}m (+${currentDelayMin})" else "o ${minsToDep} min"
+                criticalChipText = formatShortCriticalChip(minsToDep, currentDelayMin, isArrived = false)
                 countdownTargetMs = tripStartMs
             }
             activeSeg != null && activeSeg.isTransfer -> {
@@ -1004,7 +1276,8 @@ class ActiveTripService : Service() {
                 val nextTrainLabel = nextSeg?.trainLabel ?: "ďalší vlak"
                 title = "Prestup • ${shortenStop(activeSeg.fromName)}"
                 subtitle = "Ďalší spoj $nextTrainLabel o $minsLeft min$delaySuffix$seatSuffix"
-                shortChip = if (currentDelayMin > 0) "$nextTrainLabel o ${minsLeft}m (+${currentDelayMin})" else "$nextTrainLabel o ${minsLeft}m"
+                compatSubText = if (currentDelayMin > 0) "$nextTrainLabel o ${minsLeft}m (+${currentDelayMin})" else "$nextTrainLabel o ${minsLeft}m"
+                criticalChipText = formatShortCriticalChip(minsLeft, currentDelayMin, isArrived = false)
                 countdownTargetMs = activeSeg.endEpochMs
             }
             activeSeg != null -> {
@@ -1015,13 +1288,15 @@ class ActiveTripService : Service() {
 
                 title = "${activeSeg.trainLabel} • ${shortenStop(nextStopName)}"
                 subtitle = "Ďalšia o $minsToNext min ($nextStopTimeStr)$delaySuffix • cieľ ${shortenStop(activeSeg.toName)}$seatSuffix"
-                shortChip = if (currentDelayMin > 0) "o ${minsToNext}m • +${currentDelayMin}m" else "o ${minsToNext}m • $nextStopTimeStr"
+                compatSubText = if (currentDelayMin > 0) "o ${minsToNext}m • +${currentDelayMin}m" else "o ${minsToNext}m • $nextStopTimeStr"
+                criticalChipText = formatShortCriticalChip(minsToNext, currentDelayMin, isArrived = false)
                 countdownTargetMs = nextStopEpochMs
             }
             else -> {
                 title = "Cieľ • ${shortenStop(spec.destinationName)}"
                 subtitle = "Cesta bola dokončená (${totalDurationMin} min)"
-                shortChip = "V cieli"
+                compatSubText = "V cieli"
+                criticalChipText = formatShortCriticalChip(0L, 0, isArrived = true)
                 countdownTargetMs = 0L
             }
         }
@@ -1109,9 +1384,20 @@ class ActiveTripService : Service() {
                 .setVisibility(lockscreenVisibility)
                 .setContentIntent(openAppIntent)
                 .setDeleteIntent(stopIntent)
-                .setShortCriticalText(shortChip)
+                .setShortCriticalText(criticalChipText)
                 .setStyle(style)
-                .setExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+                .addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+
+            if (lockscreenVisibility == Notification.VISIBILITY_PRIVATE) {
+                val publicPlaceholder = Notification.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat_cmeliak)
+                    .setContentTitle("Čmeliak • Aktívna jazda vlakom")
+                    .setContentText("Odomkni zariadenie pre detaily trasy")
+                    .setOngoing(true)
+                    .setCategory(Notification.CATEGORY_TRANSPORT)
+                    .build()
+                nb.setPublicVersion(publicPlaceholder)
+            }
 
             if (countdownTargetMs > nowMs) {
                 nb.setWhen(countdownTargetMs)
@@ -1126,7 +1412,9 @@ class ActiveTripService : Service() {
                 nb.addAction(Notification.Action.Builder(null, activeCarrier.shortLabel, carrierPending).build())
             }
             nb.addAction(Notification.Action.Builder(null, "Ukončiť", stopIntent).build())
-            return nb.build()
+            val built = nb.build()
+            _lastNotificationPromotable.value = built.hasPromotableCharacteristics()
+            return built
         }
 
         // Enhanced fallback for Android 10–15 (Xiaomi HyperOS / MIUI, Pixel, Motorola, older Samsung)
@@ -1172,7 +1460,7 @@ class ActiveTripService : Service() {
             .setContentTitle(title)
             .setContentText(subtitle)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedBody))
-            .setSubText(shortChip)
+            .setSubText(compatSubText)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
@@ -1213,12 +1501,14 @@ class ActiveTripService : Service() {
         private const val DELAY_SUGGEST_NOTIFICATION_ID = 7702
         private const val MISSED_CONNECTION_NOTIFICATION_ID = 7703
         private const val GPS_ALARM_REQ_CODE = 7709
+        private const val LIVE_MILESTONE_REQ_CODE = 7710
         const val ACTION_STOP = "sk.cmeliak.app.trip.STOP"
         const val ACTION_SHIFT_DELAY = "sk.cmeliak.app.trip.SHIFT_DELAY"
         const val ACTION_SET_DELAY = "sk.cmeliak.app.trip.SET_DELAY"
         const val ACTION_RESET_DELAY = "sk.cmeliak.app.trip.RESET_DELAY"
         const val ACTION_DISMISS_DELAY_SUGGESTION = "sk.cmeliak.app.trip.DISMISS_DELAY"
         const val ACTION_GPS_CHECK_TICK = "sk.cmeliak.app.trip.GPS_CHECK_TICK"
+        const val ACTION_LIVE_MILESTONE_TICK = "sk.cmeliak.app.trip.LIVE_MILESTONE_TICK"
         const val ACTION_REFRESH_GPS_TRACKING = "sk.cmeliak.app.trip.REFRESH_GPS_TRACKING"
         const val ACTION_REFRESH_NOTIFICATION = "sk.cmeliak.app.trip.REFRESH_NOTIFICATION"
         const val ACTION_OPEN_ADJUST_DELAY = "sk.cmeliak.app.trip.OPEN_ADJUST_DELAY"
@@ -1232,6 +1522,8 @@ class ActiveTripService : Service() {
         const val EXTRA_DELAY_CONFIDENCE = "delay_confidence"
         const val EXTRA_DELAY_REASON = "delay_reason"
         const val ACTION_OPEN_TICKETS_FROM_NOW_BAR = "sk.cmeliak.app.trip.OPEN_TICKETS"
+        internal const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
+        internal const val MAX_SHORT_CRITICAL_TEXT_LEN = 7
 
         private val _liveDelayMinutes = MutableStateFlow(0)
         val liveDelayMinutes: StateFlow<Int> = _liveDelayMinutes.asStateFlow()
@@ -1239,6 +1531,10 @@ class ActiveTripService : Service() {
         val liveDelayTrainLabel: StateFlow<String?> = _liveDelayTrainLabel.asStateFlow()
         private val _missedConnectionAlert = MutableStateFlow<MissedConnectionAlert?>(null)
         val missedConnectionAlert: StateFlow<MissedConnectionAlert?> = _missedConnectionAlert.asStateFlow()
+        private val _preAnnouncedDelayPrompt = MutableStateFlow<PreAnnouncedDelayMatch?>(null)
+        val preAnnouncedDelayPrompt: StateFlow<PreAnnouncedDelayMatch?> = _preAnnouncedDelayPrompt.asStateFlow()
+        private val _lastNotificationPromotable = MutableStateFlow<Boolean?>(null)
+        val lastNotificationPromotable: StateFlow<Boolean?> = _lastNotificationPromotable.asStateFlow()
         private val _activeTripSnapshot = MutableStateFlow<ActiveTripSnapshot?>(null)
         val activeTripSnapshot: StateFlow<ActiveTripSnapshot?> = _activeTripSnapshot.asStateFlow()
         private val _stopVersion = MutableStateFlow(0L)
@@ -1259,14 +1555,130 @@ class ActiveTripService : Service() {
             lastStoppedAtMs = 0L
         }
 
+        internal fun clearPreAnnouncedDelayPrompt() {
+            _preAnnouncedDelayPrompt.value = null
+        }
+
         internal fun markStoppedAndEmit(nowMs: Long = System.currentTimeMillis()) {
             isRunning = false
             lastStoppedAtMs = nowMs
             _liveDelayMinutes.value = 0
             _liveDelayTrainLabel.value = null
             _missedConnectionAlert.value = null
+            _preAnnouncedDelayPrompt.value = null
+            _lastNotificationPromotable.value = null
             _activeTripSnapshot.value = null
             _stopVersion.value += 1L
+        }
+
+        internal fun formatShortCriticalChip(
+            minutesLeft: Long,
+            delayMinutes: Int,
+            isArrived: Boolean
+        ): String {
+            if (isArrived) return "V cieli"
+            val safeMins = minutesLeft.coerceAtLeast(1L)
+            if (delayMinutes > 0) {
+                val timeCandidates = if (safeMins < 60L) {
+                    listOf("${safeMins}m")
+                } else {
+                    val h = safeMins / 60L
+                    val m = safeMins % 60L
+                    buildList {
+                        if (m > 0L && safeMins < 100L) add("${safeMins}m")
+                        add("${h}h")
+                    }
+                }
+                val delayCandidates = listOf("+${delayMinutes}m", "+$delayMinutes")
+                for (timePart in timeCandidates) {
+                    for (delayPart in delayCandidates) {
+                        val spaced = "$timePart $delayPart"
+                        if (spaced.length <= MAX_SHORT_CRITICAL_TEXT_LEN) return spaced
+                        val compact = "$timePart$delayPart"
+                        if (compact.length <= MAX_SHORT_CRITICAL_TEXT_LEN) return compact
+                    }
+                }
+            }
+            return when {
+                safeMins < 60L -> "o ${safeMins}m"
+                safeMins % 60L == 0L -> "o ${safeMins / 60L}h"
+                else -> {
+                    val hm = "${safeMins / 60L}h ${safeMins % 60L}m"
+                    if (hm.length <= MAX_SHORT_CRITICAL_TEXT_LEN) hm else "o ${safeMins / 60L}h"
+                }
+            }.take(MAX_SHORT_CRITICAL_TEXT_LEN)
+        }
+
+        fun inspectPromotedStatus(context: Context): PromotedNotificationStatus {
+            if (Build.VERSION.SDK_INT < 36) {
+                return PromotedNotificationStatus(
+                    apiSupported = false,
+                    canPostPromoted = false,
+                    hasPromotableStructure = null
+                )
+            }
+            val canPost = runCatching {
+                context.getSystemService(NotificationManager::class.java)
+                    ?.canPostPromotedNotifications() == true
+            }.getOrDefault(false)
+            val structOk = _lastNotificationPromotable.value ?: probePromotableCharacteristics(context)
+            return PromotedNotificationStatus(
+                apiSupported = true,
+                canPostPromoted = canPost,
+                hasPromotableStructure = structOk
+            )
+        }
+
+        private fun probePromotableCharacteristics(context: Context): Boolean? {
+            if (Build.VERSION.SDK_INT < 36) return null
+            return runCatching {
+                val style = Notification.ProgressStyle()
+                    .setProgress(50)
+                    .setProgressSegments(listOf(Notification.ProgressStyle.Segment(100).setColor(COLOR_ZSSK)))
+                    .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_stat_cmeliak))
+                Notification.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat_cmeliak)
+                    .setContentTitle("Čmeliak")
+                    .setContentText("Aktívna jazda vlakom")
+                    .setOngoing(true)
+                    .setCategory(Notification.CATEGORY_TRANSPORT)
+                    .setShortCriticalText("o 5m")
+                    .setStyle(style)
+                    .addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+                    .build()
+                    .hasPromotableCharacteristics()
+            }.getOrNull()
+        }
+
+        fun openPromotedNotificationSettings(context: Context) {
+            if (Build.VERSION.SDK_INT >= 36) {
+                val launched = runCatching {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    )
+                }.isSuccess
+                if (launched) return
+            }
+            val openedAppNotifs = runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }.isSuccess
+            if (openedAppNotifs) return
+            runCatching {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null)
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
         }
 
         fun isNotificationCurrentlyPosted(context: Context): Boolean {
@@ -1449,13 +1861,19 @@ class ActiveTripService : Service() {
             var fallbackCursor = System.currentTimeMillis() + 5 * 60_000L
 
             model.legs.forEachIndexed { idx, leg ->
-                val startMs = if (leg.depTime.contains(':')) {
+                var startMs = if (leg.depTime.contains(':')) {
                     baseDayStart + parseGtfsTimeToSec(leg.depTime) * 1000L
                 } else fallbackCursor
-                val endMs = if (leg.arrTime.contains(':')) {
+                while (idx > 0 && startMs < fallbackCursor - 12 * 3600_000L) {
+                    startMs += 86_400_000L
+                }
+                var endMs = if (leg.arrTime.contains(':')) {
                     baseDayStart + parseGtfsTimeToSec(leg.arrTime) * 1000L
                 } else startMs + ((leg.durationMinutes ?: 30) * 60_000L)
-                fallbackCursor = endMs + 10 * 60_000L
+                while (endMs < startMs) {
+                    endMs += 86_400_000L
+                }
+                fallbackCursor = endMs
 
                 val trainSegIdx = segments.size
                 segments.add(
@@ -1474,8 +1892,14 @@ class ActiveTripService : Service() {
                     val arrStr = st.arrivalTime.ifBlank { st.departureTime }
                     val depStr = st.departureTime.ifBlank { st.arrivalTime }
                     if (arrStr.contains(':')) {
-                        val arrMs = baseDayStart + parseGtfsTimeToSec(arrStr) * 1000L
-                        val depMs = if (depStr.contains(':')) baseDayStart + parseGtfsTimeToSec(depStr) * 1000L else arrMs
+                        var arrMs = baseDayStart + parseGtfsTimeToSec(arrStr) * 1000L
+                        while (arrMs < startMs - 6 * 3600_000L) {
+                            arrMs += 86_400_000L
+                        }
+                        var depMs = if (depStr.contains(':')) baseDayStart + parseGtfsTimeToSec(depStr) * 1000L else arrMs
+                        while (depMs < arrMs) {
+                            depMs += 86_400_000L
+                        }
                         stops.add(
                             LiveStopEvent(
                                 name = st.name,
@@ -1492,9 +1916,12 @@ class ActiveTripService : Service() {
                 }
                 if (idx < model.legs.lastIndex) {
                     val nextLeg = model.legs[idx + 1]
-                    val nextStartMs = if (nextLeg.depTime.contains(':')) {
+                    var nextStartMs = if (nextLeg.depTime.contains(':')) {
                         baseDayStart + parseGtfsTimeToSec(nextLeg.depTime) * 1000L
                     } else endMs + 5 * 60_000L
+                    while (nextStartMs < endMs - 12 * 3600_000L) {
+                        nextStartMs += 86_400_000L
+                    }
                     if (nextStartMs > endMs) {
                         segments.add(
                             LiveSegment(

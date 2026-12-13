@@ -32,7 +32,7 @@ val autoVersionCode = (((System.currentTimeMillis() / 1000L) - 1_793_000_000L) /
     .coerceAtLeast(100)
 val resolvedVersionCode = System.getenv("CMELIAK_VERSION_CODE")?.toIntOrNull() ?: autoVersionCode
 val resolvedVersionName = System.getenv("CMELIAK_VERSION_NAME")?.takeIf { it.isNotBlank() }
-    ?: "1.1.0-dev.$resolvedVersionCode"
+    ?: "1.2.0-dev.$resolvedVersionCode"
 
 android {
     namespace = "sk.cmeliak.app"
@@ -97,11 +97,20 @@ android {
 
     androidResources {
         noCompress += listOf("zip")
+        localeFilters += listOf("sk", "cs", "en")
     }
 
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += listOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "/META-INF/*.version",
+                "/META-INF/*.kotlin_module",
+                "/META-INF/LICENSE*",
+                "/META-INF/NOTICE*",
+                "/DebugProbesKt.bin",
+                "/kotlin-tooling-metadata.json"
+            )
         }
     }
 }

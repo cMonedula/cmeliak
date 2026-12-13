@@ -1,12 +1,14 @@
 package sk.cmeliak.app.gtfs
 
 import sk.cmeliak.app.security.BoundedInputStream
+import java.io.BufferedInputStream
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 import java.util.zip.ZipInputStream
 import kotlin.math.abs
+import kotlin.math.floor
 
 object GtfsLoader {
 
@@ -47,7 +49,7 @@ object GtfsLoader {
         var feedStartDate = ""
         var feedEndDate = ""
 
-        ZipInputStream(inputStream).use { zis ->
+        ZipInputStream(BufferedInputStream(inputStream, 32 * 1024)).use { zis ->
             var entry = zis.nextEntry
             var entryCount = 0
             var totalDecompressed = 0L
@@ -63,7 +65,7 @@ object GtfsLoader {
                     }
                     val bounded = BoundedInputStream(zis, remainingBytes, closeDelegate = false)
                     val fileName = entry.name.substringAfterLast('/')
-                    val reader = BufferedReader(InputStreamReader(bounded, StandardCharsets.UTF_8))
+                    val reader = BufferedReader(InputStreamReader(bounded, StandardCharsets.UTF_8), 32 * 1024)
                     val headerLine = reader.readLine()?.removePrefix("\uFEFF")
                     if (headerLine != null) {
                         val headers = parseCsvLine(headerLine)
@@ -120,9 +122,9 @@ object GtfsLoader {
                                 val agIdx = col["agency_id"] ?: 1
                                 val shortIdx = col["route_short_name"] ?: 2
                                 val longIdx = col["route_long_name"] ?: 3
-                                val descIdx = col["route_desc"] ?: 4
-                                val colorIdx = col["route_color"] ?: 7
-                                val textColorIdx = col["route_text_color"] ?: 8
+                                val descIdx = col["route_desc"] ?: -1
+                                val colorIdx = col["route_color"] ?: -1
+                                val textColorIdx = col["route_text_color"] ?: -1
                                 reader.forEachCsvRow { row ->
                                     if (row.size > shortIdx) {
                                         val id = row[idIdx]
@@ -133,9 +135,9 @@ object GtfsLoader {
                                             agencyName = agencies[agId] ?: "ZSSK",
                                             shortName = row.getOrElse(shortIdx) { "" },
                                             longName = row.getOrElse(longIdx) { "" },
-                                            desc = row.getOrElse(descIdx) { "" },
-                                            colorHex = row.getOrElse(colorIdx) { "" }.ifBlank { "E05A00" },
-                                            textColorHex = row.getOrElse(textColorIdx) { "" }.ifBlank { "FFFFFF" }
+                                            desc = if (descIdx in row.indices) row[descIdx] else "",
+                                            colorHex = (if (colorIdx in row.indices) row[colorIdx] else "").ifBlank { "E05A00" },
+                                            textColorHex = (if (textColorIdx in row.indices) row[textColorIdx] else "").ifBlank { "FFFFFF" }
                                         )
                                     }
                                 }
@@ -190,8 +192,8 @@ object GtfsLoader {
                                 val idIdx = col["trip_id"] ?: 0
                                 val rIdx = col["route_id"] ?: 1
                                 val sIdx = col["service_id"] ?: 2
-                                val hIdx = col["trip_headsign"] ?: 3
-                                val snIdx = col["trip_short_name"] ?: 4
+                                val hIdx = col["trip_headsign"] ?: -1
+                                val snIdx = col["trip_short_name"] ?: -1
                                 val wcIdx = col["wheelchair_accessible"] ?: -1
                                 reader.forEachCsvRow { row ->
                                     if (row.size > sIdx) {
@@ -200,8 +202,8 @@ object GtfsLoader {
                                                 id = row[idIdx],
                                                 routeId = row[rIdx],
                                                 serviceId = row[sIdx],
-                                                headsign = row.getOrElse(hIdx) { "" },
-                                                shortName = row.getOrElse(snIdx) { "" },
+                                                headsign = if (hIdx in row.indices) row[hIdx] else "",
+                                                shortName = if (snIdx in row.indices) row[snIdx] else "",
                                                 wheelchairAccessible = wcIdx in row.indices && row[wcIdx].trim() == "1"
                                             )
                                         )
@@ -293,20 +295,33 @@ object GtfsLoader {
             list
         }
 
-        // Precompute walking footpaths between nearby stations (<= 1400 m, e.g. Zvolen os.st. <-> Zvolen mesto)
+        // Precompute walking footpaths between nearby stations (<= 1400 m) using a spatial grid (O(N)).
         val footpaths = Array(stops.size) { ArrayList<Footpath>() }
-        for (i in stops.indices) {
-            val a = stops[i]
+        val cellScale = 20.0 // ~5.5 km grid cells
+        fun cellKey(gx: Int, gy: Int): Long = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFF_FFFFL)
+        val stopGrid = HashMap<Long, MutableList<Stop>>(stops.size)
+        for (stop in stops) {
+            if (stop.lat == 0.0 && stop.lon == 0.0) continue
+            val k = cellKey(floor(stop.lat * cellScale).toInt(), floor(stop.lon * cellScale).toInt())
+            stopGrid.getOrPut(k) { ArrayList(4) }.add(stop)
+        }
+        for (a in stops) {
             if (a.lat == 0.0) continue
-            for (j in i + 1 until stops.size) {
-                val b = stops[j]
-                if (b.lat == 0.0) continue
-                if (abs(a.lat - b.lat) > 0.016 || abs(a.lon - b.lon) > 0.025) continue
-                val dist = haversineMeters(a.lat, a.lon, b.lat, b.lon)
-                if (dist in 1..1400) {
-                    val walkSec = maxOf(180, (dist / 1.15).toInt() + 90)
-                    footpaths[i].add(Footpath(b.index, walkSec, dist))
-                    footpaths[j].add(Footpath(a.index, walkSec, dist))
+            val gx = floor(a.lat * cellScale).toInt()
+            val gy = floor(a.lon * cellScale).toInt()
+            for (dx in -1..1) {
+                for (dy in -1..1) {
+                    val bucket = stopGrid[cellKey(gx + dx, gy + dy)] ?: continue
+                    for (b in bucket) {
+                        if (b.index <= a.index) continue
+                        if (abs(a.lat - b.lat) > 0.016 || abs(a.lon - b.lon) > 0.025) continue
+                        val dist = haversineMeters(a.lat, a.lon, b.lat, b.lon)
+                        if (dist in 1..1400) {
+                            val walkSec = maxOf(180, (dist / 1.15).toInt() + 90)
+                            footpaths[a.index].add(Footpath(b.index, walkSec, dist))
+                            footpaths[b.index].add(Footpath(a.index, walkSec, dist))
+                        }
+                    }
                 }
             }
         }
@@ -330,8 +345,14 @@ object GtfsLoader {
 
     private fun shortAgencyName(full: String): String = when {
         full.contains("Železničná spoločnosť", ignoreCase = true) -> "ZSSK"
+        full.contains("České dráhy", ignoreCase = true) -> "ČD"
         full.contains("RegioJet", ignoreCase = true) -> "RegioJet"
         full.contains("Leo Express", ignoreCase = true) -> "Leo Express"
+        full.contains("GW Train", ignoreCase = true) -> "GW Train"
+        full.contains("ARRIVA", ignoreCase = true) -> "Arriva"
+        full.contains("AŽD Praha", ignoreCase = true) -> "AŽD"
+        full.contains("KŽC Doprava", ignoreCase = true) -> "KŽC"
+        full.contains("Die Länderbahn", ignoreCase = true) || full.contains("Trilex", ignoreCase = true) -> "Trilex"
         full.contains("Trenčianska", ignoreCase = true) -> "TREŽ"
         else -> full
     }
@@ -347,6 +368,19 @@ object GtfsLoader {
     }
 
     fun parseCsvLine(line: String): List<String> {
+        if (line.indexOf('"') < 0) {
+            val out = ArrayList<String>(8)
+            var start = 0
+            while (true) {
+                val comma = line.indexOf(',', start)
+                if (comma < 0) {
+                    out.add(line.substring(start))
+                    return out
+                }
+                out.add(line.substring(start, comma))
+                start = comma + 1
+            }
+        }
         val out = ArrayList<String>(12)
         val sb = StringBuilder()
         var inQuotes = false

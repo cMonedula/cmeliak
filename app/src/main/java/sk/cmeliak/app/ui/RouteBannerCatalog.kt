@@ -261,7 +261,7 @@ object RouteBannerCatalog {
             var score = 0
             if (asset.season == tripSeason || asset.season == BannerSeason.ANY) score += 3
             if (asset.timeOfDay == tripTime || asset.timeOfDay == BannerTimeOfDay.ANY) {
-                score += 2
+                score += 3
             } else if (tripTime == BannerTimeOfDay.NIGHT && asset.timeOfDay == BannerTimeOfDay.SUNSET_TWILIGHT) {
                 score += 1
             }

@@ -31,7 +31,7 @@ enum class Carrier(
         id = "regiojet",
         shortLabel = "RegioJet",
         fullName = "RegioJet",
-        packages = listOf("cz.studentagency.regiojet"),
+        packages = listOf("cz.studio9.sa", "cz.studentagency.regiojet"),
         webUrl = "https://regiojet.sk",
         brandBgArgb = 0xFFFFCC00, // Iconic RegioJet Yellow
         brandFgArgb = 0xFF1A1A1A
@@ -50,7 +50,7 @@ enum class Carrier(
         id = "cd",
         shortLabel = "ČD",
         fullName = "České dráhy (Můj vlak)",
-        packages = listOf("cz.cd.mujvlak"),
+        packages = listOf("cz.cd.mujvlak.an", "cz.cd.mujvlak"),
         webUrl = "https://www.cd.cz/spojeni-a-jizdenka/",
         brandBgArgb = 0xFF0077C8, // Iconic České dráhy Blue
         brandFgArgb = 0xFFFFFFFF
@@ -86,6 +86,14 @@ enum class Carrier(
     val brandBgColorInt: Int
         get() = brandBgArgb.toInt()
 
+    val appButtonLabel: String
+        get() = when (this) {
+            ZSSK -> "ZSSK"
+            CD -> "Můj vlak"
+            REGIOJET -> "RegioJet"
+            else -> shortLabel
+        }
+
     companion object {
         fun fromId(id: String?): Carrier =
             entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: ZSSK
@@ -115,10 +123,10 @@ enum class Carrier(
             val code = rawCode.uppercase()
             val contextText = "$headsign $routeDesc $routeLongName".lowercase()
 
-            // 1. Exact GTFS agency_id / agency_name matching (ŽSR GTFS standard)
-            if (aid == "1" || aname.contains("regiojet")) return REGIOJET
-            if (aid == "2" || aid == "4" || aname.contains("leo express") || aname.contains("leoexpress")) return LEO_EXPRESS
-            if (aid == "3" || aname.contains("trenčianska elektrická") || aname.contains("trež") || aname.contains("trezka")) return TREZ
+            // 1. Exact GTFS agency_name matching (numeric agency_id values shift across GVD editions)
+            if (aname.contains("regiojet")) return REGIOJET
+            if (aname.contains("leo express") || aname.contains("leoexpress")) return LEO_EXPRESS
+            if (aname.contains("trenčianska elektrická") || aname.contains("trež") || aname.contains("trezka")) return TREZ
             if (aname.contains("české dráhy") || aname.contains("ceske drahy") || aname.contains("čd")) return CD
             if (aname.contains("öbb") || aname.contains("oebb") || aname.contains("österreich")) return OEBB
             if (aname.contains("máv") || aname.contains("mav-start") || aname.contains("gysev")) return MAV
@@ -154,6 +162,8 @@ enum class Carrier(
             if (isHungaryRegional && (code.startsWith("RRR") || code.startsWith("OS"))) {
                 return MAV
             }
+
+            if (aid.startsWith("cz:")) return CD
 
             return ZSSK
         }

@@ -5,7 +5,11 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import kotlinx.coroutines.runBlocking
+import android.os.PowerManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import sk.cmeliak.app.MainActivity
 import sk.cmeliak.app.gtfs.GtfsRepository
 import sk.cmeliak.app.tickets.ResolvedTripGroup
 import sk.cmeliak.app.tickets.StoredTicket
@@ -30,6 +34,22 @@ object AutoNowBarScheduler {
             .putBoolean(KEY_ENABLED, enabled)
             .apply()
         if (!enabled) cancel(context)
+    }
+
+    suspend fun rescheduleFromStoredTickets(context: Context) {
+        val appCtx = context.applicationContext
+        if (!isEnabled(appCtx)) {
+            cancel(appCtx)
+            return
+        }
+        val repo = TicketRepository(appCtx)
+        val tickets = repo.listTickets()
+        val byId = tickets.associateBy { it.id }
+        val resolvedGroups = repo.listTripGroups().mapNotNull { grp ->
+            val resolved = grp.ticketIds.mapNotNull { id -> byId[id] }
+            if (resolved.size >= 2) ResolvedTripGroup(grp, resolved) else null
+        }
+        scheduleNext(appCtx, tickets, resolvedGroups)
     }
 
     fun scheduleNext(
@@ -64,6 +84,31 @@ object AutoNowBarScheduler {
         val triggerAtMs = next.first - LEAD_TIME_MS
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val pi = buildPendingIntent(context, next.second)
+        val canExact = TripAlarmReceiver.canScheduleExactAlarms(context)
+        val useAlarmClock = canExact && BatteryReliabilityHelper.isAlarmClockModeEnabled(context)
+
+        if (useAlarmClock) {
+            val showIntent = PendingIntent.getActivity(
+                context,
+                REQ_CODE,
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val clockOk = runCatching {
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMs, showIntent), pi)
+                true
+            }.getOrDefault(false)
+            if (clockOk) return
+        }
+        if (canExact) {
+            val exactOk = runCatching {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+                true
+            }.getOrDefault(false)
+            if (exactOk) return
+        }
         runCatching {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
         }
@@ -98,19 +143,36 @@ object AutoNowBarScheduler {
 
 class AutoNowBarReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (!AutoNowBarScheduler.isEnabled(context)) return
+        val appCtx = context.applicationContext
+        if (!AutoNowBarScheduler.isEnabled(appCtx)) return
         val ids = intent.getStringArrayListExtra(ActiveTripService.EXTRA_TICKET_IDS).orEmpty()
         if (ids.isEmpty()) return
-        val appCtx = context.applicationContext
-        runCatching {
-            val allTickets = runBlocking { TicketRepository(appCtx).listTickets() }
-            val matched = ids.mapNotNull { id -> allTickets.firstOrNull { it.id == id } }
-            if (matched.isNotEmpty()) {
-                val targetDepMs = matched.minOfOrNull { it.departureEpochMillis } ?: 0L
-                val graph = runCatching {
-                    runBlocking { GtfsRepository(appCtx).ensureLoadedSet().forEpochMillis(targetDepMs).graph }
-                }.getOrNull()
-                ActiveTripService.startForParsedTickets(appCtx, matched, graph)
+
+        val pendingResult = goAsync()
+        val pm = appCtx.getSystemService(PowerManager::class.java)
+        val wl = runCatching {
+            pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "cmeliak:AutoNowBarFire")?.apply {
+                setReferenceCounted(false)
+                acquire(20_000L)
+            }
+        }.getOrNull()
+
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                runCatching {
+                    val allTickets = TicketRepository(appCtx).listTickets()
+                    val matched = ids.mapNotNull { id -> allTickets.firstOrNull { it.id == id } }
+                    if (matched.isNotEmpty()) {
+                        val targetDepMs = matched.minOfOrNull { it.departureEpochMillis } ?: 0L
+                        val graph = runCatching {
+                            GtfsRepository(appCtx).ensureLoadedSet().forEpochMillis(targetDepMs).graph
+                        }.getOrNull()
+                        ActiveTripService.startForParsedTickets(appCtx, matched, graph)
+                    }
+                }
+            } finally {
+                if (wl?.isHeld == true) runCatching { wl.release() }
+                pendingResult.finish()
             }
         }
     }

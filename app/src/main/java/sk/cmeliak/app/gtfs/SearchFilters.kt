@@ -1,5 +1,8 @@
 package sk.cmeliak.app.gtfs
 
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
 enum class TrainCategory(
     val titleSk: String,
     val codeLabel: String
@@ -117,5 +120,53 @@ object FavoriteRouteOrdering {
             .sortedBy { it.distMeters }
             .map { it.pair }
             .distinctBy { it.first.id to it.second.id }
+    }
+}
+
+object JourneyPaginationHelper {
+
+    fun journeySignature(journey: Journey): String {
+        val legsPart = journey.legs.joinToString("|") { leg ->
+            when (leg) {
+                is JourneyLeg.TrainLeg -> "T:${leg.fromStop.id}-${leg.toStop.id}:${leg.trainLabel}"
+                is JourneyLeg.WalkLeg -> "W:${leg.fromStop.id}-${leg.toStop.id}:${leg.distanceMeters}"
+            }
+        }
+        return "${journey.date}|${journey.depSec}|${journey.arrSec}|$legsPart"
+    }
+
+    fun mergeAndSort(
+        existing: List<Journey>,
+        incoming: List<Journey>,
+        maxTotal: Int = 24,
+        keepLatest: Boolean = false
+    ): List<Journey> {
+        val seen = HashSet<String>(existing.size + incoming.size)
+        val merged = ArrayList<Journey>(existing.size + incoming.size)
+        for (j in existing) {
+            if (seen.add(journeySignature(j))) merged.add(j)
+        }
+        for (j in incoming) {
+            if (seen.add(journeySignature(j))) merged.add(j)
+        }
+        val sorted = merged.sortedWith(
+            compareBy<Journey> { it.date }
+                .thenBy { it.depSec }
+                .thenBy { it.arrSec }
+        )
+        if (sorted.size <= maxTotal) return sorted
+        return if (keepLatest) sorted.takeLast(maxTotal) else sorted.take(maxTotal)
+    }
+
+    fun isWithinNextDayRolloverWindow(
+        searchDate: LocalDate,
+        searchTimeSec: Int,
+        candidateDate: LocalDate,
+        candidateDepSec: Int,
+        maxWaitHours: Int = 18
+    ): Boolean {
+        if (ChronoUnit.DAYS.between(searchDate, candidateDate) != 1L) return false
+        val waitSec = (86400 - searchTimeSec) + candidateDepSec
+        return waitSec in 1..(maxWaitHours * 3600)
     }
 }

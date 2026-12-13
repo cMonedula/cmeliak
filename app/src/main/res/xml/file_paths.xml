@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="calendar_ics" path="calendar/" />
     <cache-path name="pending_imports" path="pending_imports/" />
+    <cache-path name="wrapped_exports" path="wrapped/" />
 </paths>

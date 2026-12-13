@@ -3,7 +3,6 @@ package sk.cmeliak.app.gtfs
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 data class LoadedTimetable(
     val graph: GtfsGraph,
@@ -16,10 +15,21 @@ data class LoadedTimetable(
  */
 data class GtfsTimetableSet(
     val active: LoadedTimetable,
-    val upcoming: LoadedTimetable? = null
+    val upcoming: LoadedTimetable? = null,
+    val skActiveHeader: GtfsFeedHeader? = null,
+    val skUpcomingHeader: GtfsFeedHeader? = null,
+    val czActiveHeader: GtfsFeedHeader? = null,
+    val czUpcomingHeader: GtfsFeedHeader? = null,
+    val upcomingSwitchDate: LocalDate? = null,
+    val czStopCount: Int? = null
 ) {
     fun forDate(date: LocalDate): LoadedTimetable {
         val staged = upcoming ?: return active
+        val switchDate = upcomingSwitchDate ?: staged.graph.effectiveStartDate
+        if (switchDate != null) {
+            if (!date.isBefore(switchDate)) return staged
+            if (active.graph.coversDate(date)) return active
+        }
         val activeCovers = active.graph.coversDate(date)
         val upcomingCovers = staged.graph.coversDate(date)
         if (upcomingCovers && !activeCovers) return staged
@@ -38,14 +48,20 @@ data class GtfsTimetableSet(
     }
 
     fun formatFeedInfoText(updatedJustNow: Boolean = false): String {
-        val fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy")
-        val curEnd = formatGtfsYmdSk(active.graph.feedEndDate)
+        val fmt = SlovakDateFormat.DATE_FMT
+        val curHeader = skActiveHeader ?: active.graph.toFeedHeader()
+        val curEnd = formatGtfsYmdSk(curHeader.feedEndDate)
             .ifBlank { active.graph.effectiveEndDate?.format(fmt).orEmpty() }
         val staged = upcoming
-        if (staged != null) {
-            val upStart = formatGtfsYmdSk(staged.graph.feedStartDate)
+        val upHeader = if (staged == null) {
+            null
+        } else {
+            skUpcomingHeader ?: if (skActiveHeader == null && czActiveHeader == null) staged.graph.toFeedHeader() else null
+        }
+        if (upHeader != null && staged != null) {
+            val upStart = formatGtfsYmdSk(upHeader.feedStartDate)
                 .ifBlank { staged.graph.effectiveStartDate?.format(fmt).orEmpty() }
-            val upEnd = formatGtfsYmdSk(staged.graph.feedEndDate)
+            val upEnd = formatGtfsYmdSk(upHeader.feedEndDate)
                 .ifBlank { staged.graph.effectiveEndDate?.format(fmt).orEmpty() }
             return "Aktuálny GVD do $curEnd • Nový od $upStart do $upEnd"
         }
@@ -55,6 +71,66 @@ data class GtfsTimetableSet(
             "GVD do $curEnd (${active.graph.loadDurationMs} ms)"
         }
     }
+
+    fun formatCzechFeedInfoText(enabled: Boolean): String {
+        if (!enabled) {
+            return "Vypnuté • zapnutím sa stiahne český železničný grafikon"
+        }
+        val activeCz = czActiveHeader ?: return "Zapnuté • čaká na stiahnutie"
+        val curEnd = formatGtfsYmdSk(activeCz.feedEndDate).ifBlank { activeCz.feedEndDate }
+        val upCz = czUpcomingHeader
+        if (upCz != null) {
+            val upStart = formatGtfsYmdSk(upCz.feedStartDate).ifBlank { upCz.feedStartDate }
+            val upEnd = formatGtfsYmdSk(upCz.feedEndDate).ifBlank { upCz.feedEndDate }
+            return "Aktuálny ČR do $curEnd • Nový od $upStart do $upEnd"
+        }
+        val suffix = czStopCount?.takeIf { it > 0 }?.let { " • $it staníc" }.orEmpty()
+        return "ČR GVD do $curEnd$suffix"
+    }
+}
+
+data class GtfsFeedHeader(
+    val feedVersion: String,
+    val feedStartDate: String,
+    val feedEndDate: String
+) {
+    val startDate: LocalDate?
+        get() = parseGtfsYmdOrNull(feedStartDate)
+
+    val endDate: LocalDate?
+        get() = parseGtfsYmdOrNull(feedEndDate)
+
+    val versionDate: LocalDate?
+        get() = parseGtfsYmdOrNull(feedVersion)
+
+    fun isExpiredBefore(today: LocalDate): Boolean =
+        endDate?.isBefore(today) == true
+
+    fun isFutureOnly(today: LocalDate): Boolean =
+        startDate?.isAfter(today) == true
+
+    fun isSameFeedAs(other: GtfsFeedHeader): Boolean {
+        val v1 = feedVersion.trim()
+        val v2 = other.feedVersion.trim()
+        val s1 = feedStartDate.trim()
+        val s2 = other.feedStartDate.trim()
+        val e1 = feedEndDate.trim()
+        val e2 = other.feedEndDate.trim()
+        return v1.isNotBlank() && v1 == v2 &&
+            s1.isNotBlank() && s1 == s2 &&
+            e1.isNotBlank() && e1 == e2
+    }
+}
+
+fun GtfsGraph.toFeedHeader(): GtfsFeedHeader = GtfsFeedHeader(
+    feedVersion = feedVersion,
+    feedStartDate = feedStartDate,
+    feedEndDate = feedEndDate
+)
+
+enum class BundledComparisonDecision {
+    KEEP_DOWNLOADED,
+    USE_BUNDLED_AND_DELETE_DOWNLOADED
 }
 
 enum class DualSlotUpdateAction {
@@ -65,9 +141,39 @@ enum class DualSlotUpdateAction {
 
 /**
  * Pure decision helper determining whether a newly downloaded GTFS feed replaces the active slot
- * or should be staged as [GtfsTimetableSet.upcoming] until its validity period starts.
+ * or should be staged as [GtfsTimetableSet.upcoming] until its validity period starts, and when
+ * an app-bundled GTFS feed makes a previously downloaded copy redundant.
  */
 object GtfsDualSlotPlanner {
+
+    fun decideDownloadedVsBundled(
+        downloaded: GtfsFeedHeader,
+        bundled: GtfsFeedHeader,
+        today: LocalDate
+    ): BundledComparisonDecision {
+        if (downloaded.isSameFeedAs(bundled)) {
+            return BundledComparisonDecision.USE_BUNDLED_AND_DELETE_DOWNLOADED
+        }
+        val downloadedEnd = downloaded.endDate ?: return BundledComparisonDecision.KEEP_DOWNLOADED
+        val bundledEnd = bundled.endDate ?: return BundledComparisonDecision.KEEP_DOWNLOADED
+
+        if (downloaded.isExpiredBefore(today) && !bundled.isExpiredBefore(today)) {
+            return BundledComparisonDecision.USE_BUNDLED_AND_DELETE_DOWNLOADED
+        }
+        if (!bundled.isFutureOnly(today)) {
+            if (bundledEnd.isAfter(downloadedEnd)) {
+                return BundledComparisonDecision.USE_BUNDLED_AND_DELETE_DOWNLOADED
+            }
+            if (bundledEnd == downloadedEnd) {
+                val bundledVer = bundled.versionDate
+                val downloadedVer = downloaded.versionDate
+                if (bundledVer != null && downloadedVer != null && !bundledVer.isBefore(downloadedVer)) {
+                    return BundledComparisonDecision.USE_BUNDLED_AND_DELETE_DOWNLOADED
+                }
+            }
+        }
+        return BundledComparisonDecision.KEEP_DOWNLOADED
+    }
 
     fun planUpdate(
         currentActive: GtfsGraph,

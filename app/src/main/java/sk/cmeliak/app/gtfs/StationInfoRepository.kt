@@ -8,6 +8,7 @@ import org.json.JSONObject
 import sk.cmeliak.app.security.BoundedIo
 import sk.cmeliak.app.security.SecurityValidators
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class ZsrStationInfo(
     val stopId: String,
@@ -139,17 +140,71 @@ object ZsrStationInfoParser {
     }
 }
 
+object StationInfoCachePruner {
+    const val CACHE_TTL_MS: Long = 30L * 24 * 3600_000L
+    const val MAX_CACHED_FILES: Int = 120
+
+    fun pruneCacheDir(
+        dir: File,
+        nowMs: Long = System.currentTimeMillis(),
+        maxAgeMs: Long = CACHE_TTL_MS,
+        maxFiles: Int = MAX_CACHED_FILES
+    ): Int {
+        if (!dir.isDirectory) return 0
+        val jsonFiles = dir.listFiles { file ->
+            file.isFile && file.name.endsWith(".json", ignoreCase = true)
+        } ?: return 0
+
+        var deleted = 0
+        val fresh = ArrayList<File>(jsonFiles.size)
+        for (file in jsonFiles) {
+            val age = nowMs - file.lastModified()
+            if (age > maxAgeMs) {
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    deleted++
+                }
+            } else {
+                fresh.add(file)
+            }
+        }
+
+        if (fresh.size > maxFiles.coerceAtLeast(0)) {
+            val keepCount = maxFiles.coerceAtLeast(0)
+            fresh.sortBy { it.lastModified() }
+            val excessCount = fresh.size - keepCount
+            for (i in 0 until excessCount) {
+                if (runCatching { fresh[i].delete() }.getOrDefault(false)) {
+                    deleted++
+                }
+            }
+        }
+        return deleted
+    }
+}
+
 class StationInfoRepository(private val appContext: Context) {
 
+    private val legacyCleanedUp = AtomicBoolean(false)
+
     private val cacheDir: File
-        get() = File(appContext.filesDir, "station_info_cache").apply { mkdirs() }
+        get() = File(appContext.cacheDir, "station_info_cache").apply { mkdirs() }
+
+    private fun cleanupLegacyFilesDirIfNeeded() {
+        if (!legacyCleanedUp.compareAndSet(false, true)) return
+        val legacyDir = File(appContext.filesDir, "station_info_cache")
+        if (legacyDir.exists()) {
+            runCatching { legacyDir.deleteRecursively() }
+        }
+        StationInfoCachePruner.pruneCacheDir(cacheDir)
+    }
 
     suspend fun loadForStop(stop: Stop): ZsrStationInfo? = withContext(Dispatchers.IO) {
+        cleanupLegacyFilesDirIfNeeded()
         val zsrId = ZsrStationInfoParser.computeZsrStationId(stop.id) ?: return@withContext null
         val cacheFile = File(cacheDir, "$zsrId.json")
 
         // Use local disk cache if fresh (< 30 days)
-        if (cacheFile.exists() && System.currentTimeMillis() - cacheFile.lastModified() < 30L * 24 * 3600_000L) {
+        if (cacheFile.exists() && System.currentTimeMillis() - cacheFile.lastModified() < StationInfoCachePruner.CACHE_TTL_MS) {
             readFromJson(cacheFile)?.let { return@withContext it }
         }
 
@@ -174,6 +229,7 @@ class StationInfoRepository(private val appContext: Context) {
 
         if (fetched != null) {
             writeToJson(cacheFile, fetched)
+            StationInfoCachePruner.pruneCacheDir(cacheDir)
             return@withContext fetched
         }
         // Fallback to stale cache when offline

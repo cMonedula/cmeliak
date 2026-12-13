@@ -1003,8 +1003,8 @@ fun OneUiOutlinedPillItem(
 }
 
 /**
- * Samsung Device Care–style thick rounded metric pill bar with inline icon, gradient progress fill,
- * and right-aligned label + bold value.
+ * Samsung Device Care-style rounded metric bar with high-contrast label/value row above a
+ * full-width gradient progress track so text never overlaps a partial gradient fill.
  */
 @Composable
 fun OneUiThickPillMetricBar(
@@ -1017,57 +1017,74 @@ fun OneUiThickPillMetricBar(
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val trackBg = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.12f else 0.08f)
-    val clamped = fraction.coerceIn(0.18f, 1.0f)
+    val cardBg = MaterialTheme.colorScheme.surfaceContainer
+    val trackBg = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.14f else 0.10f)
+    val clamped = if (fraction <= 0f) 0f else fraction.coerceIn(0.06f, 1.0f)
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(36.dp)
-            .clip(CircleShape)
-            .background(trackBg),
-        contentAlignment = Alignment.CenterStart
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = cardBg,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxWidth(clamped)
-                .fillMaxHeight()
-                .clip(CircleShape)
-                .background(Brush.horizontalGradient(listOf(accentStart, accentEnd)))
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(accentStart),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = 1
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(9.dp)
+                    .clip(CircleShape)
+                    .background(trackBg)
+            ) {
+                if (clamped > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(clamped)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(Brush.horizontalGradient(listOf(accentStart, accentEnd)))
+                    )
+                }
+            }
         }
     }
 }

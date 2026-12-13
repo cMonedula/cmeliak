@@ -1,10 +1,14 @@
 package sk.cmeliak.app.trip
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sk.cmeliak.app.tickets.ParsedTicketLeg
 import sk.cmeliak.app.tickets.StoredTicket
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 class DisruptionParserTest {
 
@@ -211,5 +215,149 @@ class DisruptionParserTest {
         assertEquals(1, DisruptionMatcher.matchForTicket(crossingTicket, listOf(jablonicaSmolenice), now).size)
         assertTrue(DisruptionMatcher.matchForTicket(nonCrossingTicket, listOf(jablonicaSmolenice), now).isEmpty())
         assertTrue(DisruptionMatcher.matchForTicket(ex125Ticket, listOf(os125Only), now).isEmpty())
+    }
+
+    @Test
+    fun matchesPreAnnouncedDelayOnMatchingSameDayTrainSegment() {
+        val now = 1_796_380_000_000L
+        val segments = listOf(
+            LiveSegment("Os 3515", "Rajec", "Žilina", now - 20 * 60_000L, now - 2 * 60_000L, 0x2E7D32, isTransfer = false),
+            LiveSegment("Prestup", "Žilina", "Žilina", now - 2 * 60_000L, now + 10 * 60_000L, 0x607D8B, isTransfer = true),
+            LiveSegment("R 937", "Žilina", "Zvolen os.st.", now + 10 * 60_000L, now + 130 * 60_000L, 0xFF671F, isTransfer = false)
+        )
+
+        val oldUpdate = TrainDisruption(
+            id = "zssk:937:old",
+            text = "R 937 predpoklad meškania cca 15 minút",
+            publishedEpochMs = now - 40 * 60_000L,
+            trainNumbers = setOf("937"),
+            trainLabels = listOf("R 937"),
+            delayMinutes = 15,
+            severity = DisruptionSeverity.DELAY
+        )
+        val newerUpdate = TrainDisruption(
+            id = "zssk:937:new",
+            text = "R 937 ( Žilina 11:50-Zvolen os. st. 13:54 ) predpoklad meškania zo stanice Žilina cca 30 minút",
+            publishedEpochMs = now - 12 * 60_000L,
+            trainNumbers = setOf("937"),
+            trainLabels = listOf("R 937"),
+            delayMinutes = 30,
+            severity = DisruptionSeverity.DELAY
+        )
+        val expiredUpdate = newerUpdate.copy(id = "zssk:937:expired", publishedEpochMs = now - 7 * 3600_000L, delayMinutes = 90)
+        val resolvedUpdate = newerUpdate.copy(id = "zssk:937:resolved", severity = DisruptionSeverity.RESOLVED, delayMinutes = null)
+        val osCategoryMismatch = newerUpdate.copy(id = "zssk:os937", trainLabels = listOf("Os 937"), delayMinutes = 45)
+
+        val matched = DisruptionMatcher.matchPreAnnouncedDelayForSegments(
+            segments = segments,
+            disruptions = listOf(oldUpdate, newerUpdate, expiredUpdate, resolvedUpdate, osCategoryMismatch),
+            nowMs = now
+        )
+        assertNotNull(matched)
+        assertEquals(2, matched!!.segmentIndex)
+        assertEquals("R 937", matched.trainLabel)
+        assertEquals(30, matched.delayMinutes)
+        assertEquals("zssk:937:new", matched.disruption.id)
+
+        // Category mismatch alone (Os 937 vs R 937) must not trigger
+        assertNull(
+            DisruptionMatcher.matchPreAnnouncedDelayForSegments(
+                segments = segments,
+                disruptions = listOf(osCategoryMismatch),
+                nowMs = now
+            )
+        )
+
+        // Non-DELAY or stale (>6h) must not trigger
+        assertNull(
+            DisruptionMatcher.matchPreAnnouncedDelayForSegments(
+                segments = segments,
+                disruptions = listOf(expiredUpdate, resolvedUpdate),
+                nowMs = now
+            )
+        )
+
+        // Tomorrow's ticket (>12h in the future) must not trigger today's disruption
+        val tomorrowSegments = listOf(
+            LiveSegment("R 937", "Žilina", "Zvolen os.st.", now + 24 * 3600_000L, now + 26 * 3600_000L, 0xFF671F, isTransfer = false)
+        )
+        assertNull(
+            DisruptionMatcher.matchPreAnnouncedDelayForSegments(
+                segments = tomorrowSegments,
+                disruptions = listOf(newerUpdate),
+                nowMs = now
+            )
+        )
+    }
+
+    @Test
+    fun formatsDisruptionTimestampInSlovakWithSpacedOlderDates() {
+        val zone = ZoneId.of("Europe/Bratislava")
+        val now = ZonedDateTime.of(2026, 12, 4, 11, 25, 0, 0, zone).toInstant().toEpochMilli()
+
+        assertEquals(
+            "práve teraz (11:24)",
+            formatDisruptionTimestampSk(now - 20_000L, now, zone)
+        )
+        assertEquals(
+            "pred 12 min (11:13)",
+            formatDisruptionTimestampSk(now - 12 * 60_000L, now, zone)
+        )
+        assertEquals(
+            "pred 3 h (08:25)",
+            formatDisruptionTimestampSk(now - 3 * 3600_000L, now, zone)
+        )
+        assertEquals(
+            "3. 12. 10:15",
+            formatDisruptionTimestampSk(
+                ZonedDateTime.of(2026, 12, 3, 10, 15, 0, 0, zone).toInstant().toEpochMilli(),
+                now,
+                zone
+            )
+        )
+    }
+
+    @Test
+    fun timelineAnalyzerHighlightsNadSpanAndDetectsCoachOrderChange() {
+        val now = 1_796_380_000_000L
+        val rss = """
+            <rss><channel>
+              <item>
+                <guid>nad-937</guid>
+                <title>R 937</title>
+                <description>R 937 v úseku Vrútky - Banská Bystrica nahradený náhradnou autobusovou dopravou (NAD).</description>
+              </item>
+              <item>
+                <guid>ord-603</guid>
+                <title>Ex 603</title>
+                <description>Ex 603 zmena radenia vozňov, chýba reštauračný vozeň.</description>
+              </item>
+            </channel></rss>
+        """.trimIndent()
+        val parsed = DisruptionParser.parseRss(rss).map { it.copy(publishedEpochMs = now - 60_000L) }
+        assertEquals(DisruptionSeverity.NAD, parsed[0].severity)
+        assertEquals(DisruptionSeverity.COACH_ORDER, parsed[1].severity)
+
+        val stops = listOf("Žilina", "Vrútky", "Martin", "Banská Bystrica", "Zvolen os.st.")
+        val nadOverlay = DisruptionTimelineAnalyzer.analyzeLeg(
+            legTrainCode = "R 937",
+            stopNames = stops,
+            activeStopIndices = setOf(0, 1, 2, 3, 4),
+            allDisruptions = parsed,
+            nowMs = now
+        )
+        assertNotNull(nadOverlay)
+        assertEquals(StopSegmentDisruptionKind.NAD, nadOverlay!!.primaryKind)
+        assertEquals(setOf(1, 2, 3), nadOverlay.affectedStopIndices)
+
+        val orderOverlay = DisruptionTimelineAnalyzer.analyzeLeg(
+            legTrainCode = "Ex 603",
+            stopNames = listOf("Bratislava hl.st.", "Žilina", "Košice"),
+            activeStopIndices = setOf(0, 1, 2),
+            allDisruptions = parsed,
+            nowMs = now
+        )
+        assertNotNull(orderOverlay)
+        assertEquals(StopSegmentDisruptionKind.COACH_ORDER, orderOverlay!!.primaryKind)
     }
 }

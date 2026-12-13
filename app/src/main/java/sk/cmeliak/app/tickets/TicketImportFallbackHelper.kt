@@ -48,9 +48,11 @@ object TicketImportFallbackHelper {
         val changedFields = ArrayList<String>()
 
         val aztecChanged = existing.matrixSize != extracted.matrixSize ||
-            existing.matrixBitsBase64 != extracted.matrixBitsBase64
+            existing.matrixBitsBase64 != extracted.matrixBitsBase64 ||
+            existing.barcodeType != extracted.barcodeType
+        val codeLabel = if (extracted.barcodeType == TicketBarcodeType.QR_CODE) "QR kód" else "Aztec kód"
         if (aztecChanged) {
-            changedFields.add("Aztec kód")
+            changedFields.add(codeLabel)
         }
 
         fun pickString(oldVal: String, newVal: String, label: String?): String {
@@ -100,10 +102,14 @@ object TicketImportFallbackHelper {
             existing.legs
         }
 
+        val routeChanged = "trasa" in changedFields || "úseky" in changedFields
         val mergedTicket = existing.copy(
             title = mergedTitle,
             matrixSize = extracted.matrixSize,
             matrixBitsBase64 = extracted.matrixBitsBase64,
+            barcodeType = extracted.barcodeType,
+            carrierId = incoming.carrierId.ifBlank { existing.carrierId },
+            seatNote = existing.seatNote.ifBlank { incoming.seatNote },
             documentNumber = existing.documentNumber.trim().ifBlank { incoming.documentNumber.trim() },
             origin = mergedOrigin,
             destination = mergedDestination,
@@ -117,12 +123,14 @@ object TicketImportFallbackHelper {
             passengerName = mergedPassenger,
             customerCardId = mergedCard,
             tariff = mergedTariff,
-            legs = mergedLegs
+            legs = mergedLegs,
+            isSeatReservation = existing.isSeatReservation || incoming.isSeatReservation,
+            frozenRoute = if (routeChanged) null else existing.frozenRoute
         )
 
         val action = when {
             changedFields.isEmpty() -> TicketImportAction.UNCHANGED_VERIFIED
-            changedFields.size == 1 && changedFields[0] == "Aztec kód" -> TicketImportAction.AZTEC_REGENERATED
+            changedFields.size == 1 && changedFields[0] == codeLabel -> TicketImportAction.AZTEC_REGENERATED
             else -> TicketImportAction.UPDATED_WITH_DIFFS
         }
 

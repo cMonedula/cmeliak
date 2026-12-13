@@ -61,6 +61,33 @@ object LiveTripTimeline {
     const val MAX_DELAY_MINUTES = 480
     const val DELAY_CONTROLS_WINDOW_MINUTES = 60
     const val SHORT_TRANSFER_MAX_MINUTES = 5
+    const val AUTO_STOP_AFTER_ARRIVAL_MS = 10 * 60_000L
+
+    /**
+     * Next timestamp strictly after [nowMs] when the live trip notification changes stop/segment/delay
+     * phase or should auto-finish after final arrival. Used to wake OEM-throttled CPUs via AlarmManager.
+     */
+    fun nextNotificationMilestoneEpochMs(resolved: ResolvedLiveTrip, nowMs: Long): Long? {
+        if (resolved.segments.isEmpty()) return null
+        val candidates = ArrayList<Long>(resolved.segments.size * 2 + resolved.stops.size + 2)
+        if (resolved.tripStartMs > nowMs) {
+            candidates.add(resolved.tripStartMs)
+        }
+        resolved.segments.forEach { seg ->
+            if (seg.startEpochMs > nowMs) candidates.add(seg.startEpochMs)
+            if (seg.endEpochMs > nowMs) candidates.add(seg.endEpochMs)
+        }
+        resolved.stops.forEach { st ->
+            if (!st.isBoardStop && st.epochMs > nowMs) {
+                candidates.add(st.epochMs)
+            }
+        }
+        val autoStopMs = resolved.tripEndMs + AUTO_STOP_AFTER_ARRIVAL_MS
+        if (autoStopMs > nowMs) {
+            candidates.add(autoStopMs)
+        }
+        return candidates.minOrNull()
+    }
 
     /** Delay controls stay hidden when 60 or more minutes remain before the first train departs. */
     fun shouldShowDelayControls(

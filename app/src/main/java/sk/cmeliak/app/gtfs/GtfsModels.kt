@@ -1,8 +1,8 @@
 package sk.cmeliak.app.gtfs
 
+import sk.cmeliak.app.trip.Carrier
 import java.text.Normalizer
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.*
 
@@ -140,16 +140,61 @@ data class GtfsGraph(
         return (cal.daysMask and dayBit) != 0
     }
 
+    private val stopLookupIndex: StationNameMatcher.StopLookupIndex by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        StationNameMatcher.buildLookupIndex(stops)
+    }
+
+    val sharedRouter: CsaRouter by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        CsaRouter(this)
+    }
+
+    val tripCategories: Array<TrainCategory> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        Array(trips.size) { TrainCategory.fromTrip(trips[it]) }
+    }
+
+    private val tripsByNumber: Map<String, List<TripInfo>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val map = HashMap<String, ArrayList<TripInfo>>(trips.size)
+        for (t in trips) {
+            val sn = t.shortName.trim()
+            if (sn.isNotEmpty()) {
+                map.getOrPut(sn) { ArrayList(2) }.add(t)
+            }
+            val rs = t.route.shortName.trim()
+            val spaceIdx = rs.lastIndexOf(' ')
+            if (spaceIdx >= 0 && spaceIdx < rs.lastIndex) {
+                val suffix = rs.substring(spaceIdx + 1)
+                if (suffix != sn && suffix.all { it.isDigit() }) {
+                    map.getOrPut(suffix) { ArrayList(2) }.add(t)
+                }
+            }
+        }
+        map
+    }
+
+    private val tripsByRouteShortLower: Map<String, List<TripInfo>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val map = HashMap<String, ArrayList<TripInfo>>(trips.size / 2 + 1)
+        for (t in trips) {
+            val key = t.route.shortName.trim().lowercase(Locale.ROOT)
+            if (key.isNotEmpty()) {
+                map.getOrPut(key) { ArrayList(2) }.add(t)
+            }
+        }
+        map
+    }
+
+    fun findBestStop(query: String): Stop? = stopLookupIndex.findBestStop(query)
+
     fun searchStops(query: String, limit: Int = 15): List<Stop> {
         val q = normalizeSk(query).trim()
         if (q.isEmpty()) {
             // Default popular Slovak railway hubs
             val hubs = listOf(
-                "Bratislava hl.st.", "Košice", "Žilina", "Zvolen os.st.",
-                "Zvolen mesto", "Banská Bystrica", "Trnava", "Poprad-Tatry",
-                "Trenčín", "Nitra", "Prešov", "Fiľakovo"
+                "Bratislava hl.st.", "Košice", "Žilina", "Zvolen osob.st.", "Zvolen os.st.",
+                "Banská Bystrica", "Trnava", "Poprad-Tatry", "Trenčín", "Nitra",
+                "Prešov", "Vrútky", "Nové Zámky"
             )
             return hubs.mapNotNull { h -> stops.firstOrNull { it.name.equals(h, ignoreCase = true) } }
+                .distinctBy { it.id }
         }
         return stops.asSequence()
             .mapNotNull { stop ->
@@ -194,22 +239,98 @@ data class GtfsGraph(
      * against the offline GTFS timetable to recover full train name, exact times, and all stops.
      */
     fun matchTicketLegToTrip(trainLabel: String, fromName: String, toName: String): TripInfo? {
-        val digits = Regex("""\d+""").find(trainLabel)?.value ?: return null
-        val normFrom = normalizeSk(fromName)
-        val normTo = normalizeSk(toName)
+        val digits = TICKET_DIGITS_REGEX.find(trainLabel)?.value ?: return null
 
-        val candidates = trips.filter { t ->
-            t.shortName == digits || t.route.shortName.endsWith(" $digits") || t.route.shortName == trainLabel
+        val byNum = tripsByNumber[digits].orEmpty()
+        val byRoute = tripsByRouteShortLower[trainLabel.trim().lowercase(Locale.ROOT)].orEmpty()
+        val candidates = when {
+            byRoute.isEmpty() -> byNum
+            byNum.isEmpty() -> byRoute
+            else -> (byNum + byRoute).distinctBy { it.index }
         }
         if (candidates.isEmpty()) return null
-        if (candidates.size == 1) return candidates.first()
+        if (candidates.size == 1) {
+            val single = candidates.first()
+            if (fromName.isBlank() && toName.isBlank()) return single
+            val st = tripStops[single.index]
+            val fromIdx = StationNameMatcher.findStopIndexInStopTimes(st, stops, fromName, preferLast = false)
+            val toIdx = StationNameMatcher.findStopIndexInStopTimes(st, stops, toName, preferLast = true)
+            return if (fromIdx >= 0 || toIdx >= 0) single else null
+        }
 
-        return candidates.firstOrNull { t ->
+        var bestHalfMatch: TripInfo? = null
+        for (t in candidates) {
             val st = tripStops[t.index]
-            val fromIdx = st.indexOfFirst { stops[it.stopIndex].normalizedName.startsWith(normFrom) }
-            val toIdx = st.indexOfFirst { stops[it.stopIndex].normalizedName.startsWith(normTo) }
-            fromIdx >= 0 && toIdx > fromIdx
-        } ?: candidates.first()
+            val fromIdx = StationNameMatcher.findStopIndexInStopTimes(st, stops, fromName, preferLast = false)
+            val toIdx = StationNameMatcher.findStopIndexInStopTimes(st, stops, toName, preferLast = true)
+            if (fromIdx >= 0 && toIdx > fromIdx) {
+                return t
+            }
+            if (bestHalfMatch == null &&
+                ((fromIdx >= 0 && fromIdx < st.lastIndex) || toIdx >= 0)
+            ) {
+                bestHalfMatch = t
+            }
+        }
+        return bestHalfMatch ?: if (fromName.isBlank() && toName.isBlank()) candidates.first() else null
+    }
+
+    /**
+     * Finds a cross-border GTFS trip departing from [stationStop] (when [isBoarding] is true)
+     * or arriving at [stationStop] (when [isBoarding] is false) within [maxTimeDiffSec] of [approxTimeSec],
+     * matching [carrier] / [targetCountry] when the ticket's train number is missing from GTFS.
+     */
+    fun findCrossBorderTripByStationAndTime(
+        stationStop: Stop,
+        isBoarding: Boolean,
+        approxTimeSec: Int?,
+        carrier: Carrier,
+        targetCountry: StationNameMatcher.NeighborCountry?,
+        maxTimeDiffSec: Int = 75 * 60
+    ): TripInfo? {
+        if (approxTimeSec == null) return null
+        var bestTrip: TripInfo? = null
+        var bestDiff = Int.MAX_VALUE
+
+        for (t in trips) {
+            val st = tripStops[t.index]
+            if (st.size < 2) continue
+            val stationIdx = st.indexOfFirst { it.stopIndex == stationStop.index }
+            if (isBoarding && (stationIdx < 0 || stationIdx >= st.lastIndex)) continue
+            if (!isBoarding && stationIdx <= 0) continue
+
+            val hasSk = st.any { StationNameMatcher.isSlovakStop(stops[it.stopIndex]) }
+            val hasForeign = st.any { !StationNameMatcher.isSlovakStop(stops[it.stopIndex]) }
+            if (!hasSk || !hasForeign) continue
+
+            if (targetCountry != null) {
+                val relevantRange = if (isBoarding) (stationIdx + 1)..st.lastIndex else 0 until stationIdx
+                val matchesCountry = relevantRange.any { idx ->
+                    stops[st[idx].stopIndex].id.startsWith(targetCountry.uicPrefix)
+                }
+                if (!matchesCountry) continue
+            }
+
+            if (carrier == Carrier.REGIOJET) {
+                val tripCarrier = Carrier.detect(t.route, t.route.shortName, t.headsign)
+                if (tripCarrier != Carrier.REGIOJET) continue
+            } else if (carrier == Carrier.CD) {
+                val tripCarrier = Carrier.detect(t.route, t.route.shortName, t.headsign)
+                if (tripCarrier != Carrier.CD && tripCarrier != Carrier.ZSSK) continue
+            }
+
+            val refSec = if (isBoarding) st[stationIdx].departureSec else st[stationIdx].arrivalSec
+            val diff = abs(refSec - approxTimeSec)
+            if (diff <= maxTimeDiffSec && diff < bestDiff) {
+                bestDiff = diff
+                bestTrip = t
+            }
+        }
+        return bestTrip
+    }
+
+    companion object {
+        private val TICKET_DIGITS_REGEX = Regex("""\d+""")
     }
 }
 
@@ -234,7 +355,9 @@ sealed interface JourneyLeg {
         val intermediateStops: List<IntermediateStop>
     ) : JourneyLeg {
         val trainLabel: String
-            get() = trip.route.shortName.ifBlank { trip.shortName }
+            get() = trip.route.shortName
+                .ifBlank { trip.shortName }
+                .ifBlank { trip.route.agencyName.ifBlank { "Vlak" } }
     }
 
     data class WalkLeg(
@@ -277,8 +400,13 @@ data class StationDeparture(
 data class SearchResult(
     val journeys: List<Journey>,
     val searchTimeMs: Double,
-    val scannedConnections: Int
-)
+    val scannedConnections: Int,
+    val nextLaterDate: LocalDate? = null,
+    val nextLaterDepSec: Int? = null
+) {
+    val hasLaterConnectionsNextDay: Boolean
+        get() = nextLaterDate != null && nextLaterDepSec != null
+}
 
 fun normalizeSk(text: String): String {
     val nfd = Normalizer.normalize(text, Normalizer.Form.NFD)
@@ -307,10 +435,8 @@ private fun ymdIntToLocalDateOrNull(ymd: Int): LocalDate? {
     return runCatching { LocalDate.of(ymd / 10000, (ymd / 100) % 100, ymd % 100) }.getOrNull()
 }
 
-private val SK_FEED_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
-
 fun formatGtfsYmdSk(raw: String): String {
-    return parseGtfsYmdOrNull(raw)?.format(SK_FEED_DATE_FMT) ?: raw.trim()
+    return parseGtfsYmdOrNull(raw)?.format(SlovakDateFormat.DATE_FMT) ?: raw.trim()
 }
 
 fun formatGtfsTime(seconds: Int): String {

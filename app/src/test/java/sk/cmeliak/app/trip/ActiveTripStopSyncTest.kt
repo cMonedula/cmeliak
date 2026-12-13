@@ -38,4 +38,34 @@ class ActiveTripStopSyncTest {
         ActiveTripService.clearRecentStopMarker()
         assertFalse(ActiveTripService.wasRecentlyStopped(baseTime + 500L))
     }
+
+    @Test
+    fun formatShortCriticalChipStaysWithinRecommendedLengthAndKeepsTimeToNextStationOnDelay() {
+        val samples = listOf(
+            ActiveTripService.formatShortCriticalChip(minutesLeft = 12L, delayMinutes = 0, isArrived = false),
+            ActiveTripService.formatShortCriticalChip(minutesLeft = 120L, delayMinutes = 0, isArrived = false),
+            ActiveTripService.formatShortCriticalChip(minutesLeft = 75L, delayMinutes = 0, isArrived = false),
+            ActiveTripService.formatShortCriticalChip(minutesLeft = 125L, delayMinutes = 0, isArrived = false),
+            ActiveTripService.formatShortCriticalChip(minutesLeft = 12L, delayMinutes = 30, isArrived = false),
+            ActiveTripService.formatShortCriticalChip(minutesLeft = 5L, delayMinutes = 10, isArrived = false),
+            ActiveTripService.formatShortCriticalChip(minutesLeft = 12L, delayMinutes = 125, isArrived = false),
+            ActiveTripService.formatShortCriticalChip(minutesLeft = 125L, delayMinutes = 30, isArrived = false),
+            ActiveTripService.formatShortCriticalChip(minutesLeft = 0L, delayMinutes = 0, isArrived = true)
+        )
+        samples.forEach { chip ->
+            assertTrue("Expected non-blank short critical text", chip.isNotBlank())
+            assertTrue(
+                "Expected '$chip' length <= ${ActiveTripService.MAX_SHORT_CRITICAL_TEXT_LEN}",
+                chip.length <= ActiveTripService.MAX_SHORT_CRITICAL_TEXT_LEN
+            )
+        }
+        assertEquals("o 12m", samples[0])
+        assertEquals("o 2h", samples[1])
+        assertEquals("1h 15m", samples[2])
+        assertEquals("12m+30m", samples[4])
+        assertEquals("5m +10m", samples[5])
+        assertEquals("12m+125", samples[6])
+        assertEquals("2h +30m", samples[7])
+        assertEquals("V cieli", samples[8])
+    }
 }

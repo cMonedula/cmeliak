@@ -6,11 +6,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import sk.cmeliak.app.gtfs.GtfsRepository
 import sk.cmeliak.app.gtfs.ZsskDiscountProfile
 import sk.cmeliak.app.security.BoundedIo
+import sk.cmeliak.app.tickets.RailCardRepository
 import sk.cmeliak.app.tickets.TicketRepository
 import sk.cmeliak.app.trip.AutoNowBarScheduler
+import sk.cmeliak.app.trip.CommuterTrainStore
 import sk.cmeliak.app.trip.LiveNotificationPrefs
+import sk.cmeliak.app.trip.PersonalStatsStore
 import sk.cmeliak.app.trip.SmartDelayPrefs
 import sk.cmeliak.app.ui.FavoriteRoutesStore
 import sk.cmeliak.app.ui.theme.AppUiStyle
@@ -39,11 +43,15 @@ object CmeliakBackupManager {
         context: Context,
         uri: Uri,
         ticketRepo: TicketRepository,
-        favoritesStore: FavoriteRoutesStore
+        favoritesStore: FavoriteRoutesStore,
+        railCardRepo: RailCardRepository? = null,
+        commuterTrainStore: CommuterTrainStore? = null
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val (ticketsArr, groupsArr) = ticketRepo.exportRawBackupPair()
             val favsArr = runCatching { JSONArray(favoritesStore.exportRawJson()) }.getOrDefault(JSONArray())
+            val railCardsArr = railCardRepo?.exportRawJsonArray()
+            val commuterArr = commuterTrainStore?.exportRawJsonArray()
             val settingsObj = JSONObject().apply {
                 put("uiStyle", AppUiStyle.load(context).name)
                 put("appIcon", AppIconManager.getActiveIcon(context).id)
@@ -58,8 +66,13 @@ object CmeliakBackupManager {
                 put("lockscreenPublic", LiveNotificationPrefs.isLockscreenPublic(context))
                 put("showCarrierLinkInNowBar", LiveNotificationPrefs.isShowCarrierLink(context))
                 put("showHeaderZsskButton", AppUiStyle.isShowHeaderZsskButton(context))
+                put("showWebShopTab", AppUiStyle.isShowWebShopTab(context))
+                put("showPerLegAlarmButtons", AppUiStyle.isShowPerLegAlarmButtons(context))
+                put("blockAutoGtfsUpdateOnMobileData", GtfsRepository.isBlockAutoUpdateOnMobileData(context))
+                put("personalStatsEnabled", PersonalStatsStore.isEnabled(context))
             }
 
+            val personalEventsArr = PersonalStatsStore.exportRawEventsJsonArray(context)
             val root = JSONObject().apply {
                 put("format", BACKUP_FORMAT)
                 put("version", BACKUP_VERSION)
@@ -67,6 +80,9 @@ object CmeliakBackupManager {
                 put("tickets", ticketsArr)
                 put("tripGroups", groupsArr)
                 put("favoriteRoutes", favsArr)
+                if (railCardsArr != null) put("railCards", railCardsArr)
+                if (commuterArr != null) put("commuterTrains", commuterArr)
+                if (personalEventsArr.length() > 0) put("personalStatsEvents", personalEventsArr)
                 put("settings", settingsObj)
             }
 
@@ -83,7 +99,9 @@ object CmeliakBackupManager {
         context: Context,
         uri: Uri,
         ticketRepo: TicketRepository,
-        favoritesStore: FavoriteRoutesStore
+        favoritesStore: FavoriteRoutesStore,
+        railCardRepo: RailCardRepository? = null,
+        commuterTrainStore: CommuterTrainStore? = null
     ): Result<BackupRestoreSummary> = withContext(Dispatchers.IO) {
         runCatching {
             val input = context.contentResolver.openInputStream(uri)
@@ -98,6 +116,9 @@ object CmeliakBackupManager {
                 ticketsArr = root.optJSONArray("tickets"),
                 groupsArr = root.optJSONArray("tripGroups")
             )
+            railCardRepo?.importFromBackupArray(root.optJSONArray("railCards"))
+            commuterTrainStore?.importFromBackupArray(root.optJSONArray("commuterTrains"))
+            PersonalStatsStore.importRawEventsMerge(context, root.optJSONArray("personalStatsEvents"))
             val favsArr = root.optJSONArray("favoriteRoutes")
             val favsAdded = if (favsArr != null) {
                 favoritesStore.importRawJsonMerge(favsArr.toString())
@@ -144,6 +165,27 @@ object CmeliakBackupManager {
                 }
                 if (settingsObj.has("showHeaderZsskButton")) {
                     AppUiStyle.setShowHeaderZsskButton(context, settingsObj.optBoolean("showHeaderZsskButton", true))
+                }
+                if (settingsObj.has("showWebShopTab")) {
+                    AppUiStyle.setShowWebShopTab(context, settingsObj.optBoolean("showWebShopTab", true))
+                }
+                if (settingsObj.has("showPerLegAlarmButtons")) {
+                    AppUiStyle.setShowPerLegAlarmButtons(
+                        context,
+                        settingsObj.optBoolean("showPerLegAlarmButtons", true)
+                    )
+                }
+                if (settingsObj.has("blockAutoGtfsUpdateOnMobileData")) {
+                    GtfsRepository.setBlockAutoUpdateOnMobileData(
+                        context,
+                        settingsObj.optBoolean("blockAutoGtfsUpdateOnMobileData", true)
+                    )
+                }
+                if (settingsObj.has("personalStatsEnabled")) {
+                    PersonalStatsStore.setEnabled(
+                        context,
+                        settingsObj.optBoolean("personalStatsEnabled", false)
+                    )
                 }
                 settingsObj.optString("appIcon").takeIf { it.isNotBlank() }?.let { iconId ->
                     val target = AppIconOption.fromId(iconId)

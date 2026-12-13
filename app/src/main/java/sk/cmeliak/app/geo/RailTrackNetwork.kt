@@ -33,11 +33,16 @@ class RailTrackGraph(
     val edges: List<RailEdge>,
     val sourceAttribution: String = "OpenStreetMap contributors (ODbL)"
 ) {
+    private data class CachedSegmentRoute(
+        val points: List<Pair<Double, Double>>,
+        val routedOnTrack: Boolean
+    )
+
     private val adj: Array<IntArray>
     private val spatialGrid: Map<Long, LongArray>
     private val segmentCacheLock = Any()
-    private val segmentCache = object : LinkedHashMap<Long, List<Pair<Double, Double>>>(512, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, List<Pair<Double, Double>>>?): Boolean {
+    private val segmentCache = object : LinkedHashMap<Long, CachedSegmentRoute>(512, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, CachedSegmentRoute>?): Boolean {
             return size > MAX_CACHE_ENTRIES
         }
     }
@@ -121,13 +126,38 @@ class RailTrackGraph(
         aLon: Double,
         bLat: Double,
         bLon: Double
-    ): List<Pair<Double, Double>> {
-        if (aLat == 0.0 || aLon == 0.0 || bLat == 0.0 || bLon == 0.0) {
-            return listOf(aLat to aLon, bLat to bLon)
+    ): List<Pair<Double, Double>> = routeSegmentDetailed(aLat, aLon, bLat, bLon).points
+
+    /**
+     * Returns the physical railway track length in meters between two stops along the OSM rail graph,
+     * or null if the endpoints could not be routed on the rail network.
+     */
+    fun routeSegmentDistanceMeters(
+        aLat: Double,
+        aLon: Double,
+        bLat: Double,
+        bLon: Double
+    ): Double? {
+        if (aLat == 0.0 || aLon == 0.0 || bLat == 0.0 || bLon == 0.0) return null
+        val directM = haversineM(aLat, aLon, bLat, bLon)
+        if (directM < 80.0) return directM
+        val res = routeSegmentDetailed(aLat, aLon, bLat, bLon)
+        if (!res.routedOnTrack) return null
+        return polylineLenM(res.points)
+    }
+
+    private fun routeSegmentDetailed(
+        aLat: Double,
+        aLon: Double,
+        bLat: Double,
+        bLon: Double
+    ): CachedSegmentRoute {
+        if (aLat == 0.0 || aLon == 0.0 || bLat == 0.0 || bLon == 0.0 || edges.isEmpty()) {
+            return CachedSegmentRoute(listOf(aLat to aLon, bLat to bLon), routedOnTrack = false)
         }
         val directM = haversineM(aLat, aLon, bLat, bLon)
-        if (directM < 80.0 || edges.isEmpty()) {
-            return listOf(aLat to aLon, bLat to bLon)
+        if (directM < 80.0) {
+            return CachedSegmentRoute(listOf(aLat to aLon, bLat to bLon), routedOnTrack = true)
         }
 
         val cacheKey = pairCacheKey(aLat, aLon, bLat, bLon)
@@ -135,21 +165,21 @@ class RailTrackGraph(
             segmentCache[cacheKey]?.let { return it }
         }
 
-        val computed = computeRouteSegment(aLat, aLon, bLat, bLon, directM)
+        val computed = computeRouteSegmentDetailed(aLat, aLon, bLat, bLon, directM)
         synchronized(segmentCacheLock) {
             segmentCache[cacheKey] = computed
         }
         return computed
     }
 
-    private fun computeRouteSegment(
+    private fun computeRouteSegmentDetailed(
         aLat: Double,
         aLon: Double,
         bLat: Double,
         bLon: Double,
         directM: Double
-    ): List<Pair<Double, Double>> {
-        val fallback = listOf(aLat to aLon, bLat to bLon)
+    ): CachedSegmentRoute {
+        val fallback = CachedSegmentRoute(listOf(aLat to aLon, bLat to bLon), routedOnTrack = false)
         val candA = snapCandidates(aLat, aLon)
         val candB = snapCandidates(bLat, bLon)
         if (candA.isEmpty() || candB.isEmpty()) return fallback
@@ -293,7 +323,7 @@ class RailTrackGraph(
         if (out.size < 2 || totalRoutedM > maxAllowedM) {
             return fallback
         }
-        return out
+        return CachedSegmentRoute(out, routedOnTrack = true)
     }
 
     private fun sliceSameEdge(
@@ -503,6 +533,8 @@ object RailTrackNetwork {
 
     @Volatile
     private var cachedGraph: RailTrackGraph? = null
+
+    fun getCached(): RailTrackGraph? = cachedGraph
 
     fun parse(jsonText: String): RailTrackGraph {
         val root = JSONObject(jsonText)

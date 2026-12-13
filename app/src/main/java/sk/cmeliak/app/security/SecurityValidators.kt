@@ -12,6 +12,9 @@ object SecurityValidators {
     const val MIN_AZTEC_MATRIX_SIZE = 15
     const val MAX_AZTEC_MATRIX_SIZE = 151
     const val MAX_AZTEC_BASE64_LENGTH = 4096
+    const val MIN_QR_MATRIX_SIZE = 21
+    const val MAX_QR_MATRIX_SIZE = 177
+    const val MAX_QR_BASE64_LENGTH = 6144
 
     private val LOCAL_TLDS = listOf(".local", ".localhost", ".internal", ".lan", ".home.arpa")
     private val IPV4_REGEX = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""")
@@ -19,6 +22,12 @@ object SecurityValidators {
 
     fun isValidAztecMatrixSize(size: Int): Boolean =
         size in MIN_AZTEC_MATRIX_SIZE..MAX_AZTEC_MATRIX_SIZE
+
+    fun isValidQrMatrixSize(size: Int): Boolean =
+        size in MIN_QR_MATRIX_SIZE..MAX_QR_MATRIX_SIZE
+
+    fun isValidBarcodeMatrixSize(size: Int): Boolean =
+        isValidAztecMatrixSize(size) || isValidQrMatrixSize(size)
 
     fun isValidPublicHttpsUrl(raw: String?): Boolean {
         val uri = parseHttpsUriWithHost(raw) ?: return false
@@ -65,6 +74,22 @@ object SecurityValidators {
             host == "zsr.sk" ||
             host.endsWith(".slovensko.sk") ||
             host.endsWith(".zsr.sk")
+    }
+
+    fun isTrustedCzechGtfsDownloadUrl(raw: String?): Boolean {
+        if (!isValidPublicHttpsUrl(raw)) return false
+        val uri = parseHttpsUriWithHost(raw) ?: return false
+        val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
+        val path = uri.rawPath ?: return false
+        if (path.contains("..") || path.contains('\\')) return false
+        return when (host) {
+            "raw.githubusercontent.com" ->
+                path.startsWith("/tangero/jizdni-rady-czech-republic/")
+            "api.github.com" ->
+                path == "/repos/tangero/jizdni-rady-czech-republic" ||
+                    path.startsWith("/repos/tangero/jizdni-rady-czech-republic/")
+            else -> false
+        }
     }
 
     fun isSafeExternalImportUri(

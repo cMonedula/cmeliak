@@ -51,7 +51,7 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
                 val (graph, router) = runBlocking { GtfsRepository(context.applicationContext).ensureLoaded() }
                 val favs = FavoriteRoutesStore(context.applicationContext).load(graph)
                 val stop = favs.firstOrNull()?.first
-                    ?: graph.stops.firstOrNull { it.name.equals("Zvolen mesto", ignoreCase = true) }
+                    ?: graph.stops.firstOrNull { it.name.equals("Bratislava hl.st.", ignoreCase = true) }
                     ?: graph.stops.firstOrNull()
 
                 if (stop != null) {

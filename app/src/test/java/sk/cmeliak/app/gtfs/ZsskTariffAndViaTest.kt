@@ -5,8 +5,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.trip.Carrier
 import java.time.LocalDate
+import kotlin.math.abs
 
 class ZsskTariffAndViaTest {
 
@@ -35,6 +37,14 @@ class ZsskTariffAndViaTest {
         assertEquals(
             Carrier.CD,
             Carrier.detect(agencyId = "0", trainCode = "rj 270", routeLongName = "METROPOLITAN", routeDesc = "Budapest-Praha hl.n.")
+        )
+        assertEquals(
+            Carrier.LEO_EXPRESS,
+            Carrier.detect(agencyId = "3", agencyName = "Leo Express Slovensko s.r.o.", trainCode = "REX 1431")
+        )
+        assertEquals(
+            Carrier.ZSSK,
+            Carrier.detect(agencyId = "3", agencyName = "", trainCode = "Os 33295")
         )
         assertEquals(
             Carrier.TREZ,
@@ -157,5 +167,76 @@ class ZsskTariffAndViaTest {
         )
         assertEquals(1, directVia.journeys.size)
         assertNotNull(directVia.journeys.firstOrNull { it.depSec == 9 * 3600 })
+    }
+
+    @Test
+    fun estimateRailKmIncludesMissingToStopAndMatchesCurvedTrackAcrossStopDensities() {
+        val stopA = Stop(0, "s0", "Start", "start", 48.00, 17.00)
+        val stopMid1 = Stop(1, "s1", "Mid1", "mid1", 48.05, 17.02)
+        val stopMid2 = Stop(2, "s2", "Mid2", "mid2", 48.08, 17.05)
+        val stopB = Stop(3, "s3", "End", "end", 48.10, 17.10)
+        val osRoute = RouteInfo("rOs", "0", "ZSSK", "Os 101", "Os", "", "2E7D32", "FFFFFF")
+        val rRoute = RouteInfo("rR", "0", "ZSSK", "R 601", "R", "", "E05A00", "FFFFFF")
+        val osTrip = TripInfo(0, "tOs", osRoute, "S", "End", "101")
+        val rTrip = TripInfo(1, "tR", rRoute, "S", "End", "601")
+
+        // Defensively includes final hop even when caller passed intermediateStops without toStop
+        val incompleteLeg = JourneyLeg.TrainLeg(
+            trip = osTrip,
+            fromStop = stopA,
+            toStop = stopB,
+            depSec = 8 * 3600,
+            arrSec = 8 * 3600 + 1800,
+            intermediateStops = listOf(IntermediateStop(stopMid1, 8 * 3600 + 600, 8 * 3600 + 600))
+        )
+        val completeLeg = incompleteLeg.copy(
+            intermediateStops = listOf(
+                IntermediateStop(stopMid1, 8 * 3600 + 600, 8 * 3600 + 600),
+                IntermediateStop(stopB, 8 * 3600 + 1800, 8 * 3600 + 1800)
+            )
+        )
+        assertEquals(
+            ZsskTariffCalculator.estimateRailKmForLeg(completeLeg),
+            ZsskTariffCalculator.estimateRailKmForLeg(incompleteLeg)
+        )
+
+        // Synthetic curved rail edge: Os stops at every curve vertex, R skips intermediate stops
+        val railJson = """
+            {
+              "v": 1,
+              "source": "test",
+              "nodes": [480000, 170000, 481000, 171000],
+              "edges": [
+                [0, 1, 14500, 1, [480500, 170200, 480800, 170500]]
+              ]
+            }
+        """.trimIndent()
+        val railGraph = RailTrackNetwork.parse(railJson)
+
+        val osFull = JourneyLeg.TrainLeg(
+            trip = osTrip,
+            fromStop = stopA,
+            toStop = stopB,
+            depSec = 9 * 3600,
+            arrSec = 9 * 3600 + 1800,
+            intermediateStops = listOf(
+                IntermediateStop(stopMid1, 9 * 3600 + 600, 9 * 3600 + 600),
+                IntermediateStop(stopMid2, 9 * 3600 + 1200, 9 * 3600 + 1200),
+                IntermediateStop(stopB, 9 * 3600 + 1800, 9 * 3600 + 1800)
+            )
+        )
+        val rExpress = JourneyLeg.TrainLeg(
+            trip = rTrip,
+            fromStop = stopA,
+            toStop = stopB,
+            depSec = 9 * 3600,
+            arrSec = 9 * 3600 + 1200,
+            intermediateStops = listOf(
+                IntermediateStop(stopB, 9 * 3600 + 1200, 9 * 3600 + 1200)
+            )
+        )
+        val osTrackKm = ZsskTariffCalculator.estimateRailKmForLeg(osFull, railGraph)
+        val rTrackKm = ZsskTariffCalculator.estimateRailKmForLeg(rExpress, railGraph)
+        assertTrue("Expected Os and R on the same curved track to match closely ($osTrackKm vs $rTrackKm)", abs(osTrackKm - rTrackKm) <= 1)
     }
 }

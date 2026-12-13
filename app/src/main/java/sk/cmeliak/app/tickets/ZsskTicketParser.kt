@@ -12,14 +12,25 @@ import com.google.zxing.aztec.detector.Detector
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
+import sk.cmeliak.app.gtfs.SlovakDateFormat
+import sk.cmeliak.app.gtfs.normalizeSk
 import sk.cmeliak.app.security.SecurityValidators
 import java.nio.charset.StandardCharsets
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.zip.Inflater
+
+enum class TicketBarcodeType(val id: String) {
+    AZTEC("aztec"),
+    QR_CODE("qr");
+
+    companion object {
+        fun fromId(id: String?): TicketBarcodeType =
+            if (id.equals("qr", ignoreCase = true) || id.equals("qr_code", ignoreCase = true)) QR_CODE else AZTEC
+    }
+}
 
 data class ParsedTicketLeg(
     val from: String,
@@ -42,26 +53,38 @@ data class ParsedTicketData(
     val passengerName: String,
     val customerCardId: String,
     val tariff: String,
-    val legs: List<ParsedTicketLeg>
+    val legs: List<ParsedTicketLeg>,
+    val carrierId: String = "zssk",
+    val seatNote: String = "",
+    val isSeatReservation: Boolean = false
 ) {
     val displayTitle: String
         get() = when {
             origin.isNotBlank() && destination.isNotBlank() -> "$origin → $destination"
-            documentNumber.isNotBlank() -> "Lístok TČ $documentNumber"
-            else -> "Cestovný lístok ZSSK"
+            isSeatReservation && documentNumber.isNotBlank() -> "Miestenka $documentNumber"
+            isSeatReservation -> "Miestenka"
+            documentNumber.isNotBlank() -> if (carrierId == "zssk") "Lístok TČ $documentNumber" else "Lístok $documentNumber"
+            else -> if (carrierId == "zssk") "Cestovný lístok ZSSK" else "Cestovný lístok"
         }
 }
 
 data class ExtractedAztecTicket(
     val data: ParsedTicketData,
     val matrixSize: Int,
-    val matrixBitsBase64: String
+    val matrixBitsBase64: String,
+    val barcodeType: TicketBarcodeType = TicketBarcodeType.AZTEC
+)
+
+data class ExtractedRawAztec(
+    val matrixSize: Int,
+    val matrixBitsBase64: String,
+    val decodedHintText: String = ""
 )
 
 object ZsskTicketParser {
 
     private val ZSSK_EPOCH = LocalDate.of(2009, 1, 1)
-    private val DISPLAY_DT_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")
+    private val DISPLAY_DT_FMT = SlovakDateFormat.DATE_TIME_FMT
 
     fun parseFromBitmap(sourceBitmap: Bitmap): ExtractedAztecTicket? =
         parseAllFromBitmap(sourceBitmap).firstOrNull()
@@ -246,6 +269,122 @@ object ZsskTicketParser {
         return bestCandidate
     }
 
+    /**
+     * Extracts a raw vector Aztec BitMatrix from any screenshot (e.g. ZSSK IDeme vlakom customer card)
+     * or document image, repairing any sampling errors via Reed-Solomon via AztecMatrixRepairer.
+     */
+    fun extractAnyAztecFromBitmap(sourceBitmap: Bitmap): ExtractedRawAztec? {
+        val decoder = Decoder()
+        fun tryScan(bmp: Bitmap): ExtractedRawAztec? {
+            val w = bmp.width
+            val h = bmp.height
+            if (w < 48 || h < 48) return null
+            val rightInsetRect = Rect((w * 0.50f).toInt(), (h * 0.05f).toInt(), (w * 0.99f).toInt(), (h * 0.95f).toInt())
+            val rightWideRect = Rect((w * 0.42f).toInt(), 0, w, h)
+            val insetFullRect = Rect((w * 0.04f).toInt(), (h * 0.04f).toInt(), (w * 0.96f).toInt(), (h * 0.96f).toInt())
+            val fullRect = Rect(0, 0, w, h)
+            val centerVerticalRect = Rect(0, (h * 0.12f).toInt(), w, (h * 0.88f).toInt())
+            val topHalfRect = Rect(0, 0, w, (h * 0.65f).toInt())
+            val bottomHalfRect = Rect(0, (h * 0.35f).toInt(), w, h)
+            val isLandscape = w > h
+            val rects = if (isLandscape) {
+                listOf(
+                    rightInsetRect,
+                    rightWideRect,
+                    insetFullRect,
+                    fullRect,
+                    centerVerticalRect,
+                    topHalfRect,
+                    bottomHalfRect
+                )
+            } else {
+                listOf(
+                    fullRect,
+                    insetFullRect,
+                    centerVerticalRect,
+                    rightInsetRect,
+                    rightWideRect,
+                    topHalfRect,
+                    bottomHalfRect
+                )
+            }
+            var best: ExtractedRawAztec? = null
+            var bestErrors = Int.MAX_VALUE
+            for (rect in rects) {
+                val cand = detectRawAztecInRect(bmp, rect, decoder) ?: continue
+                if (cand.second == 0) return cand.first
+                if (cand.second < bestErrors) {
+                    bestErrors = cand.second
+                    best = cand.first
+                }
+            }
+            return best
+        }
+
+        tryScan(sourceBitmap)?.let { return it }
+
+        val w = sourceBitmap.width
+        val h = sourceBitmap.height
+        if (minOf(w, h) in 48 until 900 && maxOf(w, h) <= 2200) {
+            val upscaled = Bitmap.createScaledBitmap(sourceBitmap, w * 2, h * 2, false)
+            return try {
+                tryScan(upscaled)
+            } finally {
+                if (upscaled !== sourceBitmap) upscaled.recycle()
+            }
+        }
+        return null
+    }
+
+    private fun detectRawAztecInRect(
+        sourceBitmap: Bitmap,
+        rect: Rect,
+        decoder: Decoder
+    ): Pair<ExtractedRawAztec, Int>? {
+        val w = sourceBitmap.width
+        val h = sourceBitmap.height
+        val left = rect.left.coerceIn(0, w - 1)
+        val top = rect.top.coerceIn(0, h - 1)
+        val cw = (rect.right.coerceIn(left + 1, w)) - left
+        val ch = (rect.bottom.coerceIn(top + 1, h)) - top
+        if (cw < 48 || ch < 48) return null
+
+        val pixels = IntArray(cw * ch)
+        sourceBitmap.getPixels(pixels, 0, cw, left, top, cw, ch)
+        val rgbSource = RGBLuminanceSource(cw, ch, pixels)
+        val binarizers: List<Binarizer> = listOf(
+            HybridBinarizer(rgbSource),
+            GlobalHistogramBinarizer(rgbSource)
+        )
+        var best: Pair<ExtractedRawAztec, Int>? = null
+        for (bin in binarizers) {
+            val bb = BinaryBitmap(bin)
+            val blackMatrix = runCatching { bb.blackMatrix }.getOrNull() ?: continue
+            for (mirror in listOf(false, true)) {
+                val detectorResult = runCatching { Detector(blackMatrix).detect(mirror) }.getOrNull()
+                    ?: continue
+                val repaired = AztecMatrixRepairer.decodeAndRepair(detectorResult, decoder)
+                    ?: continue
+                val bits = repaired.cleanBits
+                if (!SecurityValidators.isValidAztecMatrixSize(bits.width)) continue
+                val packed = packBitMatrix(bits)
+                val b64 = Base64.encodeToString(packed, Base64.NO_WRAP)
+                if (b64.length > SecurityValidators.MAX_AZTEC_BASE64_LENGTH) continue
+                val errCount = if (repaired.wasRepaired) 0 else (repaired.decoderResult.errorsCorrected ?: 0)
+                val raw = ExtractedRawAztec(
+                    matrixSize = bits.width,
+                    matrixBitsBase64 = b64,
+                    decodedHintText = repaired.decoderResult.text.orEmpty()
+                )
+                if (errCount == 0) return raw to 0
+                if (best == null || errCount < best.second) {
+                    best = raw to errCount
+                }
+            }
+        }
+        return best
+    }
+
     fun packBooleanArray(size: Int, bits: BooleanArray): ByteArray {
         val totalBits = size * size
         val bytes = ByteArray((totalBits + 7) / 8)
@@ -274,7 +413,7 @@ object ZsskTicketParser {
     }
 
     fun unpackBitMatrix(size: Int, packed: ByteArray): BooleanArray {
-        if (!SecurityValidators.isValidAztecMatrixSize(size)) return BooleanArray(0)
+        if (!SecurityValidators.isValidBarcodeMatrixSize(size)) return BooleanArray(0)
         val totalBits = size * size
         val out = BooleanArray(totalBits)
         for (i in 0 until totalBits) {
@@ -395,7 +534,8 @@ object ZsskTicketParser {
                 passengerName = passenger,
                 customerCardId = cardId,
                 tariff = tariff,
-                legs = legs
+                legs = legs,
+                isSeatReservation = isZsskStandaloneSeatReservation(text, tariff)
             )
         }
 
@@ -416,6 +556,21 @@ object ZsskTicketParser {
             tariff = "",
             legs = emptyList()
         )
+    }
+
+    fun isZsskStandaloneSeatReservation(text: String, tariff: String): Boolean {
+        val norm = normalizeSk("$text\n$tariff")
+        val hasReservationHint = norm.contains("miestenka") ||
+            norm.contains("rezervacia miesta") ||
+            norm.contains("lozko") ||
+            norm.contains("lezadlo")
+        if (!hasReservationHint) return false
+        val hasTravelTicketMarker = norm.contains("cestovny listok") ||
+            norm.contains("jednosmerny") ||
+            norm.contains("spiatocny") ||
+            norm.contains("bezplatna preprava") ||
+            norm.contains("100%")
+        return !hasTravelTicketMarker
     }
 
     fun decodeZsskDateTimeCode(code: String): LocalDateTime? {

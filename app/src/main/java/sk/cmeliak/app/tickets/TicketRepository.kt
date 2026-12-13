@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import sk.cmeliak.app.gtfs.GtfsGraph
+import sk.cmeliak.app.gtfs.GtfsTimetableSet
+import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.security.BoundedIo
 import sk.cmeliak.app.security.LocalVaultCipher
 import sk.cmeliak.app.security.SecurityValidators
@@ -44,7 +47,11 @@ data class StoredTicket(
     val customerCardId: String = "",
     val tariff: String = "",
     val legs: List<ParsedTicketLeg> = emptyList(),
-    val seatNote: String = ""
+    val seatNote: String = "",
+    val frozenRoute: FrozenTicketRouteSnapshot? = null,
+    val barcodeType: TicketBarcodeType = TicketBarcodeType.AZTEC,
+    val carrierId: String = "zssk",
+    val isSeatReservation: Boolean = false
 ) {
     fun decodeMatrix(): BooleanArray {
         val packed = Base64.decode(matrixBitsBase64, Base64.NO_WRAP)
@@ -126,16 +133,36 @@ class TicketRepository(private val appContext: Context) {
             val loaded = readIndex()
             var repairedAny = false
             val healed = loaded.map { ticket ->
-                val rawBits = runCatching { ticket.decodeMatrix() }.getOrNull()
-                val fixedBits = if (rawBits != null) {
-                    AztecMatrixRepairer.repairStoredBitsIfNeeded(ticket.matrixSize, rawBits)
-                } else null
-                if (fixedBits != null) {
-                    repairedAny = true
-                    val packed = ZsskTicketParser.packBooleanArray(ticket.matrixSize, fixedBits)
-                    ticket.copy(matrixBitsBase64 = Base64.encodeToString(packed, Base64.NO_WRAP))
-                } else {
+                if (ticket.barcodeType == TicketBarcodeType.QR_CODE) {
+                    val rawBits = runCatching { ticket.decodeMatrix() }.getOrNull()
+                    val fixed = if (rawBits != null) {
+                        runCatching { QrMatrixRepairer.repairStoredBitsIfNeeded(ticket.matrixSize, rawBits) }.getOrNull()
+                    } else null
+                    if (fixed != null) {
+                        repairedAny = true
+                        val (newSize, newBits) = fixed
+                        val packed = ZsskTicketParser.packBooleanArray(newSize, newBits)
+                        ticket.copy(
+                            matrixSize = newSize,
+                            matrixBitsBase64 = Base64.encodeToString(packed, Base64.NO_WRAP)
+                        )
+                    } else {
+                        ticket
+                    }
+                } else if (ticket.barcodeType != TicketBarcodeType.AZTEC) {
                     ticket
+                } else {
+                    val rawBits = runCatching { ticket.decodeMatrix() }.getOrNull()
+                    val fixedBits = if (rawBits != null) {
+                        AztecMatrixRepairer.repairStoredBitsIfNeeded(ticket.matrixSize, rawBits)
+                    } else null
+                    if (fixedBits != null) {
+                        repairedAny = true
+                        val packed = ZsskTicketParser.packBooleanArray(ticket.matrixSize, fixedBits)
+                        ticket.copy(matrixBitsBase64 = Base64.encodeToString(packed, Base64.NO_WRAP))
+                    } else {
+                        ticket
+                    }
                 }
             }
             if (repairedAny) {
@@ -283,12 +310,20 @@ class TicketRepository(private val appContext: Context) {
 
     private fun parseAllAndSaveBitmap(
         sourceBitmap: Bitmap,
-        deepFallback: Boolean = false
+        deepFallback: Boolean = false,
+        pdfTextHint: String = ""
     ): List<TicketImportOutcome> {
-        val extractedList = if (deepFallback) {
+        val zsskList = if (deepFallback) {
             ZsskTicketParser.parseAllFromBitmapDeep(sourceBitmap)
         } else {
             ZsskTicketParser.parseAllFromBitmap(sourceBitmap)
+        }
+        val extractedList = zsskList.ifEmpty {
+            MultiCarrierTicketParser.parseAllFromBitmap(
+                sourceBitmap = sourceBitmap,
+                pdfTextHint = pdfTextHint,
+                deepFallback = deepFallback
+            )
         }
         if (extractedList.isEmpty()) return emptyList()
 
@@ -301,7 +336,9 @@ class TicketRepository(private val appContext: Context) {
                 val d = extracted.data
                 val docNum = d.documentNumber.trim()
                 val existingIdx = if (docNum.isNotBlank()) {
-                    current.indexOfFirst { it.documentNumber.trim() == docNum }
+                    current.indexOfFirst {
+                        it.documentNumber.trim() == docNum && it.isSeatReservation == d.isSeatReservation
+                    }
                 } else -1
 
                 if (existingIdx >= 0) {
@@ -332,7 +369,10 @@ class TicketRepository(private val appContext: Context) {
                         customerCardId = d.customerCardId,
                         tariff = d.tariff,
                         legs = d.legs,
-                        seatNote = ""
+                        seatNote = d.seatNote,
+                        barcodeType = extracted.barcodeType,
+                        carrierId = d.carrierId.ifBlank { "zssk" },
+                        isSeatReservation = d.isSeatReservation
                     )
                     current.add(0, item)
                     outcomes.add(TicketImportOutcome(item, TicketImportAction.ADDED))
@@ -362,6 +402,79 @@ class TicketRepository(private val appContext: Context) {
         writeGroups(updatedGroups)
     }
 
+    fun hasUnfrozenTicketsSync(): Boolean = synchronized(ioLock) {
+        readIndex().any { it.frozenRoute == null }
+    }
+
+    /**
+     * Freezes or refreshes route snapshots for stored tickets against [graph].
+     * Already-expired tickets with an existing snapshot are never modified.
+     */
+    fun freezeTicketsWithGraphSync(
+        graph: GtfsGraph,
+        nowMs: Long = System.currentTimeMillis(),
+        forceUnfrozen: Boolean = false
+    ): Int = synchronized(ioLock) {
+        val current = readIndex()
+        if (current.isEmpty()) return@synchronized 0
+        val needsWork = current.any {
+            TicketArchiveSnapshotBuilder.shouldFreezeWithGraph(it, graph, nowMs, forceUnfrozen)
+        }
+        if (!needsWork) return@synchronized 0
+
+        var updatedCount = 0
+        val next = current.map { ticket ->
+            if (!TicketArchiveSnapshotBuilder.shouldFreezeWithGraph(ticket, graph, nowMs, forceUnfrozen)) {
+                ticket
+            } else {
+                val snapshot = TicketArchiveSnapshotBuilder.captureSnapshot(ticket, graph, nowMs)
+                if (snapshot != null && snapshot != ticket.frozenRoute) {
+                    updatedCount++
+                    ticket.copy(frozenRoute = snapshot)
+                } else {
+                    ticket
+                }
+            }
+        }
+        if (updatedCount > 0) {
+            writeIndex(next)
+        }
+        updatedCount
+    }
+
+    suspend fun freezeTicketsWithTimetableSet(
+        timetableSet: GtfsTimetableSet,
+        nowMs: Long = System.currentTimeMillis()
+    ): Int = withContext(Dispatchers.IO) {
+        synchronized(ioLock) {
+            val current = readIndex()
+            if (current.isEmpty()) return@withContext 0
+            var updatedCount = 0
+            val next = current.map { ticket ->
+                val targetGraph = if (ticket.departureEpochMillis > 0L) {
+                    timetableSet.forEpochMillis(ticket.departureEpochMillis).graph
+                } else {
+                    timetableSet.active.graph
+                }
+                if (!TicketArchiveSnapshotBuilder.shouldFreezeWithGraph(ticket, targetGraph, nowMs)) {
+                    ticket
+                } else {
+                    val snapshot = TicketArchiveSnapshotBuilder.captureSnapshot(ticket, targetGraph, nowMs)
+                    if (snapshot != null && snapshot != ticket.frozenRoute) {
+                        updatedCount++
+                        ticket.copy(frozenRoute = snapshot)
+                    } else {
+                        ticket
+                    }
+                }
+            }
+            if (updatedCount > 0) {
+                writeIndex(next)
+            }
+            updatedCount
+        }
+    }
+
     /** Exports raw JSON arrays of stored tickets & trip groups for portable backup. */
     suspend fun exportRawBackupPair(): Pair<JSONArray, JSONArray> = withContext(Dispatchers.IO) {
         val ticketsJson = readEncryptedOrLegacyFile(indexFile)
@@ -380,7 +493,9 @@ class TicketRepository(private val appContext: Context) {
         withContext(Dispatchers.IO) {
             val currentTickets = readIndex().toMutableList()
             val existingIds = currentTickets.map { it.id }.toHashSet()
-            val existingDocs = currentTickets.mapNotNull { it.documentNumber.takeIf { d -> d.isNotBlank() } }.toHashSet()
+            val existingDocs = currentTickets
+                .mapNotNull { t -> t.documentNumber.takeIf { d -> d.isNotBlank() }?.let { it to t.isSeatReservation } }
+                .toHashSet()
 
             var addedTickets = 0
             if (ticketsArr != null) {
@@ -388,11 +503,14 @@ class TicketRepository(private val appContext: Context) {
                     val o = ticketsArr.optJSONObject(i) ?: continue
                     val parsed = parseTicketJson(o) ?: continue
                     val dupById = parsed.id in existingIds
-                    val dupByDoc = parsed.documentNumber.isNotBlank() && parsed.documentNumber in existingDocs
+                    val dupByDoc = parsed.documentNumber.isNotBlank() &&
+                        (parsed.documentNumber to parsed.isSeatReservation) in existingDocs
                     if (!dupById && !dupByDoc) {
                         currentTickets.add(parsed)
                         existingIds.add(parsed.id)
-                        if (parsed.documentNumber.isNotBlank()) existingDocs.add(parsed.documentNumber)
+                        if (parsed.documentNumber.isNotBlank()) {
+                            existingDocs.add(parsed.documentNumber to parsed.isSeatReservation)
+                        }
                         addedTickets++
                     }
                 }
@@ -435,11 +553,13 @@ class TicketRepository(private val appContext: Context) {
         file: File,
         rawPdfBytes: ByteArray? = null
     ): List<TicketImportOutcome> {
+        val pdfText = rawPdfBytes?.let { PdfTextExtractor.extractText(it) }.orEmpty()
         val fast = renderAndParsePdf(
             file = file,
             targetW = 2600f,
             renderMode = PdfRenderer.Page.RENDER_MODE_FOR_PRINT,
-            deepFallback = false
+            deepFallback = false,
+            pdfTextHint = pdfText
         )
         if (fast.isNotEmpty()) return fast
 
@@ -452,7 +572,7 @@ class TicketRepository(private val appContext: Context) {
                 for (jpegBytes in embeddedJpegs) {
                     val bmp = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size) ?: continue
                     try {
-                        for (outcome in parseAllAndSaveBitmap(bmp, deepFallback = true)) {
+                        for (outcome in parseAllAndSaveBitmap(bmp, deepFallback = true, pdfTextHint = pdfText)) {
                             val key = outcome.ticket.documentNumber.ifBlank { outcome.ticket.id }
                             if (seenKeys.add(key)) {
                                 jpegOutcomes.add(outcome)
@@ -476,7 +596,8 @@ class TicketRepository(private val appContext: Context) {
                 file = file,
                 targetW = targetW,
                 renderMode = mode,
-                deepFallback = true
+                deepFallback = true,
+                pdfTextHint = pdfText
             )
             if (res.isNotEmpty()) return res
         }
@@ -487,7 +608,8 @@ class TicketRepository(private val appContext: Context) {
         file: File,
         targetW: Float,
         renderMode: Int,
-        deepFallback: Boolean
+        deepFallback: Boolean,
+        pdfTextHint: String = ""
     ): List<TicketImportOutcome> {
         val allSaved = ArrayList<TicketImportOutcome>()
         val seenDocNumbers = HashSet<String>()
@@ -506,7 +628,11 @@ class TicketRepository(private val appContext: Context) {
                             }
                         }
                         try {
-                            val pageTickets = parseAllAndSaveBitmap(bmp, deepFallback = deepFallback)
+                            val pageTickets = parseAllAndSaveBitmap(
+                                bmp,
+                                deepFallback = deepFallback,
+                                pdfTextHint = pdfTextHint
+                            )
                             for (o in pageTickets) {
                                 val key = o.ticket.documentNumber.ifBlank { o.ticket.id }
                                 if (seenDocNumbers.add(key)) {
@@ -736,11 +862,17 @@ class TicketRepository(private val appContext: Context) {
         val mBits = o.optString("matrixBitsBase64", "")
         val id = o.optString("id", "")
         val title = o.optString("title", "")
+        val barcodeType = TicketBarcodeType.fromId(o.optString("barcodeType"))
+        val carrierId = o.optString("carrierId", "zssk").ifBlank { "zssk" }
+        val sizeValid = if (barcodeType == TicketBarcodeType.QR_CODE) {
+            SecurityValidators.isValidQrMatrixSize(mSize) && mBits.length <= SecurityValidators.MAX_QR_BASE64_LENGTH
+        } else {
+            SecurityValidators.isValidAztecMatrixSize(mSize) && mBits.length <= SecurityValidators.MAX_AZTEC_BASE64_LENGTH
+        }
         if (id.isBlank() ||
             title.isBlank() ||
-            !SecurityValidators.isValidAztecMatrixSize(mSize) ||
             mBits.isBlank() ||
-            mBits.length > SecurityValidators.MAX_AZTEC_BASE64_LENGTH
+            !sizeValid
         ) {
             return null
         }
@@ -767,8 +899,8 @@ class TicketRepository(private val appContext: Context) {
             documentNumber = o.optString("documentNumber"),
             origin = o.optString("origin"),
             destination = o.optString("destination"),
-            validFromDisplay = o.optString("validFromDisplay"),
-            validToDisplay = o.optString("validToDisplay"),
+            validFromDisplay = SlovakDateFormat.normalizeDisplayDateTime(o.optString("validFromDisplay")),
+            validToDisplay = SlovakDateFormat.normalizeDisplayDateTime(o.optString("validToDisplay")),
             departureEpochMillis = o.optLong("departureEpochMillis"),
             arrivalEpochMillis = o.optLong("arrivalEpochMillis"),
             trainsSummary = o.optString("trainsSummary"),
@@ -778,7 +910,11 @@ class TicketRepository(private val appContext: Context) {
             customerCardId = o.optString("customerCardId"),
             tariff = o.optString("tariff"),
             legs = legs,
-            seatNote = o.optString("seatNote")
+            seatNote = o.optString("seatNote"),
+            frozenRoute = FrozenTicketRouteSnapshot.fromJson(o.optJSONObject("frozenRoute")),
+            barcodeType = barcodeType,
+            carrierId = carrierId,
+            isSeatReservation = o.optBoolean("isSeatReservation", false)
         )
     }
 
@@ -849,6 +985,10 @@ class TicketRepository(private val appContext: Context) {
                     put("tariff", item.tariff)
                     put("legs", legsArr)
                     put("seatNote", item.seatNote)
+                    put("barcodeType", item.barcodeType.id)
+                    put("carrierId", item.carrierId)
+                    put("isSeatReservation", item.isSeatReservation)
+                    item.frozenRoute?.let { put("frozenRoute", it.toJson()) }
                 }
             )
         }

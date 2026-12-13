@@ -57,13 +57,18 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import sk.cmeliak.app.geo.RailTrackGraph
+import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.*
+import sk.cmeliak.app.system.AppIconManager
 import sk.cmeliak.app.trip.Carrier
 import sk.cmeliak.app.trip.CarrierLauncher
+import sk.cmeliak.app.trip.CommuterTrainHelper
 import sk.cmeliak.app.trip.DisruptionMatcher
 import sk.cmeliak.app.trip.LiveTripTimeline
 import sk.cmeliak.app.trip.MissedConnectionAlert
 import sk.cmeliak.app.trip.TrainDisruption
+import sk.cmeliak.app.trip.formatDisruptionTimestampSk
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
 import sk.cmeliak.app.ui.theme.OneUiChipPill
@@ -128,6 +133,10 @@ fun SearchScreen(
     onOpenDepartureItinerary: (StationDeparture) -> Unit,
     onAddCurrentToFavorites: () -> Unit,
     onRemoveFavorite: (Pair<Stop, Stop>) -> Unit,
+    onLoadEarlierConnections: (Boolean) -> Unit = {},
+    onLoadLaterConnections: (Boolean) -> Unit = {},
+    onClearRecentStops: () -> Unit = {},
+    onOpenDisruptionsSheet: () -> Unit = {},
     getStationDepartures: (Stop) -> List<StationDeparture>,
     searchStops: (String) -> List<Stop>,
     contentPadding: PaddingValues = PaddingValues(0.dp),
@@ -303,7 +312,7 @@ fun SearchScreen(
                         Spacer(Modifier.height(10.dp))
 
                         // Single-row compact segmented Date & Time controls
-                        val dateFmt = remember { DateTimeFormatter.ofPattern("EEE d. M.", Locale.forLanguageTag("sk-SK")) }
+                        val dateFmt = SlovakDateFormat.SHORT_WEEKDAY_DAY_MONTH_FMT
                         val pillShape = CircleShape
                         val pillBg = MaterialTheme.colorScheme.surfaceContainerHigh
                         val pillBorder = if (isOneUi) null else BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
@@ -627,98 +636,105 @@ fun SearchScreen(
                     ElevatedCard(modifier = Modifier.fillMaxWidth(), content = searchCardContent)
                 }
 
-                // Editable Favorite Routes
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    items(uiState.quickRoutes, key = { "${it.first.id}_${it.second.id}" }) { pair ->
-                        val isCurrent = uiState.origin?.id == pair.first.id && uiState.destination?.id == pair.second.id
-                        if (isOneUi) {
-                            OneUiChipPill(
-                                selected = isCurrent,
-                                onClick = {
-                                    if (editingFavorites) {
-                                        onRemoveFavorite(pair)
-                                    } else {
-                                        onSelectOrigin(pair.first)
-                                        onSelectDestination(pair.second)
-                                    }
-                                },
-                                label = "${pair.first.name} → ${pair.second.name}",
-                                trailingIcon = if (editingFavorites) Icons.Default.Close else null,
-                                modifier = Modifier.semantics {
-                                    contentDescription = if (editingFavorites) {
-                                        "Odstrániť obľúbenú trasu z ${pair.first.name} do ${pair.second.name}"
-                                    } else {
-                                        "Obľúbená trasa z ${pair.first.name} do ${pair.second.name}"
-                                    }
-                                }
-                            )
-                        } else {
-                            FilterChip(
-                                selected = isCurrent,
-                                onClick = {
-                                    if (editingFavorites) {
-                                        onRemoveFavorite(pair)
-                                    } else {
-                                        onSelectOrigin(pair.first)
-                                        onSelectDestination(pair.second)
-                                    }
-                                },
-                                label = { Text("${pair.first.name} → ${pair.second.name}") },
-                                trailingIcon = if (editingFavorites) {
-                                    { Icon(Icons.Default.Close, contentDescription = "Odstrániť obľúbenú trasu", modifier = Modifier.size(16.dp)) }
-                                } else null,
-                                modifier = Modifier.semantics {
-                                    contentDescription = if (editingFavorites) {
-                                        "Odstrániť obľúbenú trasu z ${pair.first.name} do ${pair.second.name}"
-                                    } else {
-                                        "Obľúbená trasa z ${pair.first.name} do ${pair.second.name}"
-                                    }
-                                }
-                            )
-                        }
-                    }
-                    item {
-                        val alreadySaved = uiState.origin != null && uiState.destination != null &&
-                            uiState.quickRoutes.any { it.first.id == uiState.origin.id && it.second.id == uiState.destination.id }
-                        if (!alreadySaved && uiState.origin != null && uiState.destination != null) {
+                // Editable Favorite Routes (hidden until the user saves a route or picks a saveable pair)
+                val canSaveCurrentRoute = uiState.origin != null && uiState.destination != null &&
+                    uiState.quickRoutes.none { it.first.id == uiState.origin.id && it.second.id == uiState.destination.id }
+                LaunchedEffect(uiState.quickRoutes.isEmpty()) {
+                    if (uiState.quickRoutes.isEmpty()) editingFavorites = false
+                }
+                if (uiState.quickRoutes.isNotEmpty() || canSaveCurrentRoute) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(uiState.quickRoutes, key = { "${it.first.id}_${it.second.id}" }) { pair ->
+                            val isCurrent = uiState.origin?.id == pair.first.id && uiState.destination?.id == pair.second.id
                             if (isOneUi) {
                                 OneUiChipPill(
-                                    onClick = onAddCurrentToFavorites,
-                                    leadingIcon = Icons.Default.StarBorder,
-                                    label = "Uložiť trasu"
+                                    selected = isCurrent,
+                                    onClick = {
+                                        if (editingFavorites) {
+                                            onRemoveFavorite(pair)
+                                        } else {
+                                            onSelectOrigin(pair.first)
+                                            onSelectDestination(pair.second)
+                                        }
+                                    },
+                                    label = "${pair.first.name} → ${pair.second.name}",
+                                    trailingIcon = if (editingFavorites) Icons.Default.Close else null,
+                                    modifier = Modifier.semantics {
+                                        contentDescription = if (editingFavorites) {
+                                            "Odstrániť obľúbenú trasu z ${pair.first.name} do ${pair.second.name}"
+                                        } else {
+                                            "Obľúbená trasa z ${pair.first.name} do ${pair.second.name}"
+                                        }
+                                    }
                                 )
                             } else {
-                                AssistChip(
-                                    onClick = onAddCurrentToFavorites,
-                                    leadingIcon = { Icon(Icons.Default.StarBorder, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    label = { Text("Uložiť trasu") }
+                                FilterChip(
+                                    selected = isCurrent,
+                                    onClick = {
+                                        if (editingFavorites) {
+                                            onRemoveFavorite(pair)
+                                        } else {
+                                            onSelectOrigin(pair.first)
+                                            onSelectDestination(pair.second)
+                                        }
+                                    },
+                                    label = { Text("${pair.first.name} → ${pair.second.name}") },
+                                    trailingIcon = if (editingFavorites) {
+                                        { Icon(Icons.Default.Close, contentDescription = "Odstrániť obľúbenú trasu", modifier = Modifier.size(16.dp)) }
+                                    } else null,
+                                    modifier = Modifier.semantics {
+                                        contentDescription = if (editingFavorites) {
+                                            "Odstrániť obľúbenú trasu z ${pair.first.name} do ${pair.second.name}"
+                                        } else {
+                                            "Obľúbená trasa z ${pair.first.name} do ${pair.second.name}"
+                                        }
+                                    }
                                 )
                             }
                         }
-                    }
-                    item {
-                        if (isOneUi) {
-                            OneUiChipPill(
-                                selected = editingFavorites,
-                                onClick = { editingFavorites = !editingFavorites },
-                                leadingIcon = if (editingFavorites) Icons.Default.Check else Icons.Default.Edit,
-                                label = if (editingFavorites) "Hotovo" else "Upraviť"
-                            )
-                        } else {
-                            AssistChip(
-                                onClick = { editingFavorites = !editingFavorites },
-                                leadingIcon = {
-                                    Icon(
-                                        if (editingFavorites) Icons.Default.Check else Icons.Default.Edit,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
+                        if (canSaveCurrentRoute) {
+                            item {
+                                if (isOneUi) {
+                                    OneUiChipPill(
+                                        onClick = onAddCurrentToFavorites,
+                                        leadingIcon = Icons.Default.StarBorder,
+                                        label = "Uložiť trasu"
                                     )
-                                },
-                                label = { Text(if (editingFavorites) "Hotovo" else "Upraviť") }
-                            )
+                                } else {
+                                    AssistChip(
+                                        onClick = onAddCurrentToFavorites,
+                                        leadingIcon = { Icon(Icons.Default.StarBorder, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                                        label = { Text("Uložiť trasu") }
+                                    )
+                                }
+                            }
+                        }
+                        if (uiState.quickRoutes.isNotEmpty()) {
+                            item {
+                                if (isOneUi) {
+                                    OneUiChipPill(
+                                        selected = editingFavorites,
+                                        onClick = { editingFavorites = !editingFavorites },
+                                        leadingIcon = if (editingFavorites) Icons.Default.Check else Icons.Default.Edit,
+                                        label = if (editingFavorites) "Hotovo" else "Upraviť"
+                                    )
+                                } else {
+                                    AssistChip(
+                                        onClick = { editingFavorites = !editingFavorites },
+                                        leadingIcon = {
+                                            Icon(
+                                                if (editingFavorites) Icons.Default.Check else Icons.Default.Edit,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        label = { Text(if (editingFavorites) "Hotovo" else "Upraviť") }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1032,19 +1048,64 @@ fun SearchScreen(
                         }
                     } else {
                         item { SearchResultsHeaderRow(res = activeRes, largeFont = largeFont) }
+                        if (uiState.commuterTrains.isNotEmpty() && uiState.disruptions.isNotEmpty()) {
+                            val commuterAlerts = uiState.commuterTrains.mapNotNull { sub ->
+                                CommuterTrainHelper.matchingDisruptions(sub, uiState.disruptions).firstOrNull()?.let { sub to it }
+                            }
+                            if (commuterAlerts.isNotEmpty()) {
+                                item(key = "commuter_alert_wide") {
+                                    CommuterDisruptionAlertBanner(
+                                        alerts = commuterAlerts,
+                                        isOneUi = isOneUi,
+                                        onClick = onOpenDisruptionsSheet
+                                    )
+                                }
+                            }
+                        }
+                        val isRetView = uiState.returnTripEnabled && viewingReturnResults
+                        val activeRefDate = if (isRetView) uiState.returnDate else uiState.selectedDate
                         if (activeRes.journeys.isEmpty()) {
-                            item { EmptySearchResultsCard(uiState.feedInfoText) }
+                            if (activeRes.hasLaterConnectionsNextDay) {
+                                item(key = "next_day_later_wide") {
+                                    NextDayLaterConnectionsCard(
+                                        nextDate = activeRes.nextLaterDate!!,
+                                        nextDepSec = activeRes.nextLaterDepSec!!,
+                                        isOneUi = isOneUi,
+                                        onLoadLater = { onLoadLaterConnections(isRetView) }
+                                    )
+                                }
+                            } else {
+                                item { EmptySearchResultsCard(uiState.feedInfoText) }
+                            }
                         } else {
+                            item(key = "load_earlier_wide") {
+                                PaginationEdgeButton(
+                                    label = "Načítať skoršie spoje",
+                                    isEarlier = true,
+                                    isOneUi = isOneUi,
+                                    onClick = { onLoadEarlierConnections(isRetView) }
+                                )
+                            }
                             items(activeRes.journeys) { journey ->
                                 JourneyCard(
                                     journey = journey,
+                                    referenceDate = activeRefDate,
                                     discountProfile = uiState.discountProfile,
                                     disruptions = uiState.disruptions,
+                                    railNetworkReady = uiState.railNetworkReady,
                                     isPinnedToNowBar = uiState.activeTripSnapshot?.matchesTripKey(journeyMatchKey(journey)) == true,
                                     onPinToNowBar = { onPinJourneyToNowBar(journey) },
                                     onOpenItinerary = { onOpenJourneyItinerary(journey) },
                                     onBuyInWebShop = { onBuyJourneyInWebShop(journey) },
                                     onSearchReturn = { onSearchReturnForJourney(journey) }
+                                )
+                            }
+                            item(key = "load_later_wide") {
+                                PaginationEdgeButton(
+                                    label = "Načítať neskoršie spoje",
+                                    isEarlier = false,
+                                    isOneUi = isOneUi,
+                                    onClick = { onLoadLaterConnections(isRetView) }
                                 )
                             }
                         }
@@ -1078,20 +1139,65 @@ fun SearchScreen(
 
                 activeRes?.let { res ->
                     item { SearchResultsHeaderRow(res = res, largeFont = largeFont) }
+                    if (uiState.commuterTrains.isNotEmpty() && uiState.disruptions.isNotEmpty()) {
+                        val commuterAlerts = uiState.commuterTrains.mapNotNull { sub ->
+                            CommuterTrainHelper.matchingDisruptions(sub, uiState.disruptions).firstOrNull()?.let { sub to it }
+                        }
+                        if (commuterAlerts.isNotEmpty()) {
+                            item(key = "commuter_alert_compact") {
+                                CommuterDisruptionAlertBanner(
+                                    alerts = commuterAlerts,
+                                    isOneUi = isOneUi,
+                                    onClick = onOpenDisruptionsSheet
+                                )
+                            }
+                        }
+                    }
 
+                    val isRetView = uiState.returnTripEnabled && viewingReturnResults
+                    val activeRefDate = if (isRetView) uiState.returnDate else uiState.selectedDate
                     if (res.journeys.isEmpty()) {
-                        item { EmptySearchResultsCard(uiState.feedInfoText) }
+                        if (res.hasLaterConnectionsNextDay) {
+                            item(key = "next_day_later_compact") {
+                                NextDayLaterConnectionsCard(
+                                    nextDate = res.nextLaterDate!!,
+                                    nextDepSec = res.nextLaterDepSec!!,
+                                    isOneUi = isOneUi,
+                                    onLoadLater = { onLoadLaterConnections(isRetView) }
+                                )
+                            }
+                        } else {
+                            item { EmptySearchResultsCard(uiState.feedInfoText) }
+                        }
                     } else {
+                        item(key = "load_earlier_compact") {
+                            PaginationEdgeButton(
+                                label = "Načítať skoršie spoje",
+                                isEarlier = true,
+                                isOneUi = isOneUi,
+                                onClick = { onLoadEarlierConnections(isRetView) }
+                            )
+                        }
                         items(res.journeys) { journey ->
                             JourneyCard(
                                 journey = journey,
+                                referenceDate = activeRefDate,
                                 discountProfile = uiState.discountProfile,
                                 disruptions = uiState.disruptions,
+                                railNetworkReady = uiState.railNetworkReady,
                                 isPinnedToNowBar = uiState.activeTripSnapshot?.matchesTripKey(journeyMatchKey(journey)) == true,
                                 onPinToNowBar = { onPinJourneyToNowBar(journey) },
                                 onOpenItinerary = { onOpenJourneyItinerary(journey) },
                                 onBuyInWebShop = { onBuyJourneyInWebShop(journey) },
                                 onSearchReturn = { onSearchReturnForJourney(journey) }
+                            )
+                        }
+                        item(key = "load_later_compact") {
+                            PaginationEdgeButton(
+                                label = "Načítať neskoršie spoje",
+                                isEarlier = false,
+                                isOneUi = isOneUi,
+                                onClick = { onLoadLaterConnections(isRetView) }
                             )
                         }
                     }
@@ -1108,6 +1214,8 @@ fun SearchScreen(
         }
         StopPickerSheet(
             title = pickerTitle,
+            recentStops = uiState.recentStops,
+            onClearRecentStops = onClearRecentStops,
             searchStops = searchStops,
             onPickNearestStop = {
                 onFindNearestStopForTarget(
@@ -1399,6 +1507,51 @@ private fun SearchResultsHeaderRow(res: SearchResult, largeFont: Boolean) {
 }
 
 @Composable
+private fun NextDayLaterConnectionsCard(
+    nextDate: LocalDate,
+    nextDepSec: Int,
+    isOneUi: Boolean,
+    onLoadLater: () -> Unit
+) {
+    val nextDateLabel = nextDate.format(SlovakDateFormat.SHORT_WEEKDAY_DAY_MONTH_FMT)
+    val infoText = "Dnes už spoje nejazdia. Najbližší spoj ide $nextDateLabel o ${formatGtfsTime(nextDepSec)}."
+    if (isOneUi) {
+        OneUiFocusBlock {
+            Text(
+                text = infoText,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            PaginationEdgeButton(
+                label = "Načítať neskoršie spoje",
+                isEarlier = false,
+                isOneUi = true,
+                onClick = onLoadLater
+            )
+        }
+    } else {
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = infoText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                PaginationEdgeButton(
+                    label = "Načítať neskoršie spoje",
+                    isEarlier = false,
+                    isOneUi = false,
+                    onClick = onLoadLater
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun EmptySearchResultsCard(feedInfoText: String) {
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
     if (isOneUi) {
@@ -1629,22 +1782,23 @@ internal data class CmeliakLoadingPalette(
 
 internal fun resolveCmeliakLoadingPalette(scheme: ColorScheme): CmeliakLoadingPalette {
     val isDark = scheme.background.luminance() < 0.5f
-    val hoodMain = if (isDark) lerp(scheme.primary, scheme.primaryContainer, 0.35f) else scheme.primary
-    val cabMain = lerp(hoodMain, Color.White, 0.12f)
+    val hoodMain = if (isDark) lerp(scheme.primaryContainer, scheme.primary, 0.28f) else scheme.primary
+    val cabMain = lerp(hoodMain, Color.White, if (isDark) 0.14f else 0.12f)
     val hoodHighlight = lerp(hoodMain, Color.White, 0.22f)
-    val hoodShadow = lerp(hoodMain, Color.Black, 0.24f)
-    val hoodDeep = lerp(hoodMain, Color.Black, 0.38f)
-    val grilleSlat = lerp(hoodDeep, Color.White, 0.22f)
+    val hoodShadow = lerp(hoodMain, Color.Black, if (isDark) 0.28f else 0.24f)
+    val hoodDeep = lerp(hoodMain, Color.Black, if (isDark) 0.44f else 0.38f)
+    val grilleSlat = lerp(hoodDeep, Color.White, if (isDark) 0.26f else 0.22f)
 
     val stripe = if (isDark) {
-        lerp(scheme.onPrimaryContainer, Color(0xFFFFFDF7), 0.35f)
+        lerp(scheme.onPrimaryContainer, Color(0xFFFFFDF7), 0.40f)
     } else {
         lerp(scheme.primaryContainer, Color(0xFFFFFDF7), 0.55f)
     }
 
-    val frameMain = if (isDark) lerp(scheme.tertiary, scheme.tertiaryContainer, 0.22f) else scheme.tertiary
+    val frameMain = if (isDark) lerp(scheme.tertiaryContainer, scheme.tertiary, 0.32f) else scheme.tertiary
     val handrail = lerp(frameMain, Color.White, if (isDark) 0.14f else 0.08f)
-    val frameHighlight = lerp(frameMain, Color.White, 0.24f)
+    val frameHighlight = lerp(frameMain, Color.White, if (isDark) 0.22f else 0.24f)
+    val numberPlate = if (isDark) lerp(frameMain, Color.Black, 0.08f) else frameMain
 
     return CmeliakLoadingPalette(
         hoodMain = hoodMain,
@@ -1657,7 +1811,7 @@ internal fun resolveCmeliakLoadingPalette(scheme: ColorScheme): CmeliakLoadingPa
         frameMain = frameMain,
         handrail = handrail,
         frameHighlight = frameHighlight,
-        numberPlate = frameMain,
+        numberPlate = numberPlate,
         batteryBox = Color(0xFF22292E),
         bogieFrame = Color(0xFF2E353B),
         wheelRim = Color(0xFFB0B9C2),
@@ -1672,13 +1826,18 @@ internal fun resolveCmeliakLoadingPalette(scheme: ColorScheme): CmeliakLoadingPa
 }
 
 @Composable
-private fun CmeliakLoadingVisual(modifier: Modifier = Modifier) {
+private fun CmeliakLoadingVisual(
+    modifier: Modifier = Modifier,
+    isWinter: Boolean = AppIconManager.isWinterSeason()
+) {
     val reducedMotion = rememberReducedMotionEnabled()
     val trackPhase: Float
     val bob: Float
+    val snowPhase: Float
     if (reducedMotion) {
         trackPhase = 0.25f
         bob = 0f
+        snowPhase = 0.35f
     } else {
         val transition = rememberInfiniteTransition(label = "cmeliak_loading")
         val animatedPhase by transition.animateFloat(
@@ -1699,13 +1858,27 @@ private fun CmeliakLoadingVisual(modifier: Modifier = Modifier) {
             ),
             label = "loco_bob"
         )
+        val animatedSnow by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "winter_snow_phase"
+        )
         trackPhase = animatedPhase
         bob = animatedBob
+        snowPhase = animatedSnow
     }
 
     val scheme = MaterialTheme.colorScheme
     val palette = remember(scheme) { resolveCmeliakLoadingPalette(scheme) }
-    val smokeColor = scheme.onSurfaceVariant
+    val isDark = scheme.background.luminance() < 0.5f
+    val smokeColor = if (isDark) lerp(scheme.onSurfaceVariant, Color.White, 0.32f) else scheme.onSurfaceVariant
+    val flakeColor = if (isDark) Color(0xFFF0F7FF) else Color(0xFF7CA7CE)
+    val snowCapFill = if (isDark) Color(0xFFF4F9FF) else Color(0xFFFFFFFF)
+    val snowCapBorder = if (isDark) Color.Transparent else Color(0xFF9BB9D6)
 
     Canvas(modifier = modifier) {
         val w = size.width
@@ -1978,6 +2151,76 @@ private fun CmeliakLoadingVisual(modifier: Modifier = Modifier) {
                 center = center + Offset(spokeDx, spokeDy)
             )
         }
+
+        if (isWinter) {
+            // Subtle snow accumulation along the roofs and railbed
+            val snowBorderStroke = if (snowCapBorder != Color.Transparent) Stroke(width = 0.65f * u) else null
+            val cabSnow = Path().apply {
+                moveTo(vx(39.0f), vy(35.4f, bodyDy))
+                lineTo(vx(39.3f), vy(34.1f, bodyDy))
+                lineTo(vx(51.6f), vy(34.1f, bodyDy))
+                lineTo(vx(52.0f), vy(35.4f, bodyDy))
+                close()
+            }
+            val shortHoodSnow = Path().apply {
+                moveTo(vx(27.5f), vy(39.5f, bodyDy))
+                lineTo(vx(28.0f), vy(38.4f, bodyDy))
+                lineTo(vx(39.4f), vy(38.4f, bodyDy))
+                lineTo(vx(39.4f), vy(39.5f, bodyDy))
+                close()
+            }
+            val longHoodSnow = Path().apply {
+                moveTo(vx(57.2f), vy(37.8f, bodyDy))
+                lineTo(vx(57.5f), vy(36.9f, bodyDy))
+                lineTo(vx(67.8f), vy(36.9f, bodyDy))
+                lineTo(vx(68.0f), vy(37.8f, bodyDy))
+                close()
+            }
+            val fanSnow = Path().apply {
+                moveTo(vx(68.2f), vy(36.4f, bodyDy))
+                lineTo(vx(68.6f), vy(35.4f, bodyDy))
+                lineTo(vx(77.4f), vy(35.4f, bodyDy))
+                lineTo(vx(77.8f), vy(36.4f, bodyDy))
+                close()
+            }
+            listOf(cabSnow, shortHoodSnow, longHoodSnow, fanSnow).forEach { cap ->
+                drawPath(cap, snowCapFill)
+                if (snowBorderStroke != null) {
+                    drawPath(cap, snowCapBorder, style = snowBorderStroke)
+                }
+            }
+
+            // Soft snow patches resting near the track sleepers
+            drawRoundRect(
+                color = flakeColor.copy(alpha = if (isDark) 0.24f else 0.30f),
+                topLeft = Offset(w * 0.05f, railY + 4.8f.dp.toPx()),
+                size = Size(w * 0.90f, 2.2f.dp.toPx()),
+                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+            )
+
+            // Gentle diagonal snowfall (drifting backward as Čmeliak moves right)
+            for (idx in 0 until 18) {
+                val baseSeedX = ((idx * 73 + 17) % 100) / 100f
+                val baseSeedY = ((idx * 41 + 9) % 100) / 100f
+                val speed = 0.85f + (idx % 3) * 0.28f
+                val pyFraction = (baseSeedY + snowPhase * speed) % 1f
+                val pxFraction = ((baseSeedX - snowPhase * 0.34f * speed) % 1f + 1f) % 1f
+                val fx = w * (0.04f + 0.92f * pxFraction) + kotlin.math.sin((snowPhase * 2f * PI + idx).toDouble()).toFloat() * 3.5f * u
+                val fy = h * (0.06f + 0.84f * pyFraction)
+                val radius = (1.0f + (idx % 4) * 0.35f) * u
+                val fadeEdge = when {
+                    pyFraction < 0.10f -> pyFraction / 0.10f
+                    pyFraction > 0.88f -> ((1f - pyFraction) / 0.12f).coerceAtLeast(0f)
+                    else -> 1f
+                }
+                val alpha = (0.45f + (idx % 3) * 0.16f) * fadeEdge
+                drawCircle(
+                    color = flakeColor.copy(alpha = alpha),
+                    radius = radius,
+                    center = Offset(fx, fy)
+                )
+            }
+        }
     }
 }
 
@@ -2058,8 +2301,10 @@ fun journeyMatchKey(journey: Journey): String {
 @Composable
 private fun JourneyCard(
     journey: Journey,
+    referenceDate: LocalDate? = null,
     discountProfile: ZsskDiscountProfile,
     disruptions: List<TrainDisruption>,
+    railNetworkReady: Boolean,
     isPinnedToNowBar: Boolean,
     onPinToNowBar: () -> Unit,
     onOpenItinerary: () -> Unit,
@@ -2068,11 +2313,14 @@ private fun JourneyCard(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val largeFont = isLargeFontScale()
+    val railTrackGraph: RailTrackGraph? = remember(railNetworkReady) {
+        RailTrackNetwork.getCached()
+    }
     val matchedDisruptions = remember(journey, disruptions) {
         DisruptionMatcher.matchForJourney(journey, disruptions)
     }
-    val tariff = remember(journey, discountProfile) {
-        ZsskTariffCalculator.estimateForJourney(journey, discountProfile)
+    val tariff = remember(journey, discountProfile, railTrackGraph) {
+        ZsskTariffCalculator.estimateForJourney(journey, discountProfile, railTrackGraph)
     }
     val durH = journey.durationMinutes / 60
     val durM = journey.durationMinutes % 60
@@ -2107,12 +2355,35 @@ private fun JourneyCard(
                         stateDescription = if (expanded) "Rozbalené" else "Zbalené"
                     }
             ) {
+                val showNextDayDateBadge = referenceDate != null && journey.date != referenceDate
+                val nextDayDateBadgeLabel = if (showNextDayDateBadge) {
+                    journey.date.format(SlovakDateFormat.SHORT_WEEKDAY_DAY_MONTH_FMT)
+                } else ""
+                if (showNextDayDateBadge) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = nextDayDateBadgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
                 if (largeFont) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = "$depStr → $arrStr",
                             style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -2121,6 +2392,8 @@ private fun JourneyCard(
                             Text(
                                 text = if (journey.transfersCount == 0) "$durStr • priamy" else "$durStr • ${journey.transfersCount}× prestup",
                                 style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -2134,7 +2407,9 @@ private fun JourneyCard(
                         Text(
                             text = "$depStr → $arrStr",
                             style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -2143,6 +2418,8 @@ private fun JourneyCard(
                             Text(
                                 text = if (journey.transfersCount == 0) "$durStr • priamy" else "$durStr • ${journey.transfersCount}× prestup",
                                 style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -2231,38 +2508,79 @@ private fun JourneyCard(
             }
 
             if (matchedDisruptions.isNotEmpty()) {
-                val primaryAlert = matchedDisruptions.first()
+                val visibleAlerts = if (expanded) matchedDisruptions else listOf(matchedDisruptions.first())
                 Spacer(Modifier.height(8.dp))
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = primaryAlert.severity.badgeIcon(),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = primaryAlert.shortBadge(),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        }
-                        if (expanded) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = primaryAlert.text,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        visibleAlerts.forEachIndexed { alertIdx, alert ->
+                            if (alertIdx > 0) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.2f)
+                                )
+                            }
+                            val timestamp = formatDisruptionTimestampSk(alert.publishedEpochMs)
+                            val badgeText = buildString {
+                                append(alert.shortBadge())
+                                if (!expanded && matchedDisruptions.size > 1) {
+                                    append(" (+${matchedDisruptions.size - 1})")
+                                }
+                            }
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    ) {
+                                        Icon(
+                                            imageVector = alert.severity.badgeIcon(),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = badgeText,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                    }
+                                    if (!largeFont && timestamp.isNotBlank()) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = timestamp,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                                        )
+                                    }
+                                }
+                                if (largeFont && timestamp.isNotBlank()) {
+                                    Text(
+                                        text = timestamp,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                                    )
+                                }
+                                if (expanded) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = alert.text,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -2593,10 +2911,88 @@ private fun TrainBadge(leg: JourneyLeg.TrainLeg) {
     }
 }
 
+@Composable
+private fun PaginationEdgeButton(
+    label: String,
+    isEarlier: Boolean,
+    isOneUi: Boolean,
+    onClick: () -> Unit
+) {
+    val icon = if (isEarlier) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isOneUi) {
+            OneUiChipPill(
+                label = label,
+                leadingIcon = icon,
+                onClick = onClick
+            )
+        } else {
+            FilledTonalButton(
+                onClick = onClick,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommuterDisruptionAlertBanner(
+    alerts: List<Pair<sk.cmeliak.app.trip.CommuterTrainSubscription, TrainDisruption>>,
+    isOneUi: Boolean,
+    onClick: () -> Unit
+) {
+    val first = alerts.first()
+    val extra = if (alerts.size > 1) " (+${alerts.size - 1} ďalšie)" else ""
+    Surface(
+        onClick = onClick,
+        shape = if (isOneUi) RoundedCornerShape(22.dp) else MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                Icons.Default.NotificationsActive,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(18.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Pravidelný vlak ${first.first.trainCode}: ${first.second.shortBadge()}$extra",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Text(
+                    text = first.second.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    maxLines = 2
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StopPickerSheet(
     title: String,
+    recentStops: List<Stop>,
+    onClearRecentStops: () -> Unit,
     searchStops: (String) -> List<Stop>,
     onPickNearestStop: () -> Unit = {},
     onSelect: (Stop) -> Unit,
@@ -2604,6 +3000,14 @@ private fun StopPickerSheet(
 ) {
     var query by remember { mutableStateOf("") }
     val results = remember(query) { searchStops(query) }
+    val recentIds = remember(recentStops) { recentStops.map { it.id }.toSet() }
+    val hubResults = remember(query, results, recentIds) {
+        if (query.isBlank() && recentIds.isNotEmpty()) {
+            results.filterNot { it.id in recentIds }
+        } else {
+            results
+        }
+    }
 
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
     ModalBottomSheet(
@@ -2647,7 +3051,61 @@ private fun StopPickerSheet(
             }
             Spacer(Modifier.height(6.dp))
             LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(results, key = { it.id }) { stop ->
+                if (query.isBlank() && recentStops.isNotEmpty()) {
+                    item(key = "recent_stops_hdr") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Nedávne stanice",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            TextButton(
+                                onClick = onClearRecentStops,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text("Vymazať", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    items(recentStops, key = { "recent_${it.id}" }) { stop ->
+                        ListItem(
+                            headlineContent = { Text(stop.name, fontWeight = FontWeight.Medium) },
+                            supportingContent = { Text("UIC ${stop.id}") },
+                            leadingContent = {
+                                Icon(
+                                    Icons.Default.History,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            colors = ListItemDefaults.colors(
+                                containerColor = if (isOneUi) Color.Transparent else ListItemDefaults.colors().containerColor
+                            ),
+                            modifier = Modifier.clickable { onSelect(stop) }
+                        )
+                        if (isOneUi) OneUiInsetDivider() else HorizontalDivider()
+                    }
+                    if (hubResults.isNotEmpty()) {
+                        item(key = "hub_stops_hdr") {
+                            Text(
+                                text = "Hlavné uzly",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp)
+                            )
+                        }
+                    }
+                }
+                items(hubResults, key = { it.id }) { stop ->
                     ListItem(
                         headlineContent = { Text(stop.name, fontWeight = FontWeight.Medium) },
                         supportingContent = { Text("UIC ${stop.id}") },
