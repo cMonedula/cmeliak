@@ -1,0 +1,78 @@
+name: Update Planned Closures
+
+on:
+  schedule:
+    # Thursday afternoon after ZSR weekly plan release + daily morning refresh (UTC)
+    - cron: '30 16 * * 4'
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-planned-closures:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout main repository scripts
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-java@v4
+        if: false
+
+      - name: Install Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install scraper dependencies
+        run: python -m pip install --no-cache-dir -r scripts/planned_closures/requirements.txt
+
+      - name: Run planned closures tests
+        run: python -m unittest scripts/planned_closures/test_parser.py -v
+
+      - name: Generate planned_closures.json
+        run: python scripts/planned_closures/fetch_planned_closures.py --output /tmp/planned_closures.json --allow-empty
+
+      - name: Publish to planned-closures branch if items changed
+        env:
+          GIT_AUTHOR_NAME: cmeliak-closures-bot
+          GIT_AUTHOR_EMAIL: bot@users.noreply.github.com
+          GIT_COMMITTER_NAME: cmeliak-closures-bot
+          GIT_COMMITTER_EMAIL: bot@users.noreply.github.com
+        run: |
+          git fetch origin planned-closures || true
+          if git show-ref --verify --quiet refs/remotes/origin/planned-closures; then
+            git checkout -B planned-closures origin/planned-closures
+          else
+            git checkout --orphan planned-closures
+            git rm -rf . || true
+          fi
+
+          CHANGED=$(python - <<'PY'
+          import json
+          from pathlib import Path
+
+          new_path = Path('/tmp/planned_closures.json')
+          old_path = Path('planned_closures.json')
+          new_data = json.loads(new_path.read_text('utf-8'))
+          if not old_path.exists():
+              print('true')
+          else:
+              old_data = json.loads(old_path.read_text('utf-8'))
+              old_norm = [{k: v for k, v in item.items() if k != 'epochMs'} for item in old_data.get('items', [])]
+              new_norm = [{k: v for k, v in item.items() if k != 'epochMs'} for item in new_data.get('items', [])]
+              print('true' if old_norm != new_norm else 'false')
+          PY
+          )
+
+          if [ "$CHANGED" = "true" ]; then
+            cp /tmp/planned_closures.json planned_closures.json
+            git add planned_closures.json
+            git commit -m "Update planned railway closures feed"
+            git push origin planned-closures
+          else
+            echo "Planned closures unchanged; skipping commit."
+          fi
