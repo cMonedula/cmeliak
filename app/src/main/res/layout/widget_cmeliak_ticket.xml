@@ -40,7 +40,7 @@
                 android:maxLines="1"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="3dp"
-                android:text="Čmeliak"
+                android:text="@string/app_name"
                 android:textColor="@color/widget_accent"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -53,7 +53,7 @@
             android:layout_marginTop="4dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Žiadny aktívny lístok"
+            android:text="@string/widget_ticket_none_title"
             android:textColor="@color/widget_text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -66,7 +66,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Ťuknutím pridáš PDF / obrázok"
+            android:text="@string/widget_ticket_none_subtitle"
             android:textColor="@color/widget_accent_muted"
             android:textSize="12sp" />
 
@@ -88,7 +88,7 @@
                 android:gravity="center_vertical"
                 android:paddingHorizontal="9dp"
                 android:paddingVertical="4dp"
-                android:text="Now Bar"
+                android:text="@string/widget_btn_nowbar"
                 android:textColor="@color/widget_accent"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -105,7 +105,7 @@
                 android:gravity="center_vertical"
                 android:paddingHorizontal="9dp"
                 android:paddingVertical="4dp"
-                android:text="ZSSK"
+                android:text="@string/carrier_zssk_short"
                 android:textColor="@color/widget_accent"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -118,7 +118,7 @@
                 android:background="@drawable/widget_pill_bg"
                 android:paddingHorizontal="9dp"
                 android:paddingVertical="4dp"
-                android:text="Spoje"
+                android:text="@string/widget_btn_search"
                 android:textColor="@color/widget_accent"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -140,7 +140,7 @@
             android:id="@+id/widget_aztec_image"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:contentDescription="Aztec kód lístka"
+            android:contentDescription="@string/widget_ticket_aztec_cd"
             android:forceDarkAllowed="false"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_stat_cmeliak" />

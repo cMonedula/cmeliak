@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsRepository
 import sk.cmeliak.app.gtfs.ZsskDiscountProfile
 import sk.cmeliak.app.security.BoundedIo
@@ -68,6 +69,7 @@ object CmeliakBackupManager {
                 put("showHeaderZsskButton", AppUiStyle.isShowHeaderZsskButton(context))
                 put("showWebShopTab", AppUiStyle.isShowWebShopTab(context))
                 put("showPerLegAlarmButtons", AppUiStyle.isShowPerLegAlarmButtons(context))
+                put("showStationNavigationButtons", AppUiStyle.isShowStationNavigationButtons(context))
                 put("blockAutoGtfsUpdateOnMobileData", GtfsRepository.isBlockAutoUpdateOnMobileData(context))
                 put("personalStatsEnabled", PersonalStatsStore.isEnabled(context))
             }
@@ -87,7 +89,7 @@ object CmeliakBackupManager {
             }
 
             val out = context.contentResolver.openOutputStream(uri)
-                ?: throw IllegalStateException("Nepodarilo sa otvoriť cieľový súbor na zápis.")
+                ?: throw IllegalStateException(context.getString(R.string.backup_error_open_write))
             out.bufferedWriter(Charsets.UTF_8).use { writer ->
                 writer.write(root.toString(2))
             }
@@ -105,11 +107,11 @@ object CmeliakBackupManager {
     ): Result<BackupRestoreSummary> = withContext(Dispatchers.IO) {
         runCatching {
             val input = context.contentResolver.openInputStream(uri)
-                ?: throw IllegalStateException("Nepodarilo sa otvoriť vybraný súbor zálohy.")
+                ?: throw IllegalStateException(context.getString(R.string.backup_error_open_read))
             val raw = input.use { BoundedIo.readTextLimited(it, MAX_BACKUP_IMPORT_BYTES, Charsets.UTF_8) }
             val root = JSONObject(raw)
             if (root.optString("format") != BACKUP_FORMAT) {
-                throw IllegalArgumentException("Súbor nie je platná záloha aplikácie Čmeliak.")
+                throw IllegalArgumentException(context.getString(R.string.backup_error_invalid_format))
             }
 
             val (ticketsAdded, groupsAdded) = ticketRepo.importFromBackupPair(
@@ -173,6 +175,12 @@ object CmeliakBackupManager {
                     AppUiStyle.setShowPerLegAlarmButtons(
                         context,
                         settingsObj.optBoolean("showPerLegAlarmButtons", true)
+                    )
+                }
+                if (settingsObj.has("showStationNavigationButtons")) {
+                    AppUiStyle.setShowStationNavigationButtons(
+                        context,
+                        settingsObj.optBoolean("showStationNavigationButtons", true)
                     )
                 }
                 if (settingsObj.has("blockAutoGtfsUpdateOnMobileData")) {

@@ -1,8 +1,10 @@
 package sk.cmeliak.app.webview
 
 import android.content.Context
+import androidx.annotation.StringRes
 import org.json.JSONArray
 import org.json.JSONObject
+import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.Journey
 import sk.cmeliak.app.gtfs.SearchFilterOptions
 import sk.cmeliak.app.gtfs.TrainCategory
@@ -12,18 +14,19 @@ import java.time.LocalDate
 
 enum class ZsskAgeCategory(
     val id: String,
+    @StringRes val labelRes: Int,
     val labelSk: String
 ) {
-    CHILD_0_5("200", "Dieťa 0 - 5 r."),
-    CHILD_6_14("201", "Dieťa 6 - 14 r."),
-    CHILD_15("202", "Dieťa 15 r."),
-    CHILD_16_17("203", "Dieťa 16 - 17 r."),
-    YOUTH_18_25("204", "Mladý 18 - 25 r."),
-    ADULT_26_61("205", "Dospelý 26 - 61 r."),
-    ADULT_62("206", "Dospelý 62 r."),
-    ADULT_63_64("207", "Dospelý 63 - 64 r."),
-    ADULT_65_69("208", "Dospelý 65 - 69 r."),
-    ADULT_70_PLUS("209", "Dospelý 70+ r.");
+    CHILD_0_5("200", R.string.zssk_age_0_5, "Dieťa 0 – 5 r."),
+    CHILD_6_14("201", R.string.zssk_age_6_14, "Dieťa 6 – 14 r."),
+    CHILD_15("202", R.string.zssk_age_15, "Dieťa 15 r."),
+    CHILD_16_17("203", R.string.zssk_age_16_17, "Dieťa 16 – 17 r."),
+    YOUTH_18_25("204", R.string.zssk_age_18_25, "Mladý 18 – 25 r."),
+    ADULT_26_61("205", R.string.zssk_age_26_61, "Dospelý 26 – 61 r."),
+    ADULT_62("206", R.string.zssk_age_62, "Dospelý 62 r."),
+    ADULT_63_64("207", R.string.zssk_age_63_64, "Dospelý 63 – 64 r."),
+    ADULT_65_69("208", R.string.zssk_age_65_69, "Dospelý 65 – 69 r."),
+    ADULT_70_PLUS("209", R.string.zssk_age_70_plus, "Dospelý 70+ r.");
 
     val isYouthOrChild: Boolean
         get() = id in YOUTH_OR_CHILD_IDS
@@ -36,37 +39,46 @@ enum class ZsskAgeCategory(
     }
 }
 
-enum class ZsskDiscountGroup(val headerSk: String?) {
-    PRIMARY(null),
-    STUDENT("Študenti, žiaci a ISIC"),
-    PASSES("Preukazy ZSSK a ostatné")
+enum class ZsskDiscountGroup(
+    @StringRes val headerRes: Int?,
+    val headerSk: String?
+) {
+    PRIMARY(null, null),
+    STUDENT(R.string.zssk_disc_group_student, "Študenti, žiaci a ISIC"),
+    PASSES(R.string.zssk_disc_group_passes, "Preukazy ZSSK a ostatné")
 }
 
 enum class ZsskDiscountPreference(
     val id: String,
+    @StringRes val labelRes: Int,
     val labelSk: String,
     val preferredDiscountIds: List<String>,
     val matchKeywords: List<String>,
     val excludeKeywords: List<String> = emptyList(),
     val studentOnly: Boolean = false,
+    @StringRes val noteRes: Int? = null,
     val requiresPhysicalNfcOrCardNote: String? = null
 ) {
     NONE(
         id = "none",
+        labelRes = R.string.zssk_disc_none,
         labelSk = "Bez dodatočnej zľavy",
         preferredDiscountIds = listOf("1"),
         matchKeywords = listOf("bez dodatočnej", "bez dodatocnej")
     ),
     FREE_100(
         id = "free_100",
+        labelRes = R.string.zssk_disc_free_100,
         labelSk = "Bezplatná preprava (100 % ZzC)",
         preferredDiscountIds = emptyList(),
         matchKeywords = listOf("100%zzc", "100%", "100 %", "zzc", "bezplatn"),
         excludeKeywords = listOf("bez 100%"),
-        requiresPhysicalNfcOrCardNote = "Pri študentskej zľave 100 % ZzC je vždy potrebná sprievodná kartička ZSSK; ak je zľava nahratá na čipe ISIC/BČK, maj pri sebe aj fyzický ISIC/BČK (POPka/Zebra číta NFC čip)."
+        noteRes = R.string.zssk_disc_free_100_note,
+        requiresPhysicalNfcOrCardNote = "Pri študentskej zľave 100 % ZzC je vždy potrebná sprievodná kartička ZSSK; ak je zľava nahratá na čipe ISIC alebo BČK, maj pri sebe aj fyzický preukaz ISIC alebo BČK (POPka/Zebra číta NFC čip)."
     ),
     STUDENT_CARD(
         id = "student_card",
+        labelRes = R.string.zssk_disc_student_card,
         labelSk = "Preukaz pre žiaka/študenta",
         preferredDiscountIds = emptyList(),
         matchKeywords = listOf("preukaz pre ziaka/studenta"),
@@ -75,6 +87,7 @@ enum class ZsskDiscountPreference(
     ),
     STUDENT_CARD_NO_100(
         id = "student_no_100",
+        labelRes = R.string.zssk_disc_student_no_100,
         labelSk = "Žiak/št. preukaz bez 100 % ZzC",
         preferredDiscountIds = emptyList(),
         matchKeywords = listOf("preukaz bez 100%zzc", "bez 100%zzc"),
@@ -82,46 +95,56 @@ enum class ZsskDiscountPreference(
     ),
     ISIC_BCK_SK(
         id = "isic_bck_sk",
+        labelRes = R.string.zssk_disc_isic_bck_sk,
         labelSk = "ISIC/BČK aktivované školou SR",
         preferredDiscountIds = emptyList(),
         matchKeywords = listOf("isic/bck aktivovane skolou sr", "aktivovane skolou"),
         studentOnly = true,
-        requiresPhysicalNfcOrCardNote = "Pri kontrole je potrebný fyzický ISIC/BČK kvôli čítaniu NFC čipu čítačkou POPka/Zebra a k nemu príslušná sprievodná kartička ZSSK."
+        noteRes = R.string.zssk_disc_isic_bck_sk_note,
+        requiresPhysicalNfcOrCardNote = "Pri kontrole je potrebný fyzický preukaz ISIC alebo BČK na čítanie NFC čipu čítačkou POPka/Zebra a príslušná sprievodná kartička ZSSK."
     ),
     ISIC_NO_CHIP(
         id = "isic_no_chip",
-        labelSk = "ISIC bez čipu (škola v SR+ČR)",
+        labelRes = R.string.zssk_disc_isic_no_chip,
+        labelSk = "ISIC bez čipu (škola v SR a ČR)",
         preferredDiscountIds = emptyList(),
         matchKeywords = listOf("isic bez cipu"),
         studentOnly = true,
-        requiresPhysicalNfcOrCardNote = "Pri kontrole je potrebné predložiť fyzický preukaz ISIC."
+        noteRes = R.string.zssk_disc_isic_physical_note,
+        requiresPhysicalNfcOrCardNote = "Pri kontrole treba predložiť fyzický preukaz ISIC."
     ),
     ISIC_FOREIGN(
         id = "isic_foreign",
+        labelRes = R.string.zssk_disc_isic_foreign,
         labelSk = "ISIC zahraničný",
         preferredDiscountIds = emptyList(),
         matchKeywords = listOf("isic zahranicny"),
         excludeKeywords = listOf("100%"),
         studentOnly = true,
-        requiresPhysicalNfcOrCardNote = "Pri kontrole je potrebné predložiť fyzický preukaz ISIC."
+        noteRes = R.string.zssk_disc_isic_physical_note,
+        requiresPhysicalNfcOrCardNote = "Pri kontrole treba predložiť fyzický preukaz ISIC."
     ),
     STUDENT_IDS_BCK(
         id = "student_ids_bck",
+        labelRes = R.string.zssk_disc_student_ids_bck,
         labelSk = "Žiak/študent s BČK z IDS",
         preferredDiscountIds = emptyList(),
         matchKeywords = listOf("bck z ids", "ziak/student s bck"),
         studentOnly = true,
-        requiresPhysicalNfcOrCardNote = "Pri kontrole je povinná fyzická BČK karta z IDS kvôli čítaniu NFC čipu."
+        noteRes = R.string.zssk_disc_student_ids_bck_note,
+        requiresPhysicalNfcOrCardNote = "Pri kontrole je povinná fyzická BČK karta z IDS na čítanie NFC čipu."
     ),
     TRACK_PASS_STUDENT(
         id = "track_pass_student",
-        labelSk = "Držiteľ trať. lístka - študent",
+        labelRes = R.string.zssk_disc_track_pass_student,
+        labelSk = "Držiteľ trať. lístka (študent)",
         preferredDiscountIds = emptyList(),
         matchKeywords = listOf("trat. listka - student", "tratoveho listka - student"),
         studentOnly = true
     ),
     STUDENT_OEBB(
         id = "student_oebb",
+        labelRes = R.string.zssk_disc_student_oebb,
         labelSk = "Preukaz pre žiaka/študenta ÖBB",
         preferredDiscountIds = emptyList(),
         matchKeywords = listOf("preukaz pre ziaka/studenta obb", "obb"),
@@ -129,6 +152,7 @@ enum class ZsskDiscountPreference(
     ),
     JUNIOR(
         id = "junior",
+        labelRes = R.string.zssk_disc_junior,
         labelSk = "JUNIOR (RAILPLUS)",
         preferredDiscountIds = emptyList(),
         matchKeywords = listOf("junior"),
@@ -136,6 +160,7 @@ enum class ZsskDiscountPreference(
     ),
     KLASIK(
         id = "klasik",
+        labelRes = R.string.zssk_disc_klasik,
         labelSk = "KLASIK",
         preferredDiscountIds = listOf("604"),
         matchKeywords = listOf("klasik"),
@@ -143,6 +168,7 @@ enum class ZsskDiscountPreference(
     ),
     MAXI_KLASIK(
         id = "maxi_klasik",
+        labelRes = R.string.zssk_disc_maxi_klasik,
         labelSk = "MAXI KLASIK",
         preferredDiscountIds = listOf("606"),
         matchKeywords = listOf("maxi klasik"),
@@ -150,6 +176,7 @@ enum class ZsskDiscountPreference(
     ),
     TZP(
         id = "tzp",
+        labelRes = R.string.zssk_disc_tzp,
         labelSk = "Preukaz ŤZP",
         preferredDiscountIds = listOf("607"),
         matchKeywords = listOf("preukaz ťzp", "preukaz tzp"),
@@ -157,6 +184,7 @@ enum class ZsskDiscountPreference(
     ),
     TZP_S(
         id = "tzp_s",
+        labelRes = R.string.zssk_disc_tzp_s,
         labelSk = "Preukaz ŤZP-S",
         preferredDiscountIds = listOf("608"),
         matchKeywords = listOf("ťzp-s", "tzp-s"),
@@ -164,6 +192,7 @@ enum class ZsskDiscountPreference(
     ),
     TRACK_PASS(
         id = "track_pass",
+        labelRes = R.string.zssk_disc_track_pass,
         labelSk = "Držiteľ traťového lístka",
         preferredDiscountIds = listOf("612"),
         matchKeywords = listOf("traťového lístka", "tratoveho listka"),
@@ -171,6 +200,7 @@ enum class ZsskDiscountPreference(
     ),
     RAILWAY_PASS_SR(
         id = "rail_sr",
+        labelRes = R.string.zssk_disc_rail_sr,
         labelSk = "Železničný preukaz SR",
         preferredDiscountIds = listOf("611"),
         matchKeywords = listOf("železničný preukaz sr", "zeleznicny preukaz sr")
@@ -234,10 +264,11 @@ data class ResolvedDiscountMatchers(
 
 enum class ZsskTravelClassPreference(
     val id: String,
+    @StringRes val labelRes: Int,
     val labelSk: String
 ) {
-    SECOND("second", "2. trieda"),
-    FIRST("first", "1. trieda");
+    SECOND("second", R.string.zssk_class_second, "2. trieda"),
+    FIRST("first", R.string.zssk_class_first, "1. trieda");
 
     companion object {
         fun fromId(id: String?): ZsskTravelClassPreference =
@@ -247,10 +278,11 @@ enum class ZsskTravelClassPreference(
 
 enum class ZsskSeatReservationPreference(
     val id: String,
+    @StringRes val labelRes: Int,
     val labelSk: String
 ) {
-    NONE("none", "Bez miestenky"),
-    WITH_SEAT("seat", "S miestenkou (ak je dostupná)");
+    NONE("none", R.string.zssk_seat_none, "Bez miestenky"),
+    WITH_SEAT("seat", R.string.zssk_seat_with, "S miestenkou (ak je dostupná)");
 
     companion object {
         fun fromId(id: String?): ZsskSeatReservationPreference =

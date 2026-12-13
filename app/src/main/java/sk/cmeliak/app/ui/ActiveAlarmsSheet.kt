@@ -45,10 +45,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import sk.cmeliak.app.R
+import sk.cmeliak.app.trip.CommuterTrainHelper
 import sk.cmeliak.app.trip.ScheduledTripAlarm
 import sk.cmeliak.app.trip.TripAlarmKind
 import sk.cmeliak.app.trip.TripAlarmLogic
@@ -88,9 +93,9 @@ fun ActiveAlarmsSheet(
     var confirmClearAll by remember { mutableStateOf(false) }
 
     val subtitleText = if (visibleAlarms.isEmpty()) {
-        "Žiadne naplánované budíky ani upozornenia"
+        stringResource(R.string.alarms_sheet_empty_subtitle)
     } else {
-        "Aktívne: ${visibleAlarms.size} ($wakeupCount× výstup, $depCount× odchod)"
+        stringResource(R.string.alarms_sheet_active_subtitle, visibleAlarms.size, wakeupCount, depCount)
     }
 
     OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
@@ -113,7 +118,7 @@ fun ActiveAlarmsSheet(
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Budíky a upozornenia",
+                        text = stringResource(R.string.alarms_sheet_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -124,9 +129,10 @@ fun ActiveAlarmsSheet(
                     )
                 }
                 if (visibleAlarms.size >= 2) {
+                    val clearAllLabel = stringResource(R.string.alarms_sheet_clear_all)
                     if (isOneUi) {
                         OneUiPillButton(
-                            text = "Zrušiť všetko",
+                            text = clearAllLabel,
                             icon = Icons.Default.DeleteSweep,
                             destructive = true,
                             compact = true,
@@ -145,7 +151,7 @@ fun ActiveAlarmsSheet(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Zrušiť všetko")
+                            Text(clearAllLabel)
                         }
                     }
                 }
@@ -174,27 +180,28 @@ fun ActiveAlarmsSheet(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Presné budíky v systéme nie sú povolené",
+                                text = stringResource(R.string.alarms_exact_missing_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
-                                text = "Režim Doze môže upozornenie posunúť o 1 až 3 minúty.",
+                                text = stringResource(R.string.alarms_exact_missing_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
+                        val allowLabel = stringResource(R.string.alarms_action_allow)
                         if (isOneUi) {
                             OneUiPillButton(
-                                text = "Povoliť",
+                                text = allowLabel,
                                 primary = true,
                                 compact = true,
                                 onClick = onRequestExactAlarmPermission
                             )
                         } else {
                             TextButton(onClick = onRequestExactAlarmPermission) {
-                                Text("Povoliť")
+                                Text(allowLabel)
                             }
                         }
                     }
@@ -223,46 +230,46 @@ fun ActiveAlarmsSheet(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Optimalizácia batérie je zapnutá",
+                                text = stringResource(R.string.alarms_battery_opt_title),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                             Text(
-                                text = if (isXiaomiFamily) {
-                                    "Na Xiaomi / HyperOS nastav batériu na Bez obmedzení a povoľ Autostart."
-                                } else {
-                                    "Na pozadí môže systém budíky a živé oznámenia oneskoriť."
-                                },
+                                text = stringResource(
+                                    if (isXiaomiFamily) R.string.alarms_battery_opt_xiaomi else R.string.alarms_battery_opt_generic
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }
+                        val configureLabel = stringResource(R.string.alarms_action_configure)
+                        val autostartLabel = stringResource(R.string.alarms_action_autostart)
                         Column(
                             horizontalAlignment = Alignment.End,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             if (isOneUi) {
                                 OneUiPillButton(
-                                    text = "Nastaviť",
+                                    text = configureLabel,
                                     primary = true,
                                     compact = true,
                                     onClick = onOpenBatteryOptimization
                                 )
                                 if (isXiaomiFamily) {
                                     OneUiPillButton(
-                                        text = "Autostart",
+                                        text = autostartLabel,
                                         compact = true,
                                         onClick = onOpenXiaomiAutostart
                                     )
                                 }
                             } else {
                                 TextButton(onClick = onOpenBatteryOptimization) {
-                                    Text("Nastaviť")
+                                    Text(configureLabel)
                                 }
                                 if (isXiaomiFamily) {
                                     TextButton(onClick = onOpenXiaomiAutostart) {
-                                        Text("Autostart")
+                                        Text(autostartLabel)
                                     }
                                 }
                             }
@@ -292,12 +299,12 @@ fun ActiveAlarmsSheet(
                                 modifier = Modifier.size(38.dp)
                             )
                             Text(
-                                text = "Žiadne aktívne budíky",
+                                text = stringResource(R.string.alarms_empty_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "Výstupový budík alebo upozornenie pred odchodom nastavíš v detaile ľubovoľného spoja alebo lístka.",
+                                text = stringResource(R.string.alarms_empty_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -332,7 +339,7 @@ fun ActiveAlarmsSheet(
                     }
                     item {
                         Text(
-                            text = "Budíky sú uložené v zariadení a fungujú aj po zatvorení aplikácie alebo reštarte telefónu.",
+                            text = stringResource(R.string.alarms_persistence_note),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
@@ -347,9 +354,15 @@ fun ActiveAlarmsSheet(
         AlertDialog(
             onDismissRequest = { confirmClearAll = false },
             icon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
-            title = { Text("Zrušiť všetky budíky?") },
+            title = { Text(stringResource(R.string.alarms_clear_dialog_title)) },
             text = {
-                Text("Naozaj chceš zrušiť všetkých ${visibleAlarms.size} naplánovaných budíkov a upozornení?")
+                Text(
+                    pluralStringResource(
+                        R.plurals.alarms_clear_dialog_body,
+                        visibleAlarms.size,
+                        visibleAlarms.size
+                    )
+                )
             },
             confirmButton = {
                 Button(
@@ -362,12 +375,12 @@ fun ActiveAlarmsSheet(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("Zrušiť všetko")
+                    Text(stringResource(R.string.alarms_sheet_clear_all))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmClearAll = false }) {
-                    Text("Ponechať")
+                    Text(stringResource(R.string.alarms_clear_keep))
                 }
             }
         )
@@ -381,18 +394,26 @@ private fun ActiveAlarmCard(
     isOneUi: Boolean,
     onCancel: () -> Unit
 ) {
+    val context = LocalContext.current
     val isWakeup = alarm.kind == TripAlarmKind.ARRIVAL_WAKEUP
-    val kindLabel = if (isWakeup) "Výstupový budík" else "Upozornenie pred odchodom"
+    val kindLabel = stringResource(if (isWakeup) R.string.alarm_kind_wakeup else R.string.alarm_kind_departure)
     val kindIcon = if (isWakeup) Icons.Default.Alarm else Icons.Default.NotificationsActive
     val activationClock = TripAlarmLogic.formatClockTime(alarm.triggerAtMillis)
-    val activationFull = TripAlarmLogic.formatFullActivationDateTime(alarm.triggerAtMillis)
-    val countdown = TripAlarmLogic.formatCountdownSk(alarm.triggerAtMillis, nowMs)
+    val activationFull = TripAlarmLogic.formatFullActivationDateTime(context, alarm.triggerAtMillis)
+    val countdown = TripAlarmLogic.formatCountdown(context, alarm.triggerAtMillis, nowMs)
     val targetTime = TripAlarmLogic.formatClockTime(alarm.targetEventMillis)
-    val targetDesc = if (isWakeup) {
-        "Príchod do ${alarm.stationName} o $targetTime • ${alarm.leadMinutes} min vopred"
+    val recurringSuffix = if (alarm.commuterSubscriptionId != null && alarm.commuterDaysMask != 0) {
+        stringResource(R.string.alarms_recurring_suffix, CommuterTrainHelper.formatDays(context, alarm.commuterDaysMask))
     } else {
-        "Odchod z ${alarm.stationName} o $targetTime • ${alarm.leadMinutes} min vopred"
+        ""
     }
+    val targetDesc = stringResource(
+        if (isWakeup) R.string.alarms_target_arrival else R.string.alarms_target_departure,
+        alarm.stationName,
+        targetTime,
+        alarm.leadMinutes,
+        recurringSuffix
+    )
 
     val cardContent: @Composable ColumnScope.() -> Unit = {
         Row(
@@ -480,7 +501,7 @@ private fun ActiveAlarmCard(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "Aktivuje sa: $activationFull",
+                    text = stringResource(R.string.alarms_activates_at, activationFull),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -507,9 +528,10 @@ private fun ActiveAlarmCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
+            val cancelLabel = stringResource(R.string.common_cancel)
             if (isOneUi) {
                 OneUiPillButton(
-                    text = "Zrušiť",
+                    text = cancelLabel,
                     icon = Icons.Default.Close,
                     destructive = true,
                     compact = true,
@@ -530,7 +552,7 @@ private fun ActiveAlarmCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text("Zrušiť", style = MaterialTheme.typography.labelLarge)
+                    Text(cancelLabel, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

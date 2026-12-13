@@ -21,7 +21,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Odchody zo stanice"
+            android:text="@string/widget_board_title_default"
             android:textColor="@color/widget_text_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
@@ -31,7 +31,7 @@
             android:layout_width="28dp"
             android:layout_height="28dp"
             android:background="@drawable/widget_pill_bg"
-            android:contentDescription="Obnoviť odchody"
+            android:contentDescription="@string/widget_board_refresh_cd"
             android:gravity="center"
             android:text="↻"
             android:textColor="@color/widget_accent"
@@ -60,7 +60,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Načítavam tabuľu…"
+            android:text="@string/widget_board_loading"
             android:textColor="@color/widget_text_primary"
             android:textSize="13sp"
             android:textStyle="bold" />

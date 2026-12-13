@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Warning
@@ -73,6 +75,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -86,6 +90,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.ui.theme.OneUiFloatingModalSheet
 import sk.cmeliak.app.trip.ActiveTripSnapshot
@@ -94,7 +99,8 @@ import sk.cmeliak.app.trip.CarrierLauncher
 import sk.cmeliak.app.trip.DisruptionMatcher
 import sk.cmeliak.app.trip.TrainDisruption
 import sk.cmeliak.app.trip.ZsskLauncher
-import sk.cmeliak.app.trip.formatDisruptionTimestampSk
+import sk.cmeliak.app.trip.formatDisruptionBodyForDisplay
+import sk.cmeliak.app.trip.formatPlannedClosureWindow
 import sk.cmeliak.app.webview.ZsskDiscountPreference
 import sk.cmeliak.app.ui.CompatPredictiveBackHandler
 import sk.cmeliak.app.ui.ZsskDiscountPickerDialog
@@ -172,7 +178,14 @@ fun TicketVaultScreen(
         selectedForMerge = emptySet()
     }
 
-    val now = remember(tickets, tripGroups) { System.currentTimeMillis() }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(tickets, tripGroups) {
+        now = System.currentTimeMillis()
+        while (true) {
+            delay(30_000L)
+            now = System.currentTimeMillis()
+        }
+    }
     val groupedTicketIds = remember(tripGroups) {
         tripGroups.flatMap { it.tickets.map { t -> t.id } }.toSet()
     }
@@ -247,14 +260,15 @@ fun TicketVaultScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Vyber 2+ lístky (${selectedForMerge.size} vybrané)",
+                            text = pluralStringResource(R.plurals.tickets_merge_select_hint, selectedForMerge.size, selectedForMerge.size),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
+                        val mergeBtnLabel = stringResource(R.string.tickets_merge_btn)
                         if (isOneUi) {
                             OneUiPillButton(
-                                text = "Zlúčiť",
+                                text = mergeBtnLabel,
                                 primary = true,
                                 compact = true,
                                 enabled = selectedForMerge.size >= 2,
@@ -273,7 +287,7 @@ fun TicketVaultScreen(
                                 },
                                 enabled = selectedForMerge.size >= 2
                             ) {
-                                Text("Zlúčiť")
+                                Text(mergeBtnLabel)
                             }
                         }
                     }
@@ -312,21 +326,22 @@ fun TicketVaultScreen(
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Nadväzujúce lístky (${mergeSuggestion.combinedRouteLabel})",
+                                    text = stringResource(R.string.tickets_merge_suggest_title, mergeSuggestion.combinedRouteLabel),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer
                                 )
                                 Text(
-                                    text = "Prestup v ${mergeSuggestion.hubName} – zlúčiť do jednej trasy?",
+                                    text = stringResource(R.string.tickets_merge_suggest_sub, mergeSuggestion.hubName),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
+                            val mergeBtnLabel = stringResource(R.string.tickets_merge_btn)
                             if (isOneUi) {
                                 OneUiPillButton(
-                                    text = "Zlúčiť",
+                                    text = mergeBtnLabel,
                                     primary = true,
                                     compact = true,
                                     onClick = { onCreateTripGroup(mergeSuggestion.ticketIds) }
@@ -335,7 +350,7 @@ fun TicketVaultScreen(
                                 FilledTonalButton(
                                     onClick = { onCreateTripGroup(mergeSuggestion.ticketIds) }
                                 ) {
-                                    Text("Zlúčiť", maxLines = 1, softWrap = false)
+                                    Text(mergeBtnLabel, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -376,12 +391,12 @@ fun TicketVaultScreen(
                         )
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            "Žiadne naparsované lístky",
+                            stringResource(R.string.tickets_empty_title),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Pridaj ZSSK PDF alebo obrázok (PNG/screenshot) tlačidlom vyššie, alebo ich pošli cez Zdieľať → Čmeliak. Viac lístkov si potom môžeš zlúčiť do jednej trasy.",
+                            stringResource(R.string.tickets_empty_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -420,21 +435,22 @@ fun TicketVaultScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Nadväzujúce lístky (${mergeSuggestion.combinedRouteLabel})",
+                                        text = stringResource(R.string.tickets_merge_suggest_title, mergeSuggestion.combinedRouteLabel),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer
                                     )
                                     Text(
-                                        text = "Prestup v ${mergeSuggestion.hubName} – zlúčiť do jednej trasy?",
+                                        text = stringResource(R.string.tickets_merge_suggest_sub, mergeSuggestion.hubName),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
                                     )
                                 }
                                 Spacer(Modifier.width(8.dp))
+                                val mergeBtnLabel = stringResource(R.string.tickets_merge_btn)
                                 if (isOneUi) {
                                     OneUiPillButton(
-                                        text = "Zlúčiť",
+                                        text = mergeBtnLabel,
                                         primary = true,
                                         compact = true,
                                         onClick = { onCreateTripGroup(mergeSuggestion.ticketIds) }
@@ -443,7 +459,7 @@ fun TicketVaultScreen(
                                     FilledTonalButton(
                                         onClick = { onCreateTripGroup(mergeSuggestion.ticketIds) }
                                     ) {
-                                        Text("Zlúčiť", maxLines = 1, softWrap = false)
+                                        Text(mergeBtnLabel, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
@@ -494,13 +510,13 @@ fun TicketVaultScreen(
                     groupedByDay.forEachIndexed { dayIdx, (localDate, dayTickets) ->
                         val dayColor = dayPalette[dayIdx % dayPalette.size]
                         val isPastDay = dayTickets.all { it.isExpired(now) }
-                        val dayLabel = localDate?.let { SlovakDateFormat.formatWeekdayDate(it) }
-                            ?: "Neznámy dátum"
                         val sortedDayTickets = dayTickets.sortedBy {
                             if (it.departureEpochMillis > 0L) it.departureEpochMillis else Long.MAX_VALUE
                         }
 
                         item(key = "merge_day_hdr_${localDate ?: "unknown"}") {
+                            val dayLabel = localDate?.let { SlovakDateFormat.formatWeekdayDate(it, Locale.getDefault()) }
+                                ?: stringResource(R.string.tickets_unknown_date)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -526,7 +542,11 @@ fun TicketVaultScreen(
                                     color = dayColor.copy(alpha = 0.16f)
                                 ) {
                                     Text(
-                                        text = if (isPastDay) "${sortedDayTickets.size} • archív" else "${sortedDayTickets.size} lístk.",
+                                        text = if (isPastDay) {
+                                            stringResource(R.string.tickets_day_archive_count, sortedDayTickets.size)
+                                        } else {
+                                            pluralStringResource(R.plurals.tickets_day_active_count, sortedDayTickets.size, sortedDayTickets.size)
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = dayColor,
@@ -571,12 +591,15 @@ fun TicketVaultScreen(
                             is ResolvedTripGroup -> {
                                 val firstDep = entry.tickets.minOfOrNull { it.departureEpochMillis } ?: 0L
                                 val isInProgress = isNextTrip && firstDep in 1L..now
+                                val isPinnedGroup = activeTripSnapshot?.matchesTickets(entry.tickets.map { it.id }) == true
                                 TripGroupCard(
                                     resolved = entry,
                                     isNextTrip = isNextTrip,
                                     isInProgress = isInProgress,
                                     isArchived = false,
-                                    isPinnedToNowBar = activeTripSnapshot?.matchesTickets(entry.tickets.map { it.id }) == true,
+                                    isPinnedToNowBar = isPinnedGroup,
+                                    nowMs = now,
+                                    activeDelayMinutes = if (isPinnedGroup) activeTripSnapshot?.delayMinutes ?: 0 else 0,
                                     onClick = { onOpenItineraryForTickets(entry.tickets) },
                                     onOpenCode = { onOpenCodeForTickets(entry.tickets) },
                                     onPinToNowBar = { onPinTripGroupToNowBar(entry) },
@@ -588,6 +611,7 @@ fun TicketVaultScreen(
                                 val pairedRes = SeatReservationMatcher.findReservationsForTicket(entry, tickets, rawGroups)
                                 val unpairedRes = SeatReservationMatcher.isUnpairedSeatReservation(entry, tickets, rawGroups)
                                 val pairedTicketExists = entry.isSeatReservation && !unpairedRes
+                                val isPinnedTicket = activeTripSnapshot?.matchesTickets(listOf(entry.id)) == true
                                 StandaloneTicketCard(
                                     ticket = entry,
                                     mergeMode = false,
@@ -595,7 +619,7 @@ fun TicketVaultScreen(
                                     onToggleCheck = {},
                                     onClick = { onOpenCodeForTickets(listOf(entry)) },
                                     onOpenItinerary = { onOpenItineraryForTickets(listOf(entry)) },
-                                    isPinnedToNowBar = activeTripSnapshot?.matchesTickets(listOf(entry.id)) == true,
+                                    isPinnedToNowBar = isPinnedTicket,
                                     onPinToNowBar = { onPinTicketToNowBar(entry) },
                                     onDelete = { onDeleteTicket(entry) },
                                     disruptions = disruptions,
@@ -604,7 +628,9 @@ fun TicketVaultScreen(
                                     hasPairedTravelTicket = pairedTicketExists,
                                     isNextTrip = isNextTrip,
                                     isInProgress = isInProgress,
-                                    isArchived = false
+                                    isArchived = false,
+                                    nowMs = now,
+                                    activeDelayMinutes = if (isPinnedTicket) activeTripSnapshot?.delayMinutes ?: 0 else 0
                                 )
                             }
                         }
@@ -636,7 +662,7 @@ fun TicketVaultScreen(
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    text = "Archív / uplynuté ($totalArchived)",
+                                    text = stringResource(R.string.tickets_archive_header, totalArchived),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f)
@@ -742,14 +768,18 @@ fun TicketVaultScreen(
                     ) {
                         Icon(
                             if (activeMergeMode) Icons.Default.Close else Icons.AutoMirrored.Filled.MergeType,
-                            contentDescription = if (activeMergeMode) "Zrušiť zlučovanie" else "Zlúčiť lístky do trasy"
+                            contentDescription = if (activeMergeMode) {
+                                stringResource(R.string.cd_merge_cancel)
+                            } else {
+                                stringResource(R.string.cd_merge_tickets)
+                            }
                         )
                     }
                 }
                 FloatingActionButton(
                     onClick = { ticketPicker.launch(arrayOf("application/pdf", "image/*")) }
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Pridať PDF alebo obrázok lístka")
+                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.cd_add_ticket))
                 }
             }
         }
@@ -774,10 +804,31 @@ private fun StandaloneTicketCard(
     isNextTrip: Boolean = false,
     isInProgress: Boolean = false,
     isArchived: Boolean = false,
-    isPinnedToNowBar: Boolean = false
+    isPinnedToNowBar: Boolean = false,
+    nowMs: Long = System.currentTimeMillis(),
+    activeDelayMinutes: Int = 0
 ) {
+    val context = LocalContext.current
     val matchedDisruptions = remember(ticket, disruptions) {
         DisruptionMatcher.matchForTicket(ticket, disruptions)
+    }
+    val countdownStrings = remember(context) { TicketCountdownStrings.fromContext(context) }
+    val countdown = remember(
+        ticket.departureEpochMillis,
+        ticket.arrivalEpochMillis,
+        nowMs,
+        activeDelayMinutes,
+        isArchived,
+        countdownStrings
+    ) {
+        TicketCountdownFormatter.format(
+            departureEpochMillis = ticket.departureEpochMillis,
+            arrivalEpochMillis = ticket.arrivalEpochMillis,
+            nowMs = nowMs,
+            activeDelayMinutes = activeDelayMinutes,
+            isArchived = isArchived,
+            strings = countdownStrings
+        )
     }
     val cardBg = when {
         mergeMode && isChecked -> (dayAccentColor ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.22f)
@@ -796,14 +847,20 @@ private fun StandaloneTicketCard(
     }
     val iconTint = if (isNextTrip) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
 
+    val routeToWord = stringResource(R.string.tickets_a11y_route_to)
     val a11yTicketText = buildString {
-        if (isNextTrip) append(if (isInProgress) "Práve prebiehajúca cesta. " else "Najbližšia cesta. ")
-        if (isArchived) append("Archivovaný lístok. ")
-        append("Lístok ${ticket.title.replace("→", "do")}. ")
-        if (ticket.validFromDisplay.isNotBlank()) append("Platnosť ${ticket.validFromDisplay}. ")
-        if (ticket.trainsSummary.isNotBlank()) append("Vlaky ${ticket.trainsSummary}. ")
-        if (ticket.seatNote.isNotBlank()) append("Miesto ${ticket.seatNote}. ")
-        if (matchedDisruptions.isNotEmpty()) append("Pozor, mimoriadnosť na trati.")
+        if (isNextTrip) {
+            append(
+                if (isInProgress) stringResource(R.string.tickets_a11y_in_progress)
+                else stringResource(R.string.tickets_a11y_next_trip)
+            )
+        }
+        if (isArchived) append(stringResource(R.string.tickets_a11y_archived))
+        append(stringResource(R.string.tickets_a11y_ticket, ticket.title.replace("→", routeToWord)))
+        if (ticket.validFromDisplay.isNotBlank()) append(stringResource(R.string.tickets_a11y_validity, ticket.validFromDisplay))
+        if (ticket.trainsSummary.isNotBlank()) append(stringResource(R.string.tickets_a11y_trains, ticket.trainsSummary))
+        if (ticket.seatNote.isNotBlank()) append(stringResource(R.string.tickets_a11y_seat, ticket.seatNote))
+        if (matchedDisruptions.isNotEmpty()) append(stringResource(R.string.tickets_a11y_disruption))
     }
 
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
@@ -839,19 +896,33 @@ private fun StandaloneTicketCard(
                     .weight(1f)
                     .padding(16.dp)
             ) {
-                if (isNextTrip && !mergeMode) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(bottom = 8.dp)
+                if ((isNextTrip || countdown != null) && !mergeMode) {
+                    Row(
+                        modifier = Modifier.padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (isInProgress) "Práve prebieha" else "Najbližšia cesta",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                        )
+                        if (isNextTrip) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.primary
+                            ) {
+                                Text(
+                                    text = if (isInProgress) {
+                                        stringResource(R.string.tickets_badge_in_progress)
+                                    } else {
+                                        stringResource(R.string.tickets_badge_next_trip)
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        if (countdown != null) {
+                            TicketCountdownPill(badge = countdown, isOnPrimaryContainer = isNextTrip)
+                        }
                     }
                 }
                 val ticketCarrier = remember(ticket.carrierId) { Carrier.fromId(ticket.carrierId) }
@@ -895,7 +966,7 @@ private fun StandaloneTicketCard(
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Text(
-                                        text = "Miestenka",
+                                        text = stringResource(R.string.tickets_badge_seat_res),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -911,7 +982,7 @@ private fun StandaloneTicketCard(
                                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                             ) {
                                 Text(
-                                    text = "Spárovaná s lístkom",
+                                    text = stringResource(R.string.tickets_badge_paired_with_ticket),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -922,7 +993,11 @@ private fun StandaloneTicketCard(
                         }
                         if (!ticket.isSeatReservation && pairedReservations.isNotEmpty()) {
                             val seatInfo = pairedReservations.first().seatNote.takeIf { it.isNotBlank() }
-                            val badgeLabel = if (seatInfo != null) "Miestenka • $seatInfo" else "Miestenka"
+                            val badgeLabel = if (seatInfo != null) {
+                                stringResource(R.string.tickets_badge_seat_res_with_info, seatInfo)
+                            } else {
+                                stringResource(R.string.tickets_badge_seat_res)
+                            }
                             Surface(
                                 shape = RoundedCornerShape(7.dp),
                                 color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -999,11 +1074,12 @@ private fun StandaloneTicketCard(
                     IconButton(onClick = onOpenItinerary) {
                         Icon(
                             Icons.Default.Map,
-                            contentDescription = "Prehľad a rozpis cesty",
+                            contentDescription = stringResource(R.string.cd_ticket_itinerary),
                             tint = iconTint
                         )
                     }
                     if (isPinnedToNowBar) {
+                        val activeCd = stringResource(R.string.cd_nowbar_active_tap_cancel)
                         FilledIconButton(
                             onClick = onPinToNowBar,
                             colors = IconButtonDefaults.filledIconButtonColors(
@@ -1016,7 +1092,7 @@ private fun StandaloneTicketCard(
                         ) {
                             Icon(
                                 Icons.Default.NotificationsActive,
-                                contentDescription = "Živá notifikácia aktívna – ťuknutím zrušíš",
+                                contentDescription = activeCd,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -1027,7 +1103,7 @@ private fun StandaloneTicketCard(
                         ) {
                             Icon(
                                 Icons.Outlined.Notifications,
-                                contentDescription = "Pripnúť do Now Bar",
+                                contentDescription = stringResource(R.string.cd_nowbar_pin),
                                 tint = iconTint.copy(alpha = 0.78f)
                             )
                         }
@@ -1035,7 +1111,7 @@ private fun StandaloneTicketCard(
                     IconButton(onClick = onDelete) {
                         Icon(
                             Icons.Default.Delete,
-                            contentDescription = "Odstrániť",
+                            contentDescription = stringResource(R.string.cd_remove),
                             tint = if (isNextTrip) fgMain.copy(alpha = 0.8f) else MaterialTheme.colorScheme.error
                         )
                     }
@@ -1060,7 +1136,7 @@ private fun StandaloneTicketCard(
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = "Iba miestenka bez lístka – na cestu potrebuješ platný cestovný lístok.",
+                            text = stringResource(R.string.tickets_unpaired_res_warning),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onErrorContainer
@@ -1070,7 +1146,7 @@ private fun StandaloneTicketCard(
             }
             if (matchedDisruptions.isNotEmpty()) {
                 val alert = matchedDisruptions.first()
-                val timestamp = formatDisruptionTimestampSk(alert.publishedEpochMs)
+                val timestamp = formatPlannedClosureWindow(context, alert)
                 val largeFont = isLargeFontScale()
                 Spacer(Modifier.height(8.dp))
                 Surface(
@@ -1096,7 +1172,7 @@ private fun StandaloneTicketCard(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = alert.shortBadge(),
+                                    text = alert.shortBadge(context),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onErrorContainer
@@ -1119,7 +1195,7 @@ private fun StandaloneTicketCard(
                             )
                         }
                         Text(
-                            text = alert.text,
+                            text = formatDisruptionBodyForDisplay(alert, includeSectionPrefix = true),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             maxLines = 2
@@ -1131,7 +1207,7 @@ private fun StandaloneTicketCard(
                 Spacer(Modifier.height(6.dp))
                 val restMeta = listOfNotNull(
                     ticket.priceDisplay.takeIf { it.isNotBlank() },
-                    ticket.documentNumber.takeIf { it.isNotBlank() }?.let { "TČ $it" }
+                    ticket.documentNumber.takeIf { it.isNotBlank() }?.let { stringResource(R.string.tickets_doc_number_prefix, it) }
                 ).joinToString("  •  ")
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1211,17 +1287,20 @@ private fun PendingImportsCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Čakajúce stiahnuté súbory (${pendingImports.size})",
+                text = stringResource(R.string.tickets_pending_title, pendingImports.size),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
             Text(
-                text = "Appka tieto súbory nezahodila; pri ďalšom štarte ich skúsi prečítať znova, alebo ich môžeš otvoriť ručne.",
+                text = stringResource(R.string.tickets_pending_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
             )
+            val retryLabel = stringResource(R.string.common_retry)
+            val openLabel = stringResource(R.string.common_open)
+            val discardCd = stringResource(R.string.cd_discard_file)
             pendingImports.forEach { item ->
                 val sizeKb = ((item.sizeBytes + 512L) / 1024L).coerceAtLeast(1L)
                 Surface(
@@ -1247,7 +1326,13 @@ private fun PendingImportsCard(
                                     maxLines = 1
                                 )
                                 Text(
-                                    text = "${item.source} • ${sizeKb} KB • pokusov: ${item.retryCount}",
+                                    text = pluralStringResource(
+                                        R.plurals.tickets_pending_meta,
+                                        item.retryCount,
+                                        item.source,
+                                        sizeKb,
+                                        item.retryCount
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1258,7 +1343,7 @@ private fun PendingImportsCard(
                             ) {
                                 Icon(
                                     Icons.Default.Close,
-                                    contentDescription = "Zahodiť súbor",
+                                    contentDescription = discardCd,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -1268,14 +1353,14 @@ private fun PendingImportsCard(
                         ) {
                             if (isOneUi) {
                                 OneUiPillButton(
-                                    text = "Skúsiť znova",
+                                    text = retryLabel,
                                     icon = Icons.Default.Refresh,
                                     primary = true,
                                     compact = true,
                                     onClick = { onRetry(item.id) }
                                 )
                                 OneUiPillButton(
-                                    text = "Otvoriť",
+                                    text = openLabel,
                                     icon = Icons.AutoMirrored.Filled.OpenInNew,
                                     outlined = true,
                                     compact = true,
@@ -1292,7 +1377,7 @@ private fun PendingImportsCard(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Skúsiť znova")
+                                    Text(retryLabel)
                                 }
                                 OutlinedButton(
                                     onClick = { onOpen(item.id) },
@@ -1304,7 +1389,7 @@ private fun PendingImportsCard(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Otvoriť")
+                                    Text(openLabel)
                                 }
                             }
                         }
@@ -1316,17 +1401,79 @@ private fun PendingImportsCard(
 }
 
 @Composable
+private fun TicketCountdownPill(
+    badge: TicketCountdownBadge,
+    isOnPrimaryContainer: Boolean
+) {
+    val bgColor = when {
+        badge.kind == TicketCountdownKind.IMMINENT -> MaterialTheme.colorScheme.tertiary
+        isOnPrimaryContainer -> MaterialTheme.colorScheme.secondary
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val fgColor = when {
+        badge.kind == TicketCountdownKind.IMMINENT -> MaterialTheme.colorScheme.onTertiary
+        isOnPrimaryContainer -> MaterialTheme.colorScheme.onSecondary
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    val label = if (badge.delayNote != null) "${badge.text} (${badge.delayNote})" else badge.text
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = bgColor,
+        contentColor = fgColor
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                Icons.Default.Schedule,
+                contentDescription = null,
+                modifier = Modifier.size(12.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
 private fun TripGroupCard(
     resolved: ResolvedTripGroup,
     isNextTrip: Boolean = false,
     isInProgress: Boolean = false,
     isArchived: Boolean = false,
     isPinnedToNowBar: Boolean = false,
+    nowMs: Long = System.currentTimeMillis(),
+    activeDelayMinutes: Int = 0,
     onClick: () -> Unit,
     onOpenCode: () -> Unit,
     onPinToNowBar: () -> Unit,
     onDissolve: () -> Unit
 ) {
+    val context = LocalContext.current
+    val firstDepMs = remember(resolved.tickets) {
+        resolved.tickets.map { it.departureEpochMillis }.filter { it > 0L }.minOrNull() ?: 0L
+    }
+    val lastArrMs = remember(resolved.tickets) {
+        resolved.tickets.map { it.arrivalEpochMillis }.filter { it > 0L }.maxOrNull() ?: 0L
+    }
+    val countdownStrings = remember(context) { TicketCountdownStrings.fromContext(context) }
+    val countdown = remember(firstDepMs, lastArrMs, nowMs, activeDelayMinutes, isArchived, countdownStrings) {
+        TicketCountdownFormatter.format(
+            departureEpochMillis = firstDepMs,
+            arrivalEpochMillis = lastArrMs,
+            nowMs = nowMs,
+            activeDelayMinutes = activeDelayMinutes,
+            isArchived = isArchived,
+            strings = countdownStrings
+        )
+    }
     val containerColor = when {
         isNextTrip -> MaterialTheme.colorScheme.primaryContainer
         isArchived -> MaterialTheme.colorScheme.surfaceContainerLow
@@ -1357,21 +1504,50 @@ private fun TripGroupCard(
         )
     val groupInner: @Composable () -> Unit = {
         Column(modifier = Modifier.padding(16.dp)) {
-            if (isNextTrip) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 8.dp)
+            if (isNextTrip || countdown != null) {
+                Row(
+                    modifier = Modifier.padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (isInProgress) "Práve prebieha" else "Najbližšia cesta",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                    )
+                    if (isNextTrip) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Text(
+                                text = if (isInProgress) {
+                                    stringResource(R.string.tickets_badge_in_progress)
+                                } else {
+                                    stringResource(R.string.tickets_badge_next_trip)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    if (countdown != null) {
+                        TicketCountdownPill(badge = countdown, isOnPrimaryContainer = isNextTrip)
+                    }
                 }
             }
+            val groupCombinedTitle = resolved.combinedTitle(context)
+            val groupViaHubs = resolved.viaHubsSummary(context)
+            val groupTicketsCountStr = pluralStringResource(
+                R.plurals.tickets_group_ticket_count,
+                resolved.tickets.size,
+                resolved.tickets.size
+            )
+            val groupA11yPrefix = when {
+                isNextTrip && isInProgress -> stringResource(R.string.tickets_group_a11y_in_progress)
+                isNextTrip -> stringResource(R.string.tickets_group_a11y_next)
+                isArchived -> stringResource(R.string.tickets_group_a11y_archived)
+                else -> stringResource(R.string.tickets_group_a11y_default)
+            }
+            val groupRouteToWord = stringResource(R.string.tickets_a11y_route_to)
+            val groupA11y = "$groupA11yPrefix${groupCombinedTitle.replace("→", groupRouteToWord)}, $groupTicketsCountStr, $groupViaHubs, ${resolved.firstDepartureDisplay}"
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -1386,24 +1562,18 @@ private fun TripGroupCard(
                     modifier = Modifier
                         .weight(1f)
                         .semantics(mergeDescendants = true) {
-                            val prefix = when {
-                                isNextTrip && isInProgress -> "Práve prebiehajúca zlúčená trasa. "
-                                isNextTrip -> "Najbližšia zlúčená trasa. "
-                                isArchived -> "Archivovaná trasa. "
-                                else -> "Zlúčená trasa. "
-                            }
-                            contentDescription = "$prefix${resolved.combinedTitle.replace("→", "do")}, ${resolved.tickets.size} lístky, ${resolved.viaHubsSummary}, ${resolved.firstDepartureDisplay}"
+                            contentDescription = groupA11y
                         }
                 ) {
                     Text(
-                        text = resolved.combinedTitle,
+                        text = groupCombinedTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
                         color = fgMain
                     )
                     val subtitle = listOfNotNull(
-                        "${resolved.tickets.size} lístky",
-                        resolved.viaHubsSummary.takeIf { it.isNotBlank() },
+                        groupTicketsCountStr,
+                        groupViaHubs.takeIf { it.isNotBlank() },
                         resolved.firstDepartureDisplay.takeIf { it.isNotBlank() }
                     ).joinToString(" • ")
                     Text(
@@ -1415,11 +1585,12 @@ private fun TripGroupCard(
                 IconButton(onClick = onOpenCode) {
                     Icon(
                         Icons.Default.ConfirmationNumber,
-                        contentDescription = "Zobraziť Aztec kódy",
+                        contentDescription = stringResource(R.string.cd_show_aztec_codes),
                         tint = iconTint
                     )
                 }
                 if (isPinnedToNowBar) {
+                    val activeCd = stringResource(R.string.cd_nowbar_active_tap_cancel)
                     FilledIconButton(
                         onClick = onPinToNowBar,
                         colors = IconButtonDefaults.filledIconButtonColors(
@@ -1432,7 +1603,7 @@ private fun TripGroupCard(
                     ) {
                         Icon(
                             Icons.Default.NotificationsActive,
-                            contentDescription = "Živá notifikácia aktívna – ťuknutím zrušíš",
+                            contentDescription = activeCd,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -1443,7 +1614,7 @@ private fun TripGroupCard(
                     ) {
                         Icon(
                             Icons.Outlined.Notifications,
-                            contentDescription = "Pripnúť trasu do Now Bar",
+                            contentDescription = stringResource(R.string.cd_pin_route_nowbar),
                             tint = iconTint.copy(alpha = 0.78f)
                         )
                     }
@@ -1451,7 +1622,7 @@ private fun TripGroupCard(
                 IconButton(onClick = onDissolve) {
                     Icon(
                         Icons.Default.LinkOff,
-                        contentDescription = "Rozdeliť trasu späť na samostatné lístky",
+                        contentDescription = stringResource(R.string.cd_dissolve_route),
                         tint = fgSub
                     )
                 }
@@ -1475,10 +1646,14 @@ private fun TripGroupCard(
                     val layoverText = if (layoverMin != null) {
                         val h = layoverMin / 60
                         val m = layoverMin % 60
-                        val dur = if (h > 0) "${h}h ${m}m" else "${m} min"
-                        "   ↓ prestoj v $hub: $dur"
+                        val dur = if (h > 0) {
+                            stringResource(R.string.search_duration_hm, h, m)
+                        } else {
+                            stringResource(R.string.search_duration_m, m)
+                        }
+                        stringResource(R.string.tickets_layover_at_dur, hub, dur)
                     } else {
-                        "   ↓ prestup v $hub"
+                        stringResource(R.string.tickets_transfer_at, hub)
                     }
                     Text(
                         text = layoverText,
@@ -1644,6 +1819,8 @@ fun FullscreenVectorTicketDialog(
                     modifier = cardModifier,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val codeKindLabel = if (isQrCode) "QR" else "Aztec"
+                    val codeCardA11y = stringResource(R.string.cd_ticket_code_fullscreen, codeKindLabel, ticket.title)
                     Surface(
                         color = Color.White,
                         shape = RoundedCornerShape(if (isOneUi) 26.dp else 16.dp),
@@ -1652,8 +1829,7 @@ fun FullscreenVectorTicketDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(if (isOneUi) 26.dp else 16.dp))
                             .semantics {
-                                val kind = if (isQrCode) "QR" else "Aztec"
-                                contentDescription = "$kind kód lístka ${ticket.title}. Ťuknutím zobrazíš na celú obrazovku."
+                                contentDescription = codeCardA11y
                             }
                             .pointerInput(ticket.id) {
                                 detectTapGestures(onTap = { isPureFullscreen = true })
@@ -1703,7 +1879,11 @@ fun FullscreenVectorTicketDialog(
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = if (baseTicket.isSeatReservation) "Späť na miestenku" else "Späť na cestovný lístok",
+                                text = if (baseTicket.isSeatReservation) {
+                                    stringResource(R.string.tickets_back_to_res)
+                                } else {
+                                    stringResource(R.string.tickets_back_to_ticket)
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1719,7 +1899,7 @@ fun FullscreenVectorTicketDialog(
                                 Icon(Icons.Default.EventSeat, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "Zobraziť miestenku$seatSuffix",
+                                    text = stringResource(R.string.tickets_show_res, seatSuffix),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1734,7 +1914,7 @@ fun FullscreenVectorTicketDialog(
                             Icon(Icons.Default.ConfirmationNumber, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Zobraziť cestovný lístok",
+                                text = stringResource(R.string.tickets_show_ticket),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -1757,7 +1937,7 @@ fun FullscreenVectorTicketDialog(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "Iba miestenka bez cestovného lístka – samotná miestenka neoprávňuje na prepravu.",
+                                    text = stringResource(R.string.tickets_unpaired_res_detail_warning),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onErrorContainer
@@ -1767,9 +1947,9 @@ fun FullscreenVectorTicketDialog(
                     }
                     if (matchedRailCard != null && onOpenRailCard != null) {
                         val cardButtonText = if (matchedRailCard.type == RailCardType.REGIOJET_CREDIT) {
-                            "Zobraziť kreditový lístok ${matchedRailCard.cardNumber}"
+                            stringResource(R.string.tickets_show_rj_credit, matchedRailCard.cardNumber)
                         } else {
-                            "Zobraziť preukaz ${matchedRailCard.cardNumber}"
+                            stringResource(R.string.tickets_show_card, matchedRailCard.cardNumber)
                         }
                         FilledTonalButton(
                             onClick = { onOpenRailCard(matchedRailCard) },
@@ -1801,11 +1981,12 @@ fun FullscreenVectorTicketDialog(
                         modifier = Modifier.weight(1f)
                     )
                     Spacer(Modifier.width(8.dp))
+                    val seatChipEmptyLabel = stringResource(R.string.tickets_seat_label)
                     if (isOneUi) {
                         OneUiChipPill(
                             selected = editingSeat || ticket.seatNote.isNotBlank(),
                             leadingIcon = Icons.Default.EventSeat,
-                            label = ticket.seatNote.ifBlank { "Miesto" },
+                            label = ticket.seatNote.ifBlank { seatChipEmptyLabel },
                             onClick = {
                                 val parsed = SeatNoteFormatter.parse(ticket.seatNote)
                                 wagonDraft = parsed.first
@@ -1830,7 +2011,7 @@ fun FullscreenVectorTicketDialog(
                             },
                             label = {
                                 Text(
-                                    ticket.seatNote.ifBlank { "Miesto" },
+                                    ticket.seatNote.ifBlank { seatChipEmptyLabel },
                                     maxLines = 1
                                 )
                             }
@@ -1839,7 +2020,7 @@ fun FullscreenVectorTicketDialog(
                 }
                 if (editingSeat) {
                     val commitSeat = {
-                        onUpdateSeatNote(ticket.id, SeatNoteFormatter.format(wagonDraft, seatNumberDraft))
+                        onUpdateSeatNote(ticket.id, SeatNoteFormatter.formatLocalized(context, wagonDraft, seatNumberDraft))
                         editingSeat = false
                     }
                     val fieldShape = if (isOneUi) RoundedCornerShape(16.dp) else OutlinedTextFieldDefaults.shape
@@ -1851,7 +2032,7 @@ fun FullscreenVectorTicketDialog(
                         OutlinedTextField(
                             value = wagonDraft,
                             onValueChange = { wagonDraft = it.take(16) },
-                            label = { Text("Vozeň") },
+                            label = { Text(stringResource(R.string.tickets_wagon_label)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                             shape = fieldShape,
@@ -1860,13 +2041,14 @@ fun FullscreenVectorTicketDialog(
                         OutlinedTextField(
                             value = seatNumberDraft,
                             onValueChange = { seatNumberDraft = it.take(16) },
-                            label = { Text("Miesto") },
+                            label = { Text(stringResource(R.string.tickets_seat_label)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { commitSeat() }),
                             shape = fieldShape,
                             modifier = Modifier.weight(1f)
                         )
+                        val saveSeatCd = stringResource(R.string.cd_save_seat)
                         if (isOneUi) {
                             val saveInteraction = remember { MutableInteractionSource() }
                             Box(
@@ -1887,7 +2069,7 @@ fun FullscreenVectorTicketDialog(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = "Uložiť miesto",
+                                    contentDescription = saveSeatCd,
                                     tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -1896,52 +2078,56 @@ fun FullscreenVectorTicketDialog(
                             FilledIconButton(onClick = commitSeat) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = "Uložiť miesto"
+                                    contentDescription = saveSeatCd
                                 )
                             }
                         }
                     }
                 }
                 if (ticket.seatNote.isNotBlank() && !editingSeat) {
-                    DetailRow("Kde sedím", ticket.seatNote)
+                    DetailRow(stringResource(R.string.tickets_detail_where_i_sit), ticket.seatNote)
                 }
                 if (ticket.validFromDisplay.isNotBlank()) {
-                    DetailRow("Platnosť od", ticket.validFromDisplay)
+                    DetailRow(stringResource(R.string.tickets_detail_valid_from), ticket.validFromDisplay)
                 }
                 if (ticket.validToDisplay.isNotBlank()) {
-                    DetailRow("Platnosť do", ticket.validToDisplay)
+                    DetailRow(stringResource(R.string.tickets_detail_valid_to), ticket.validToDisplay)
                 }
                 if (ticket.trainsSummary.isNotBlank()) {
-                    DetailRow("Vlaky", ticket.trainsSummary)
+                    DetailRow(stringResource(R.string.tickets_detail_trains), ticket.trainsSummary)
                 }
                 if (ticket.travelClass.isNotBlank()) {
-                    DetailRow("Trieda", ticket.travelClass)
+                    DetailRow(stringResource(R.string.tickets_detail_class), ticket.travelClass)
                 }
                 if (ticket.priceDisplay.isNotBlank()) {
-                    DetailRow("Cena", ticket.priceDisplay)
+                    DetailRow(stringResource(R.string.tickets_detail_price), ticket.priceDisplay)
                 }
                 if (ticket.passengerName.isNotBlank()) {
-                    DetailRow("Cestujúci", ticket.passengerName)
+                    DetailRow(stringResource(R.string.tickets_detail_passenger), ticket.passengerName)
                 }
                 if (ticket.customerCardId.isNotBlank()) {
-                    val cardRowLabel = if (ticketCarrier == Carrier.REGIOJET) "Kreditový lístok" else "Preukaz"
+                    val cardRowLabel = if (ticketCarrier == Carrier.REGIOJET) {
+                        stringResource(R.string.tickets_detail_rj_credit)
+                    } else {
+                        stringResource(R.string.tickets_detail_card)
+                    }
                     DetailRow(cardRowLabel, ticket.customerCardId)
                 }
                 if (ticket.tariff.isNotBlank()) {
-                    DetailRow("Tarifa", ticket.tariff)
+                    DetailRow(stringResource(R.string.tickets_detail_tariff), ticket.tariff)
                 }
                 if (ticket.documentNumber.isNotBlank()) {
                     val docLabel = when {
-                        ticketCarrier == Carrier.ZSSK -> "Číslo dokladu (TČ)"
+                        ticketCarrier == Carrier.ZSSK -> stringResource(R.string.tickets_detail_doc_zssk)
                         ticketCarrier == Carrier.REGIOJET &&
                             ticket.customerCardId.isNotBlank() &&
-                            ticket.documentNumber != ticket.customerCardId -> "ID lístka (QR)"
-                        else -> "Číslo dokladu"
+                            ticket.documentNumber != ticket.customerCardId -> stringResource(R.string.tickets_detail_doc_rj_qr)
+                        else -> stringResource(R.string.tickets_detail_doc)
                     }
                     DetailRow(docLabel, ticket.documentNumber)
                 }
                 if (ticketCarrier != Carrier.ZSSK) {
-                    DetailRow("Dopravca", ticketCarrier.fullName)
+                    DetailRow(stringResource(R.string.tickets_detail_carrier), ticketCarrier.fullName)
                 }
 
                 if (ticket.legs.isNotEmpty()) {
@@ -1951,12 +2137,12 @@ fun FullscreenVectorTicketDialog(
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     }
                     Text(
-                        "Úseky na lístku",
+                        stringResource(R.string.tickets_legs_header),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
                     ticket.legs.forEach { leg ->
-                        val cleanInfo = sk.cmeliak.app.ui.ItineraryBuilder.formatReadableLegInfo(leg.info, ticket.travelClass)
+                        val cleanInfo = sk.cmeliak.app.ui.ItineraryBuilder.formatReadableLegInfo(leg.info, ticket.travelClass, context)
                         val suffix = if (cleanInfo.isNotBlank()) " ($cleanInfo)" else ""
                         Text(
                             text = "• ${leg.train}: ${leg.from} → ${leg.to}$suffix",
@@ -2075,7 +2261,7 @@ fun FullscreenVectorTicketDialog(
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Zavrieť",
+                                    contentDescription = stringResource(R.string.common_close),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -2200,9 +2386,9 @@ fun FullscreenVectorTicketDialog(
                                         Icons.Outlined.Notifications
                                     },
                                     contentDescription = if (isPinnedToNowBar) {
-                                        "Živá notifikácia aktívna – ťuknutím zrušíš"
+                                        stringResource(R.string.cd_nowbar_active_tap_cancel)
                                     } else {
-                                        "Pripnúť do Now Bar"
+                                        stringResource(R.string.cd_nowbar_pin)
                                     },
                                     tint = if (isPinnedToNowBar) {
                                         MaterialTheme.colorScheme.onPrimary
@@ -2246,7 +2432,7 @@ fun FullscreenVectorTicketDialog(
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Text(
-                                            text = "ROZPIS CESTY",
+                                            text = stringResource(R.string.tickets_itinerary_upper),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary,
@@ -2305,7 +2491,7 @@ fun FullscreenVectorTicketDialog(
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "Zavrieť",
+                                contentDescription = stringResource(R.string.common_close),
                                 tint = MaterialTheme.colorScheme.onPrimary
                             )
                         }
@@ -2357,7 +2543,7 @@ fun FullscreenVectorTicketDialog(
                                 ) {
                                     Icon(
                                         Icons.Default.NotificationsActive,
-                                        contentDescription = "Živá notifikácia aktívna – ťuknutím zrušíš",
+                                        contentDescription = stringResource(R.string.cd_nowbar_active_tap_cancel),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -2370,7 +2556,7 @@ fun FullscreenVectorTicketDialog(
                                 ) {
                                     Icon(
                                         Icons.Outlined.Notifications,
-                                        contentDescription = "Pripnúť do Now Bar",
+                                        contentDescription = stringResource(R.string.cd_nowbar_pin),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -2383,7 +2569,7 @@ fun FullscreenVectorTicketDialog(
                                 ) {
                                     Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Rozpis cesty", maxLines = 1, softWrap = false)
+                                    Text(stringResource(R.string.tickets_itinerary), maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -2507,7 +2693,7 @@ private fun RailCardsStripSection(
             Box(modifier = Modifier.fillMaxWidth()) {
                 if (isOneUi) {
                     OneUiChipPill(
-                        label = "Pridať zákaznícky preukaz (ZSSK, konto, KLASIK)",
+                        label = stringResource(R.string.cards_add_cta_full),
                         leadingIcon = Icons.Default.Badge,
                         onClick = onAddCard
                     )
@@ -2517,13 +2703,14 @@ private fun RailCardsStripSection(
                         leadingIcon = {
                             Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
-                        label = { Text("Pridať zákaznícky preukaz") }
+                        label = { Text(stringResource(R.string.cards_add_cta_short)) }
                     )
                 }
             }
         } else {
+            val stripContext = LocalContext.current
             Text(
-                text = "Zákaznícke preukazy",
+                text = stringResource(R.string.cards_section_header),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2580,25 +2767,27 @@ private fun RailCardsStripSection(
                             )
                             Column {
                                 Text(
-                                    text = card.displayTitle(),
+                                    text = card.displayTitle(stripContext),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                val discLabel = card.discountCategory?.let { stringResource(it.labelRes) }
+                                val validUntilPrefix = stringResource(R.string.cards_valid_until_prefix)
                                 val sub = buildString {
                                     append(card.cardNumber)
-                                    card.discountCategory?.let { disc ->
+                                    if (discLabel != null) {
                                         append(" • ")
-                                        append(disc.labelSk)
+                                        append(discLabel)
                                     }
                                     if (card.validUntilDisplay.isNotBlank()) {
-                                        append(" • do ")
+                                        append(validUntilPrefix)
                                         append(card.validUntilDisplay)
                                     }
                                     if (expiry != null && expiry.state != RailCardExpiryState.VALID) {
                                         append(" • ")
-                                        append(expiry.shortLabelSk())
+                                        append(expiry.shortLabel(stripContext))
                                     }
                                 }
                                 Text(
@@ -2615,7 +2804,7 @@ private fun RailCardsStripSection(
                 item(key = "add_rail_card_pill") {
                     if (isOneUi) {
                         OneUiChipPill(
-                            label = "Pridať preukaz",
+                            label = stringResource(R.string.cards_add_short),
                             leadingIcon = Icons.Default.Add,
                             onClick = onAddCard
                         )
@@ -2625,7 +2814,7 @@ private fun RailCardsStripSection(
                             leadingIcon = {
                                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             },
-                            label = { Text("Pridať") }
+                            label = { Text(stringResource(R.string.common_add)) }
                         )
                     }
                 }
@@ -2693,10 +2882,10 @@ fun FullscreenRailCardDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Späť")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                     Text(
-                        text = card.displayTitle(),
+                        text = card.displayTitle(context),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -2704,10 +2893,10 @@ fun FullscreenRailCardDialog(
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
                     )
                     IconButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, contentDescription = "Upraviť preukaz")
+                        Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.cd_edit_card))
                     }
                     IconButton(onClick = onDelete) {
-                        Icon(Icons.Default.Delete, contentDescription = "Vymazať preukaz")
+                        Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.cd_delete_card))
                     }
                 }
 
@@ -2762,7 +2951,7 @@ fun FullscreenRailCardDialog(
                                 modifier = Modifier.size(48.dp)
                             )
                             Text(
-                                text = "Preukaz zákazníka ZSSK používa digitálne podpísaný Aztec kód, ktorý nemožno vygenerovať len z čísla. Načítaj ho zo screenshotu z appky IDeme vlakom alebo z PDF.",
+                                text = stringResource(R.string.cards_zssk_aztec_missing),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFF333333),
                                 textAlign = TextAlign.Center
@@ -2770,7 +2959,7 @@ fun FullscreenRailCardDialog(
                             Button(onClick = onEdit) {
                                 Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Importovať originálny Aztec")
+                                Text(stringResource(R.string.cards_import_aztec_btn))
                             }
                         } else {
                             Icon(
@@ -2782,7 +2971,7 @@ fun FullscreenRailCardDialog(
                         }
                         Text(
                             text = if (card.type == RailCardType.ZSSK_ACCOUNT) {
-                                "${card.cardNumber} (ZSSK konto)"
+                                stringResource(R.string.cards_account_suffix, card.cardNumber)
                             } else {
                                 card.cardNumber
                             },
@@ -2830,7 +3019,7 @@ fun FullscreenRailCardDialog(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = expiry.bannerLabelSk(card.displayTitle()),
+                                    text = expiry.bannerLabel(context, card.displayTitle(context)),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     color = if (isExpired) {
@@ -2843,22 +3032,22 @@ fun FullscreenRailCardDialog(
                         }
                         Spacer(Modifier.height(4.dp))
                     }
-                    DetailRow("Typ preukazu", card.type.labelSk)
+                    DetailRow(stringResource(R.string.cards_detail_type), stringResource(card.type.labelRes))
                     card.discountCategory?.let { disc ->
-                        DetailRow("Zľava ZSSK", disc.labelSk)
+                        DetailRow(stringResource(R.string.cards_detail_discount), stringResource(disc.labelRes))
                     }
                     if (card.holderName.isNotBlank()) {
-                        DetailRow("Držiteľ", card.holderName)
+                        DetailRow(stringResource(R.string.cards_detail_holder), card.holderName)
                     }
                     if (card.validUntilDisplay.isNotBlank()) {
-                        DetailRow("Platnosť do", card.validUntilDisplay)
+                        DetailRow(stringResource(R.string.tickets_detail_valid_to), card.validUntilDisplay)
                     }
-                    val physicalNote = if (card.type == RailCardType.ZSSK_ACCOUNT) {
+                    val physicalNoteRes = if (card.type == RailCardType.ZSSK_ACCOUNT) {
                         null
                     } else {
-                        card.discountCategory?.requiresPhysicalNfcOrCardNote ?: card.type.requiresPhysicalCardNote
+                        card.discountCategory?.noteRes ?: card.type.noteRes
                     }
-                    physicalNote?.let { note ->
+                    physicalNoteRes?.let { noteRes ->
                         Spacer(Modifier.height(4.dp))
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -2877,7 +3066,7 @@ fun FullscreenRailCardDialog(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = note,
+                                    text = stringResource(noteRes),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
@@ -2896,7 +3085,7 @@ fun FullscreenRailCardDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text("Otvoriť v RegioJet")
+                            Text(stringResource(R.string.cards_open_in_regiojet))
                         }
                     } else if (card.type in setOf(
                             RailCardType.ZSSK_FREE_100,
@@ -2916,7 +3105,7 @@ fun FullscreenRailCardDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text("Otvoriť v IDeme vlakom")
+                            Text(stringResource(R.string.cards_open_in_ideme_vlakom))
                         }
                     }
                 }
@@ -2938,6 +3127,7 @@ fun RailCardEditorSheet(
     onSave: (StoredRailCard) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
     val scope = rememberCoroutineScope()
     var selectedType by remember(initial) { mutableStateOf(initial?.type ?: RailCardType.ZSSK_FREE_100) }
@@ -2957,7 +3147,7 @@ fun RailCardEditorSheet(
     var aztecImportStatus by remember(initial) {
         mutableStateOf(
             if (initial?.hasImportedAztec == true) {
-                "Načítaný originálny Aztec (${initial.importedAztecSize} × ${initial.importedAztecSize} modulov)."
+                context.getString(R.string.cards_aztec_loaded_init, initial.importedAztecSize, initial.importedAztecSize)
             } else {
                 null
             }
@@ -3002,16 +3192,20 @@ fun RailCardEditorSheet(
                         quickAddedAccount = meta.accountNumber.trim() in existingAccountNumbers
                     }
                     aztecImportStatus = buildString {
-                        val codeKind = if (meta.suggestedType == RailCardType.REGIOJET_CREDIT) "QR kód" else "originálny Aztec"
-                        append("Načítaný $codeKind (${az.matrixSize} × ${az.matrixSize} modulov)")
+                        val codeKind = if (meta.suggestedType == RailCardType.REGIOJET_CREDIT) {
+                            context.getString(R.string.cards_code_kind_qr)
+                        } else {
+                            context.getString(R.string.cards_code_kind_aztec)
+                        }
+                        append(context.getString(R.string.cards_aztec_loaded_kind, codeKind, az.matrixSize, az.matrixSize))
                         if (meta.cardNumber.isNotBlank()) {
-                            append(" • preukaz ")
+                            append(context.getString(R.string.cards_aztec_loaded_pass_suffix))
                             append(meta.cardNumber)
                         }
                         append(".")
                     }
                 } else {
-                    aztecImportStatus = "V obrázku alebo PDF sa nenašiel čitateľný Aztec kód. Exportuj PDF kartičku zo ZSSK konta."
+                    aztecImportStatus = context.getString(R.string.cards_aztec_not_found)
                 }
             }
         }
@@ -3027,13 +3221,17 @@ fun RailCardEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (initial == null) "Pridať zákaznícky preukaz" else "Upraviť zákaznícky preukaz",
+                text = if (initial == null) {
+                    stringResource(R.string.cards_editor_add_title)
+                } else {
+                    stringResource(R.string.cards_editor_edit_title)
+                },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
 
             Text(
-                text = "Typ preukazu",
+                text = stringResource(R.string.cards_detail_type),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3049,24 +3247,25 @@ fun RailCardEditorSheet(
                             selectedType = t
                             if (initial == null) selectedFormat = t.defaultCodeFormat
                         },
-                        label = { Text(t.labelSk) }
+                        label = { Text(stringResource(t.labelRes)) }
                     )
                 }
             }
 
             if (selectedType != RailCardType.ZSSK_ACCOUNT && selectedType != RailCardType.REGIOJET_CREDIT) {
                 Text(
-                    text = "Zľava z ponuky ZSSK e-shopu (nepovinné)",
+                    text = stringResource(R.string.cards_editor_discount_optional),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val unsetDiscountLabel = stringResource(R.string.cards_editor_discount_unset)
                 OutlinedButton(
                     onClick = { discountMenuOpen = true },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = selectedDiscount?.labelSk ?: "Nezadaná",
+                        text = selectedDiscount?.let { stringResource(it.labelRes) } ?: unsetDiscountLabel,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -3077,7 +3276,7 @@ fun RailCardEditorSheet(
                     ZsskDiscountPickerDialog(
                         options = ZsskDiscountPreference.cardSelectableDiscounts(),
                         selected = selectedDiscount,
-                        unsetLabel = "Nezadaná",
+                        unsetLabel = unsetDiscountLabel,
                         onSelect = { chosen ->
                             selectedDiscount = chosen
                             discountMenuOpen = false
@@ -3102,9 +3301,9 @@ fun RailCardEditorSheet(
                         label = {
                             Text(
                                 text = if (discountAppliedToDefaults) {
-                                    "Nastavené pre ceny spojov a e-shop"
+                                    stringResource(R.string.cards_editor_discount_applied)
                                 } else {
-                                    "Použiť túto zľavu aj pre ceny a e-shop"
+                                    stringResource(R.string.cards_editor_discount_apply)
                                 },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -3114,12 +3313,12 @@ fun RailCardEditorSheet(
                 }
             }
 
-            val editorPhysicalNote = if (selectedType == RailCardType.ZSSK_ACCOUNT) {
+            val editorPhysicalNoteRes = if (selectedType == RailCardType.ZSSK_ACCOUNT) {
                 null
             } else {
-                selectedDiscount?.requiresPhysicalNfcOrCardNote ?: selectedType.requiresPhysicalCardNote
+                selectedDiscount?.noteRes ?: selectedType.noteRes
             }
-            editorPhysicalNote?.let { note ->
+            editorPhysicalNoteRes?.let { noteRes ->
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
@@ -3137,7 +3336,7 @@ fun RailCardEditorSheet(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = note,
+                            text = stringResource(noteRes),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -3147,7 +3346,7 @@ fun RailCardEditorSheet(
 
             if (suggestedCardIds.isNotEmpty() && initial == null) {
                 Text(
-                    text = "Nájdené z tvojich lístkov ZSSK",
+                    text = stringResource(R.string.cards_editor_found_in_tickets),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -3164,35 +3363,35 @@ fun RailCardEditorSheet(
             OutlinedTextField(
                 value = cardNumber,
                 onValueChange = { cardNumber = it },
-                label = { Text("Číslo preukazu / ID") },
+                label = { Text(stringResource(R.string.cards_editor_number_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = customLabel,
                 onValueChange = { customLabel = it },
-                label = { Text("Vlastný názov (nepovinné)") },
-                placeholder = { Text(selectedType.labelSk) },
+                label = { Text(stringResource(R.string.cards_editor_custom_name_label)) },
+                placeholder = { Text(stringResource(selectedType.labelRes)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = holderName,
                 onValueChange = { holderName = it },
-                label = { Text("Meno držiteľa (nepovinné)") },
+                label = { Text(stringResource(R.string.cards_editor_holder_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             OutlinedTextField(
                 value = validUntil,
                 onValueChange = { validUntil = it },
-                label = { Text("Platnosť do (napr. 31. 12. 2027)") },
+                label = { Text(stringResource(R.string.cards_editor_valid_until_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
 
             Text(
-                text = "Formát kódu pri kontrole",
+                text = stringResource(R.string.cards_editor_format_header),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3205,7 +3404,7 @@ fun RailCardEditorSheet(
                     FilterChip(
                         selected = selectedFormat == fmt,
                         onClick = { selectedFormat = fmt },
-                        label = { Text(fmt.labelSk) }
+                        label = { Text(stringResource(fmt.labelRes)) }
                     )
                 }
             }
@@ -3221,7 +3420,7 @@ fun RailCardEditorSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Preukaz zákazníka ZSSK používa statický podpísaný Aztec kód z exportovanej PDF kartičky (konto.zssk.sk). Čiarový kód (Code 128) patrí k ZSSK kontu na pokladňu.",
+                            text = stringResource(R.string.cards_editor_aztec_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3239,17 +3438,17 @@ fun RailCardEditorSheet(
                                     Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                                 Spacer(Modifier.width(6.dp))
-                                Text("Načítať z PDF kartičky / obrázka")
+                                Text(stringResource(R.string.cards_editor_load_pdf_img))
                             }
                             if (importedAztecSize > 0 && importedAztecBitsBase64.isNotBlank()) {
                                 TextButton(
                                     onClick = {
                                         importedAztecSize = 0
                                         importedAztecBitsBase64 = ""
-                                        aztecImportStatus = "Importovaný Aztec kód bol odstránený."
+                                        aztecImportStatus = context.getString(R.string.cards_editor_aztec_removed)
                                     }
                                 ) {
-                                    Text("Odstrániť kód")
+                                    Text(stringResource(R.string.cards_editor_remove_code))
                                 }
                             }
                         }
@@ -3270,11 +3469,11 @@ fun RailCardEditorSheet(
                                     leadingIcon = {
                                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                     },
-                                    label = { Text("Uložiť aj ZSSK konto ($detectedAccountNumber) ako Code 128") }
+                                    label = { Text(stringResource(R.string.cards_editor_quick_add_account, detectedAccountNumber)) }
                                 )
                             } else {
                                 Text(
-                                    text = "ZSSK konto $detectedAccountNumber je uložené ako čiarový kód.",
+                                    text = stringResource(R.string.cards_editor_account_saved, detectedAccountNumber),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -3292,7 +3491,7 @@ fun RailCardEditorSheet(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Zrušiť")
+                    Text(stringResource(R.string.common_cancel))
                 }
                 Button(
                     onClick = {
@@ -3323,7 +3522,7 @@ fun RailCardEditorSheet(
                     enabled = cardNumber.isNotBlank(),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Uložiť")
+                    Text(stringResource(R.string.common_save))
                 }
             }
             Spacer(Modifier.height(8.dp))

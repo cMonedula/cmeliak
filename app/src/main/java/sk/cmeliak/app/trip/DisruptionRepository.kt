@@ -1,6 +1,7 @@
 package sk.cmeliak.app.trip
 
 import android.content.Context
+import androidx.annotation.StringRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -8,6 +9,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import sk.cmeliak.app.R
+import sk.cmeliak.app.gtfs.AlightingConnectionsResolver
 import sk.cmeliak.app.gtfs.GtfsGraph
 import sk.cmeliak.app.gtfs.Journey
 import sk.cmeliak.app.gtfs.JourneyLeg
@@ -18,6 +21,7 @@ import sk.cmeliak.app.tickets.StoredTicket
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -29,7 +33,8 @@ enum class DisruptionSourceSlot(
     val label: String,
     val defaultEnabled: Boolean,
     val defaultUrl: String,
-    val isAlwaysSlovakia: Boolean = false
+    val isAlwaysSlovakia: Boolean = false,
+    @StringRes val labelRes: Int? = null
 ) {
     ZSSK(
         id = "zssk",
@@ -38,11 +43,20 @@ enum class DisruptionSourceSlot(
         defaultUrl = "https://mastodon.social/@zssk_mimoriadne.rss",
         isAlwaysSlovakia = true
     ),
+    ZSR_PLANNED(
+        id = "zsr_planned",
+        label = "ŽSR / ZSSK plán výluk",
+        defaultEnabled = true,
+        defaultUrl = "https://raw.githubusercontent.com/cMonedula/cmeliak/planned-closures/planned_closures.json",
+        isAlwaysSlovakia = true,
+        labelRes = R.string.disruption_src_zsr_planned
+    ),
     CD(
         id = "cd",
         label = "České dráhy (ČD)",
         defaultEnabled = true,
-        defaultUrl = "https://www.cd.cz/rss/omezeni.rss"
+        defaultUrl = "https://www.cd.cz/rss/omezeni.rss",
+        labelRes = R.string.disruption_src_cd
     ),
     REGIOJET(
         id = "regiojet",
@@ -66,8 +80,11 @@ enum class DisruptionSourceSlot(
         id = "custom",
         label = "Vlastný zdroj (hook)",
         defaultEnabled = false,
-        defaultUrl = ""
+        defaultUrl = "",
+        labelRes = R.string.disruption_src_custom
     );
+
+    fun localizedLabel(context: Context): String = labelRes?.let { context.getString(it) } ?: label
 
     companion object {
         fun fromId(id: String?): DisruptionSourceSlot? =
@@ -89,10 +106,17 @@ data class DisruptionSourceConfig(
 
 data class DisruptionSettings(
     val slovakiaOnly: Boolean = true,
+    val showMinorTrackClosures: Boolean = false,
     val sources: List<DisruptionSourceConfig> = DisruptionSourceSlot.entries.map { DisruptionSourceConfig(it) }
 ) {
     fun activeSources(): List<DisruptionSourceConfig> = sources.filter { it.validUrlOrNull() != null }
 }
+
+data class PlannedClosureWindow(
+    val dateYmd: String,
+    val startMin: Int,
+    val endMin: Int
+)
 
 enum class DisruptionSeverity {
     CANCELLED,
@@ -113,16 +137,46 @@ data class TrainDisruption(
     val severity: DisruptionSeverity,
     val link: String = "",
     val sourceId: String = DisruptionSourceSlot.ZSSK.id,
-    val sourceLabel: String = DisruptionSourceSlot.ZSSK.label
+    val sourceLabel: String = DisruptionSourceSlot.ZSSK.label,
+    val isPlannedClosure: Boolean = false,
+    val isMinorTrackWork: Boolean = false,
+    val affectedEndpoints: List<String> = emptyList(),
+    val activeWindows: List<PlannedClosureWindow> = emptyList(),
+    val validFromEpochMs: Long? = null,
+    val validUntilEpochMs: Long? = null
 ) {
-    fun shortBadge(): String = when (severity) {
-        DisruptionSeverity.CANCELLED -> "Odrieknutý / prerušené"
-        DisruptionSeverity.NAD -> "Náhradná doprava (NAD)"
-        DisruptionSeverity.COACH_ORDER -> "Zmena radenia"
-        DisruptionSeverity.DELAY -> if (delayMinutes != null) "Meškanie ~$delayMinutes min" else "Meškanie"
-        DisruptionSeverity.RESOLVED -> "Podľa CP / obnovené"
-        DisruptionSeverity.INFO -> "Mimoriadnosť"
+    fun shortBadge(): String = when {
+        isPlannedClosure && isMinorTrackWork -> "Práce na jednej koľaji"
+        isPlannedClosure && severity == DisruptionSeverity.CANCELLED -> "Plánovaná výluka (neprejazdné)"
+        isPlannedClosure && severity == DisruptionSeverity.NAD -> "Plánovaná výluka (NAD)"
+        isPlannedClosure && severity == DisruptionSeverity.INFO -> "Plánovaná výluka"
+        severity == DisruptionSeverity.CANCELLED -> "Odrieknutý / prerušené"
+        severity == DisruptionSeverity.NAD -> "Náhradná doprava (NAD)"
+        severity == DisruptionSeverity.COACH_ORDER -> "Zmena radenia"
+        severity == DisruptionSeverity.DELAY -> if (delayMinutes != null) "Meškanie ~$delayMinutes min" else "Meškanie"
+        severity == DisruptionSeverity.RESOLVED -> "Podľa CP / obnovené"
+        else -> "Mimoriadnosť"
     }
+
+    fun shortBadge(context: Context): String = when {
+        isPlannedClosure && isMinorTrackWork -> context.getString(R.string.disruption_badge_single_track)
+        isPlannedClosure && severity == DisruptionSeverity.CANCELLED -> context.getString(R.string.disruption_badge_planned_cancelled)
+        isPlannedClosure && severity == DisruptionSeverity.NAD -> context.getString(R.string.disruption_badge_planned_nad)
+        isPlannedClosure && severity == DisruptionSeverity.INFO -> context.getString(R.string.disruption_badge_planned_info)
+        severity == DisruptionSeverity.CANCELLED -> context.getString(R.string.disruption_badge_cancelled)
+        severity == DisruptionSeverity.NAD -> context.getString(R.string.disruption_badge_nad)
+        severity == DisruptionSeverity.COACH_ORDER -> context.getString(R.string.disruption_badge_coach_order)
+        severity == DisruptionSeverity.DELAY -> if (delayMinutes != null) {
+            context.getString(R.string.disruption_badge_delay_min, delayMinutes)
+        } else {
+            context.getString(R.string.disruption_badge_delay)
+        }
+        severity == DisruptionSeverity.RESOLVED -> context.getString(R.string.disruption_badge_resolved)
+        else -> context.getString(R.string.disruption_badge_info)
+    }
+
+    fun localizedSourceLabel(context: Context): String =
+        DisruptionSourceSlot.fromId(sourceId)?.localizedLabel(context) ?: sourceLabel
 }
 
 object DisruptionParser {
@@ -212,6 +266,24 @@ object DisruptionParser {
                 runCatching { DisruptionSeverity.valueOf(s.uppercase(Locale.ROOT)) }.getOrNull()
             } ?: auto.severity
             val customLabel = obj.optString("carrier").ifBlank { obj.optString("source") }
+            val endpoints = obj.optJSONArray("endpoints")?.let { ea ->
+                (0 until ea.length()).mapNotNull { idx -> ea.optString(idx).trim().takeIf { it.isNotEmpty() } }
+            }.orEmpty()
+            val windows = obj.optJSONArray("windows")?.let { wa ->
+                (0 until wa.length()).mapNotNull { idx ->
+                    val wo = wa.optJSONObject(idx) ?: return@mapNotNull null
+                    val dYmd = wo.optString("date", "").trim()
+                    if (dYmd.length != 10) return@mapNotNull null
+                    val sMin = wo.optInt("startMin", 0).coerceIn(0, 1440)
+                    val eMin = wo.optInt("endMin", 1440).coerceIn(sMin, 1440)
+                    PlannedClosureWindow(dateYmd = dYmd, startMin = sMin, endMin = eMin)
+                }
+            }.orEmpty()
+            val validFromMs = if (obj.has("validFromMs") && !obj.isNull("validFromMs")) obj.optLong("validFromMs") else null
+            val validUntilMs = if (obj.has("validUntilMs") && !obj.isNull("validUntilMs")) obj.optLong("validUntilMs") else null
+            val plannedFlag = obj.optBoolean("planned", false) ||
+                (sourceSlot == DisruptionSourceSlot.ZSR_PLANNED && (windows.isNotEmpty() || validFromMs != null))
+            val minorTrackWork = obj.optBoolean("minorTrackWork", false)
 
             out.add(
                 auto.copy(
@@ -219,7 +291,13 @@ object DisruptionParser {
                     trainNumbers = preNumbers.ifEmpty { auto.trainNumbers },
                     delayMinutes = preDelay,
                     severity = preSeverity,
-                    sourceLabel = customLabel.ifBlank { auto.sourceLabel }
+                    sourceLabel = customLabel.ifBlank { auto.sourceLabel },
+                    isPlannedClosure = plannedFlag,
+                    isMinorTrackWork = minorTrackWork,
+                    affectedEndpoints = endpoints,
+                    activeWindows = windows,
+                    validFromEpochMs = validFromMs,
+                    validUntilEpochMs = validUntilMs
                 )
             )
         }
@@ -549,6 +627,8 @@ object DisruptionMatcher {
         }
     }
 
+    private val SK_ZONE: ZoneId = ZoneId.of("Europe/Bratislava")
+
     fun matchForJourney(journey: Journey, disruptions: List<TrainDisruption>, nowMs: Long = System.currentTimeMillis()): List<TrainDisruption> {
         if (disruptions.isEmpty()) return emptyList()
         val trainLegs = journey.legs.filterIsInstance<JourneyLeg.TrainLeg>()
@@ -561,7 +641,21 @@ object DisruptionMatcher {
         val stopAndHeadsignTokens = (trainLegs.flatMap { leg ->
             listOf(leg.fromStop.name, leg.toStop.name) + leg.intermediateStops.map { it.stop.name } + listOf(leg.trip.headsign)
         }).map { normalizeSk(it) }.filter { it.length >= 4 }.toSet()
-        return match(numbers, labels, stopAndHeadsignTokens, disruptions, nowMs)
+        val dayStartZdt = journey.date.atStartOfDay(SK_ZONE)
+        val tripStartMs = dayStartZdt.plusSeconds(journey.depSec.toLong()).toInstant().toEpochMilli()
+        val tripEndMs = dayStartZdt.plusSeconds(journey.arrSec.toLong()).toInstant().toEpochMilli()
+        return match(
+            trainNumbers = numbers,
+            trainLabels = labels,
+            normalizedStops = stopAndHeadsignTokens,
+            disruptions = disruptions,
+            nowMs = nowMs,
+            tripDate = journey.date,
+            tripStartMin = journey.depSec / 60,
+            tripEndMin = journey.arrSec / 60,
+            tripStartMs = tripStartMs,
+            tripEndMs = tripEndMs
+        )
     }
 
     fun matchForTicket(ticket: StoredTicket, disruptions: List<TrainDisruption>, nowMs: Long = System.currentTimeMillis()): List<TrainDisruption> {
@@ -573,10 +667,41 @@ object DisruptionMatcher {
                 "${m.groupValues[1].uppercase(Locale.ROOT)} ${m.groupValues[2]}"
             }.toList()
         }.toSet()
+        val frozenStopNames = ticket.frozenRoute?.legs?.flatMap { leg -> leg.stops.map { it.name } }.orEmpty()
         val stopNames = (listOf(ticket.origin, ticket.destination) +
-            ticket.legs.flatMap { listOf(it.from, it.to) })
+            ticket.legs.flatMap { listOf(it.from, it.to) } +
+            frozenStopNames)
             .map { normalizeSk(it) }.filter { it.length >= 4 }.toSet()
-        return match(numbers, labels, stopNames, disruptions, nowMs)
+
+        var tripDate: LocalDate? = null
+        var tripStartMin: Int? = null
+        var tripEndMin: Int? = null
+        var tripStartMs: Long? = null
+        var tripEndMs: Long? = null
+        if (ticket.departureEpochMillis > 0L) {
+            val startZdt = Instant.ofEpochMilli(ticket.departureEpochMillis).atZone(SK_ZONE)
+            val d = startZdt.toLocalDate()
+            tripDate = d
+            tripStartMin = startZdt.hour * 60 + startZdt.minute
+            tripStartMs = ticket.departureEpochMillis
+            if (ticket.arrivalEpochMillis > ticket.departureEpochMillis) {
+                val dayStartMs = d.atStartOfDay(SK_ZONE).toInstant().toEpochMilli()
+                tripEndMin = ((ticket.arrivalEpochMillis - dayStartMs) / 60_000L).toInt()
+                tripEndMs = ticket.arrivalEpochMillis
+            }
+        }
+        return match(
+            trainNumbers = numbers,
+            trainLabels = labels,
+            normalizedStops = stopNames,
+            disruptions = disruptions,
+            nowMs = nowMs,
+            tripDate = tripDate,
+            tripStartMin = tripStartMin,
+            tripEndMin = tripEndMin,
+            tripStartMs = tripStartMs,
+            tripEndMs = tripEndMs
+        )
     }
 
     /**
@@ -642,16 +767,73 @@ object DisruptionMatcher {
             "${m.groupValues[1].uppercase(Locale.ROOT)} ${m.groupValues[2]}"
         }.toSet()
 
+    internal fun overlapsPlannedWindow(
+        d: TrainDisruption,
+        tripDate: LocalDate?,
+        tripStartMin: Int?,
+        tripEndMin: Int?,
+        tripStartMs: Long?,
+        tripEndMs: Long?,
+        nowMs: Long
+    ): Boolean {
+        if (!d.isPlannedClosure) return true
+        if (d.activeWindows.isNotEmpty()) {
+            if (tripDate != null) {
+                val dateStr = tripDate.toString()
+                val nextDateStr = tripDate.plusDays(1).toString()
+                return d.activeWindows.any { w ->
+                    when {
+                        w.dateYmd == dateStr -> {
+                            if (tripStartMin != null && tripEndMin != null) {
+                                tripStartMin <= w.endMin && tripEndMin.coerceAtMost(1440) >= w.startMin
+                            } else {
+                                true
+                            }
+                        }
+                        tripEndMin != null && tripEndMin > 1440 && w.dateYmd == nextDateStr -> {
+                            0 <= w.endMin && (tripEndMin - 1440) >= w.startMin
+                        }
+                        else -> false
+                    }
+                }
+            }
+            val todayStr = Instant.ofEpochMilli(nowMs).atZone(SK_ZONE).toLocalDate().toString()
+            return d.activeWindows.any { it.dateYmd >= todayStr }
+        }
+        val fromMs = d.validFromEpochMs
+        val untilMs = d.validUntilEpochMs
+        if (fromMs != null && untilMs != null) {
+            if (tripStartMs != null && tripStartMs > 0L) {
+                val effectiveEndMs = maxOf(tripStartMs, tripEndMs ?: tripStartMs)
+                return tripStartMs <= untilMs && effectiveEndMs >= fromMs
+            }
+            return untilMs >= nowMs
+        }
+        return true
+    }
+
     internal fun match(
         trainNumbers: Set<String>,
         trainLabels: Set<String>,
         normalizedStops: Set<String>,
         disruptions: List<TrainDisruption>,
-        nowMs: Long
+        nowMs: Long,
+        tripDate: LocalDate? = null,
+        tripStartMin: Int? = null,
+        tripEndMin: Int? = null,
+        tripStartMs: Long? = null,
+        tripEndMs: Long? = null
     ): List<TrainDisruption> {
         val cutoffMs = nowMs - 6 * 60 * 60_000L
         return disruptions.filter { d ->
-            if (d.publishedEpochMs < cutoffMs) return@filter false
+            if (d.isPlannedClosure) {
+                if (!overlapsPlannedWindow(d, tripDate, tripStartMin, tripEndMin, tripStartMs, tripEndMs, nowMs)) {
+                    return@filter false
+                }
+            } else if (d.publishedEpochMs < cutoffMs) {
+                return@filter false
+            }
+
             if (d.trainNumbers.isNotEmpty()) {
                 val dLabels = d.trainLabels.map { it.uppercase(Locale.ROOT).replace(Regex("""\s+"""), " ").trim() }.toSet()
                 return@filter if (dLabels.isNotEmpty() && trainLabels.isNotEmpty()) {
@@ -660,8 +842,17 @@ object DisruptionMatcher {
                     d.trainNumbers.any { it in trainNumbers }
                 }
             }
-            if (d.severity in setOf(DisruptionSeverity.NAD, DisruptionSeverity.CANCELLED)) {
-                val sections = extractAffectedSections(d.text)
+
+            val allowSectionMatch = d.severity in setOf(DisruptionSeverity.NAD, DisruptionSeverity.CANCELLED) ||
+                (d.isPlannedClosure && d.severity == DisruptionSeverity.INFO)
+            if (allowSectionMatch) {
+                val explicitSections = if (d.affectedEndpoints.isNotEmpty()) {
+                    val normEps = d.affectedEndpoints.map(::normalizeSk).filter { it.length >= 3 }
+                    if (normEps.isNotEmpty()) {
+                        listOf(AffectedSection(normEps.joinToString(" - "), normEps))
+                    } else emptyList()
+                } else emptyList()
+                val sections = explicitSections.ifEmpty { extractAffectedSections(d.text) }
                 if (sections.isNotEmpty()) {
                     return@filter sections.any { section -> sectionMatchesRoute(section, normalizedStops) }
                 }
@@ -687,7 +878,8 @@ enum class StopSegmentDisruptionKind {
     NAD,
     CANCELLED,
     COACH_ORDER,
-    DELAY
+    DELAY,
+    PLANNED_INFO
 }
 
 data class LegDisruptionOverlay(
@@ -705,20 +897,40 @@ object DisruptionTimelineAnalyzer {
         stopNames: List<String>,
         activeStopIndices: Set<Int>,
         allDisruptions: List<TrainDisruption>,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        tripDate: LocalDate? = null,
+        depTime: String = "",
+        arrTime: String = "",
+        context: Context? = null
     ): LegDisruptionOverlay? {
         if (allDisruptions.isEmpty()) return null
         val numbers = DisruptionMatcher.extractTrainNumbers(legTrainCode)
         val codes = DisruptionMatcher.extractTrainCodes(legTrainCode)
         val normStops = stopNames.map(::normalizeSk).filter { it.length >= 4 }.toSet()
 
+        val depSec = AlightingConnectionsResolver.parseTimeToSeconds(depTime)
+        val arrSec = AlightingConnectionsResolver.parseTimeToSeconds(arrTime)
+        val tripStartMin = depSec?.div(60)
+        val tripEndMin = if (depSec != null && arrSec != null) {
+            val adjArrSec = if (arrSec < depSec) arrSec + 86_400 else arrSec
+            adjArrSec / 60
+        } else {
+            arrSec?.div(60)
+        }
+
         val matched = DisruptionMatcher.match(
             trainNumbers = numbers,
             trainLabels = codes,
             normalizedStops = normStops,
             disruptions = allDisruptions,
-            nowMs = nowMs
-        ).filter { it.severity != DisruptionSeverity.RESOLVED && it.severity != DisruptionSeverity.INFO }
+            nowMs = nowMs,
+            tripDate = tripDate,
+            tripStartMin = tripStartMin,
+            tripEndMin = tripEndMin
+        ).filter {
+            it.severity != DisruptionSeverity.RESOLVED &&
+                (it.severity != DisruptionSeverity.INFO || it.isPlannedClosure)
+        }
 
         if (matched.isEmpty()) return null
 
@@ -726,14 +938,26 @@ object DisruptionTimelineAnalyzer {
             matched.any { it.severity == DisruptionSeverity.CANCELLED } -> StopSegmentDisruptionKind.CANCELLED
             matched.any { it.severity == DisruptionSeverity.NAD } -> StopSegmentDisruptionKind.NAD
             matched.any { it.severity == DisruptionSeverity.COACH_ORDER } -> StopSegmentDisruptionKind.COACH_ORDER
-            else -> StopSegmentDisruptionKind.DELAY
+            matched.any { it.severity == DisruptionSeverity.DELAY } -> StopSegmentDisruptionKind.DELAY
+            else -> StopSegmentDisruptionKind.PLANNED_INFO
         }
 
         val normStopList = stopNames.map(::normalizeSk)
         val affected = LinkedHashSet<Int>()
         for (d in matched) {
-            if (d.severity != DisruptionSeverity.NAD && d.severity != DisruptionSeverity.CANCELLED) continue
-            val sections = DisruptionMatcher.extractAffectedSections(d.text)
+            if (d.severity != DisruptionSeverity.NAD &&
+                d.severity != DisruptionSeverity.CANCELLED &&
+                !(d.isPlannedClosure && d.severity == DisruptionSeverity.INFO)
+            ) {
+                continue
+            }
+            val explicitSections = if (d.affectedEndpoints.isNotEmpty()) {
+                val normEps = d.affectedEndpoints.map(::normalizeSk).filter { it.length >= 3 }
+                if (normEps.isNotEmpty()) {
+                    listOf(DisruptionMatcher.AffectedSection(normEps.joinToString(" - "), normEps))
+                } else emptyList()
+            } else emptyList()
+            val sections = explicitSections.ifEmpty { DisruptionMatcher.extractAffectedSections(d.text) }
             for (sec in sections) {
                 val matchedIndices = sec.endpoints.mapNotNull { ep ->
                     val idx = normStopList.indexOfFirst { st ->
@@ -756,6 +980,7 @@ object DisruptionTimelineAnalyzer {
             StopSegmentDisruptionKind.CANCELLED -> matched.first { it.severity == DisruptionSeverity.CANCELLED }
             StopSegmentDisruptionKind.NAD -> matched.first { it.severity == DisruptionSeverity.NAD }
             StopSegmentDisruptionKind.COACH_ORDER -> matched.first { it.severity == DisruptionSeverity.COACH_ORDER }
+            StopSegmentDisruptionKind.DELAY -> matched.first { it.severity == DisruptionSeverity.DELAY }
             else -> matched.first()
         }
 
@@ -764,9 +989,212 @@ object DisruptionTimelineAnalyzer {
             primaryKind = primary,
             affectedStopIndices = finalAffected,
             delayMinutes = topDelay,
-            summaryBadge = topMatch.shortBadge()
+            summaryBadge = context?.let { topMatch.shortBadge(it) } ?: topMatch.shortBadge()
         )
     }
+}
+
+fun formatTrainLabelForDisplay(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return trimmed
+    val match = TRAIN_DISPLAY_REGEX.matchEntire(trimmed) ?: return trimmed
+    val catUpper = match.groupValues[1].uppercase(Locale.ROOT)
+    val rest = match.groupValues[2]
+    val cat = when (catUpper) {
+        "OS" -> "Os"
+        "EX" -> "Ex"
+        "ZR" -> "Zr"
+        else -> catUpper
+    }
+    return "$cat $rest"
+}
+
+private val TRAIN_DISPLAY_REGEX =
+    Regex("""^\s*(Os|R|REX|Ex|EC|IC|EN|SC|RR|Zr|RJ|LE|RJX|NJ)\s+(\d+.*)\s*$""", RegexOption.IGNORE_CASE)
+
+fun formatDisruptionSectionTitle(disruption: TrainDisruption): String? =
+    disruption.affectedEndpoints
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" – ")
+
+private val PLANNED_PREFIX_REGEX =
+    Regex("""^Plánovaná výluka\s+.+?\(\d{1,2}\.\s*\d{1,2}\.\s*\d{4}[^)]*\)\.\s*""", RegexOption.IGNORE_CASE)
+private val ZSSK_BANNER_HEAD_REGEX =
+    Regex(
+        """^(?:NÁSTUP A VÝSTUP NA OPAČNEJ STRANE|NÁHRADNÁ AUTOBUSOVÁ DOPRAVA|ZMENA ORGANIZÁCIE (?:\s*OSOBNEJ )?DOPRAVY)\s+.+?(?=(?:Pre spoľahlivejšiu|V dôsledku|Z prevádzkových|V čase|Dňa\b|$))""",
+        RegexOption.IGNORE_CASE
+    )
+private val ZSSK_PR_BOILERPLATE_REGEX =
+    Regex(
+        """Pre spoľahlivejšiu a bezpečnejšiu (?:železničnú )?dopravu bude na trati .*?(?:prebiehať|pokračovať) úprava infraštruktúry\.\s*""",
+        RegexOption.IGNORE_CASE
+    )
+private val ZSSK_DANGLING_TABLES_REGEX =
+    Regex(
+        """\b(?:Vlaky,\s*ktoré budú (?:nahradené(?:\s+NAD)?|odrieknuté)|Zastávky NAD|Cestovný poriadok NAD)\s*:.*$""",
+        RegexOption.IGNORE_CASE
+    )
+private val ZSSK_APOLOGY_REGEX =
+    Regex("""\s*Za zníženie komfortu pri cestovaní[^.]*\.?\s*$""", RegexOption.IGNORE_CASE)
+private val COLON_BULLET_REGEX = Regex(""":\s*[·•]\s*""")
+private val INLINE_BULLET_REGEX = Regex("""\s*[·•]\s*""")
+private val HOD_TIME_REGEX = Regex("""\b(\d{1,2}:\d{2})\s*hod\.?""", RegexOption.IGNORE_CASE)
+
+private fun expandLegacyZsrJargon(text: String): String {
+    var out = text
+    out = Regex("""\bKRV\b""").replace(out, "Komplexná rekonštrukcia výhybiek")
+    out = Regex("""\bKRŽZ\b""").replace(out, "Komplexná rekonštrukcia železničného zvršku")
+    out = Regex("""\bKRTV\b""").replace(out, "Komplexná rekonštrukcia trakčného vedenia")
+    out = Regex("""\bÚ TV\b""").replace(out, "Údržba trakčného vedenia")
+    out = Regex("""\bopatr\.?\s*v\s+OsD\b""", RegexOption.IGNORE_CASE).replace(out, "opatrenia v osobnej doprave")
+    return out
+}
+
+fun formatDisruptionBodyForDisplay(
+    disruption: TrainDisruption,
+    includeSectionPrefix: Boolean = false
+): String {
+    val raw = disruption.text.trim()
+    if (!disruption.isPlannedClosure || raw.isEmpty()) return raw
+
+    var cleaned = raw
+    if (disruption.affectedEndpoints.isNotEmpty()) {
+        cleaned = PLANNED_PREFIX_REGEX.replace(cleaned, "").trim()
+    }
+    cleaned = ZSSK_DANGLING_TABLES_REGEX.replace(cleaned, "").trim()
+    cleaned = ZSSK_APOLOGY_REGEX.replace(cleaned, "").trim()
+    val withoutBanner = ZSSK_BANNER_HEAD_REGEX.replace(cleaned, "").trim()
+    if (withoutBanner.isNotEmpty()) {
+        cleaned = withoutBanner
+    }
+    val withoutPr = ZSSK_PR_BOILERPLATE_REGEX.replace(cleaned, "").trim()
+    if (withoutPr.isNotEmpty()) {
+        cleaned = withoutPr
+    }
+    cleaned = COLON_BULLET_REGEX.replace(cleaned, " ")
+    cleaned = INLINE_BULLET_REGEX.replace(cleaned, ", ")
+    cleaned = HOD_TIME_REGEX.replace(cleaned, "$1")
+    cleaned = expandLegacyZsrJargon(cleaned)
+    cleaned = Regex("""\s+""").replace(cleaned, " ").replace(Regex("""\s+([,.;:])"""), "$1").trim()
+    if (cleaned.isEmpty()) {
+        cleaned = raw
+    }
+
+    if (includeSectionPrefix) {
+        val section = formatDisruptionSectionTitle(disruption)
+        if (!section.isNullOrBlank()) {
+            val normClean = normalizeSk(cleaned)
+            val normSection = normalizeSk(section)
+            if (!normClean.startsWith(normSection)) {
+                return "$section: $cleaned"
+            }
+        }
+    }
+    return cleaned
+}
+
+private fun formatPlannedClosureWindowInternal(
+    disruption: TrainDisruption,
+    allDayLabel: String,
+    nowMs: Long,
+    zoneId: ZoneId
+): String {
+    if (!disruption.isPlannedClosure) {
+        return formatDisruptionTimestampSk(disruption.publishedEpochMs, nowMs, zoneId)
+    }
+
+    val sortedWindows = disruption.activeWindows.sortedBy { it.dateYmd }
+    val fromMs = disruption.validFromEpochMs
+    val untilMs = disruption.validUntilEpochMs
+
+    var d1: LocalDate? = null
+    var d2: LocalDate? = null
+    var sMin = 0
+    var eMin = 1440
+
+    if (fromMs != null && fromMs > 0L && untilMs != null && untilMs >= fromMs) {
+        val z1 = Instant.ofEpochMilli(fromMs).atZone(zoneId)
+        val z2Raw = Instant.ofEpochMilli(untilMs).atZone(zoneId)
+        val z2Adj = if (untilMs > fromMs && z2Raw.hour == 0 && z2Raw.minute == 0 && z2Raw.second == 0) {
+            z2Raw.minusSeconds(1)
+        } else {
+            z2Raw
+        }
+        d1 = z1.toLocalDate()
+        d2 = z2Adj.toLocalDate()
+        sMin = z1.hour * 60 + z1.minute
+        eMin = if (untilMs > fromMs && z2Raw.hour == 0 && z2Raw.minute == 0 && z2Raw.second == 0) {
+            1440
+        } else {
+            z2Raw.hour * 60 + z2Raw.minute
+        }
+    }
+
+    if (sortedWindows.isNotEmpty()) {
+        val first = sortedWindows.first()
+        val last = sortedWindows.last()
+        if (d1 == null || d2 == null) {
+            d1 = runCatching { LocalDate.parse(first.dateYmd) }.getOrNull()
+            d2 = runCatching { LocalDate.parse(last.dateYmd) }.getOrNull()
+        }
+        sMin = first.startMin
+        eMin = if (sortedWindows.size == 1) first.endMin else last.endMin
+    }
+
+    if (d1 != null && d2 != null) {
+        val datePart = when {
+            d1 == d2 -> "${d1.dayOfMonth}. ${d1.monthValue}. ${d1.year}"
+            d1.year == d2.year -> "${d1.dayOfMonth}. ${d1.monthValue}. – ${d2.dayOfMonth}. ${d2.monthValue}. ${d2.year}"
+            else -> "${d1.dayOfMonth}. ${d1.monthValue}. ${d1.year} – ${d2.dayOfMonth}. ${d2.monthValue}. ${d2.year}"
+        }
+        val isAllDay = sMin == 0 && eMin >= 1439
+        return when {
+            !isAllDay -> {
+                val sStr = String.format(Locale.US, "%02d:%02d", sMin / 60, sMin % 60)
+                val eStr = if (eMin >= 1440) "24:00" else String.format(Locale.US, "%02d:%02d", eMin / 60, eMin % 60)
+                "$datePart • $sStr – $eStr"
+            }
+            d1 == d2 -> "$datePart • $allDayLabel"
+            else -> datePart
+        }
+    }
+
+    if (fromMs != null && fromMs > 0L) {
+        val zdt = Instant.ofEpochMilli(fromMs).atZone(zoneId)
+        val timeStr = zdt.format(DateTimeFormatter.ofPattern("HH:mm"))
+        return "${zdt.dayOfMonth}. ${zdt.monthValue}. ${zdt.year} • $timeStr"
+    }
+    return formatDisruptionTimestampSk(disruption.publishedEpochMs, nowMs, zoneId)
+}
+
+fun formatDisruptionScheduleOrTimestampSk(
+    disruption: TrainDisruption,
+    nowMs: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = ZoneId.of("Europe/Bratislava")
+): String = formatPlannedClosureWindowInternal(
+    disruption = disruption,
+    allDayLabel = "celodenne",
+    nowMs = nowMs,
+    zoneId = zoneId
+)
+
+fun formatPlannedClosureWindow(
+    context: Context,
+    disruption: TrainDisruption,
+    nowMs: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = ZoneId.of("Europe/Bratislava")
+): String {
+    if (!disruption.isPlannedClosure) {
+        return formatDisruptionTimestamp(context, disruption.publishedEpochMs, nowMs, zoneId)
+    }
+    return formatPlannedClosureWindowInternal(
+        disruption = disruption,
+        allDayLabel = context.getString(R.string.disruption_all_day),
+        nowMs = nowMs,
+        zoneId = zoneId
+    )
 }
 
 fun formatDisruptionTimestampSk(
@@ -786,23 +1214,47 @@ fun formatDisruptionTimestampSk(
     }
 }
 
+fun formatDisruptionTimestamp(
+    context: Context,
+    epochMs: Long,
+    nowMs: Long = System.currentTimeMillis(),
+    zoneId: ZoneId = ZoneId.of("Europe/Bratislava")
+): String {
+    if (epochMs <= 0L) return ""
+    val zdt = Instant.ofEpochMilli(epochMs).atZone(zoneId)
+    val timeStr = zdt.format(DateTimeFormatter.ofPattern("HH:mm"))
+    val diffMin = ((nowMs - epochMs) / 60_000L).coerceAtLeast(0L)
+    return when {
+        diffMin < 1L -> context.getString(R.string.disruption_time_now, timeStr)
+        diffMin < 60L -> context.getString(R.string.disruption_time_min_ago, diffMin.toInt(), timeStr)
+        diffMin < 24L * 60L -> context.getString(R.string.disruption_time_hours_ago, (diffMin / 60L).toInt(), timeStr)
+        else -> "${zdt.dayOfMonth}. ${zdt.monthValue}. $timeStr"
+    }
+}
+
 class DisruptionRepository(private val appContext: Context) {
 
     fun loadSettings(): DisruptionSettings {
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val skOnly = prefs.getBoolean(KEY_SK_ONLY, true)
+        val showMinor = prefs.getBoolean(KEY_SHOW_MINOR_TRACK_CLOSURES, false)
         val sources = DisruptionSourceSlot.entries.map { slot ->
             val enabled = prefs.getBoolean("src_${slot.id}_enabled", slot.defaultEnabled)
             val savedUrl = prefs.getString("src_${slot.id}_url", null)
             val url = if (savedUrl.isNullOrBlank() && slot.defaultUrl.isNotBlank()) slot.defaultUrl else savedUrl.orEmpty()
             DisruptionSourceConfig(slot = slot, enabled = enabled, url = url)
         }
-        return DisruptionSettings(slovakiaOnly = skOnly, sources = sources)
+        return DisruptionSettings(
+            slovakiaOnly = skOnly,
+            showMinorTrackClosures = showMinor,
+            sources = sources
+        )
     }
 
     fun saveSettings(settings: DisruptionSettings) {
         val ed = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         ed.putBoolean(KEY_SK_ONLY, settings.slovakiaOnly)
+        ed.putBoolean(KEY_SHOW_MINOR_TRACK_CLOSURES, settings.showMinorTrackClosures)
         for (src in settings.sources) {
             ed.putBoolean("src_${src.slot.id}_enabled", src.enabled)
             ed.putString("src_${src.slot.id}_url", src.url.trim())
@@ -836,6 +1288,10 @@ class DisruptionRepository(private val appContext: Context) {
                 }.awaitAll().flatten()
             }
                 .distinctBy { it.id }
+                .filter { d ->
+                    (!d.isMinorTrackWork || settings.showMinorTrackClosures) &&
+                        !isPlannedClosureExpired(d, now)
+                }
                 .sortedByDescending { it.publishedEpochMs }
 
             val finalItems = if (settings.slovakiaOnly) {
@@ -848,6 +1304,19 @@ class DisruptionRepository(private val appContext: Context) {
             lastFetchMs = now
             finalItems
         }
+
+    private fun isPlannedClosureExpired(d: TrainDisruption, nowMs: Long): Boolean {
+        if (!d.isPlannedClosure) return false
+        val until = d.validUntilEpochMs
+        if (until != null && until > 0L) {
+            return until < nowMs - 60 * 60_000L
+        }
+        if (d.activeWindows.isNotEmpty()) {
+            val todayStr = Instant.ofEpochMilli(nowMs).atZone(ZoneId.of("Europe/Bratislava")).toLocalDate().toString()
+            return d.activeWindows.none { it.dateYmd >= todayStr }
+        }
+        return false
+    }
 
     private fun fetchSingle(url: String, slot: DisruptionSourceSlot): List<TrainDisruption> = runCatching {
         val conn = BoundedIo.openValidatedHttpsConnection(
@@ -871,6 +1340,7 @@ class DisruptionRepository(private val appContext: Context) {
     companion object {
         private const val PREFS = "cmeliak_disruption_prefs_v2"
         private const val KEY_SK_ONLY = "slovakia_only"
+        private const val KEY_SHOW_MINOR_TRACK_CLOSURES = "show_minor_track_closures"
         private const val CACHE_TTL_MS = 3 * 60_000L
         private const val MAX_FEED_BYTES = 5 * 1024 * 1024
         @Volatile

@@ -38,9 +38,9 @@ class RouteBannerCatalogTest {
     )
 
     @Test
-    fun `catalog contains 24 unique banners covering all three main seasons`() {
+    fun `catalog contains 33 unique banners covering all three main seasons`() {
         val entries = RouteBannerCatalog.entries
-        assertEquals(24, entries.size)
+        assertEquals(33, entries.size)
         assertEquals(entries.size, entries.map { it.id }.distinct().size)
         assertEquals(entries.size, entries.map { it.drawableRes }.distinct().size)
         val seasons = entries.map { it.season }.toSet()
@@ -78,7 +78,7 @@ class RouteBannerCatalogTest {
     }
 
     @Test
-    fun `24-banner bank selects seasonal matches while rotating distinct routes`() {
+    fun `33-banner bank selects seasonal matches while rotating distinct routes`() {
         val winterPicks = (1..20).map { i ->
             RouteBannerCatalog.selectBanner(
                 sampleModel(

@@ -1,64 +1,60 @@
 # Čmeliak
 
-Oficiálne železničné aplikácie často zlyhajú v tuneloch bez dátového signálu, pretože na zobrazenie lístka alebo odchodov pýtajú pripojenie k internetu. Čmeliak je offline-first Android aplikácia v Kotline a Jetpack Compose (`minSdk 29`, `compileSdk 36`), ktorá drží grafikon ŽSR aj matice lístkov priamo v pamäti zariadenia.
+Čmeliak je offline-first Android aplikácia (Android 10+, v slovenčine a angličtine) na hľadanie vlakových spojení, ukladanie lístkov a sledovanie jazdy po Slovensku aj za hranicami v Česku. Celý cestovný poriadok ŽSR aj zakúpené lístky drží priamo v pamäti telefónu, takže spojenie nájdeš a kód sprievodcovi ukážeš aj v tuneli alebo na trati bez mobilného signálu.
 
-Pribalený balík [`app/src/main/assets/gtfs.zip`](app/src/main/assets/gtfs.zip) od `iTranSys, s.r.o.` (verzia `20261211`, platnosť od `13. 12. 2026` do `11. 12. 2027`) obsahuje `907` staníc vrátane `706` slovenských bodov s prefixom `56`, `2 293` trás, `2 461` spojov a `31 296` zastavení dopravcov ZSSK, RegioJet, Leo Express a Leo Express Slovensko. Inštalačné balíky `.apk` spolu s kontrolnými súčtami `.sha256` ležia v sekcii [Releases](../../releases).
+Inštalačné súbory `.apk` spolu s kontrolnými súčtami `.sha256` nájdeš v sekcii [Releases](../../releases).
 
-## Vyhľadávanie spojov, grafikony a cezhraničná mapa
+## Prečo Čmeliak namiesto oficiálnej aplikácie ZSSK
 
-Cestovný poriadok sa neťahá po každom ťuknutí z internetu. Vrstvový algoritmus Connection Scan Algorithm v [`CsaRouter.kt`](app/src/main/java/sk/cmeliak/app/gtfs/CsaRouter.kt) počíta priame aj prestupné spojenia nad dátami v RAM za niekoľko milisekúnd a pri signále vie grafikon obnoviť z `data.slovensko.sk`, pričom automatické sťahovanie na mobilných dátach možno v nastaveniach vypnúť. Keď koncom roka vyjde nový grafikon s budúcim dátumom `feed_start_date`, [`GtfsTimetableSet.kt`](app/src/main/java/sk/cmeliak/app/gtfs/GtfsTimetableSet.kt) a [`GtfsRepository.kt`](app/src/main/java/sk/cmeliak/app/gtfs/GtfsRepository.kt) udržia na disku aj v pamäti oba súbory (`gtfs_zsr_current.zip` a `gtfs_zsr_upcoming.zip`) a po nástupe platnosti budúci balík automaticky povýšia na aktívny. Pre cesty za hranice sa dá v nastaveniach samostatne zapnúť český železničný grafikon cez [`CzechRailGtfsFilter.kt`](app/src/main/java/sk/cmeliak/app/gtfs/CzechRailGtfsFilter.kt) a [`GtfsGraphMerger.kt`](app/src/main/java/sk/cmeliak/app/gtfs/GtfsGraphMerger.kt), taktiež s podporou dvojice grafikonov pri zmene GVD.
+Oficiálna aplikácia *IDeme vlakom* je postavená okolo online nákupu a živého spojenia so serverom. Čmeliak vznikol ako rýchly nástroj na samotnú cestu vlakom od vyhľadania prestupov po výstup v cieľovej stanici.
 
-Základná obrazovka drží výber staníc s históriou vyhľadávania ([`StationHistoryStore.kt`](app/src/main/java/sk/cmeliak/app/ui/StationHistoryStore.kt)), kalendár, výber minúty, prepínač odchodu alebo príchodu, prejazdnú stanicu VIA a orientačný výpočet ceny 2. triedy ZSSK v [`ZsskTariffCalculator.kt`](app/src/main/java/sk/cmeliak/app/gtfs/ZsskTariffCalculator.kt). Pri nočnom vyhľadávaní na prelome dňa ponúkne tlačidlo na načítanie neskorších spojov a podrobné obmedzenia presúva do spodného listu **Rozšírené možnosti**.
-
-| Filter | Povolené hodnoty | Technické správanie |
+| Oblasť | Čmeliak | Oficiálna aplikácia ZSSK |
 |---|---|---|
-| Maximálny počet prestupov | `0` až `4` | Pri rovnakom čase príchodu vyhráva variant s menším počtom prestupov |
-| Čas na prestup | min. `2` až `30 min`, max. `15 min` až `6 hod` | Vrstvy CSA zahodia príliš krátke prestupy aj dlhé nočné čakania |
-| Peší prechod | vypnutý alebo `200` až `1 400 m` po `200 m` | Prechody medzi stanicami predpočítava `GtfsLoader.kt` do vzdialenosti `1 400 m` |
-| Preprava osôb na vozíku | zapnuté alebo vypnuté | Filtruje podľa stĺpca `wheelchair_accessible` (`1 110` z `2 461` spojov má `1`) |
-| Typy spojov | `10` kategórií (`Os`, `R/Zr`, `RR/RRR`, `REX`, `Ex`, `IC`, `SC`, `EC`, `EN`, `Ostatné`) | Ponúka hromadné označenie aj obnovenie predvolených možností |
-| Spiatočná cesta | vlastný dátum a čas návratu | Prepína výsledky `Cesta tam` a `Spiatočná cesta` nad zoznamom |
+| Hľadanie spojov a zobrazenie lístka | Funguje úplne offline v tuneloch aj bez dát | Často vyžaduje pripojenie a opätovné načítanie |
+| Čitateľnosť kódu pri kontrole | Opraví rastrové poškodenie z PDF, vykreslí maticu 1:1 pri `100 %` jase | Zobrazuje bežný obrázok bez korekcie poškodenia PDF |
+| Viac dopravcov a miestenky | ZSSK, České dráhy aj RegioJet na jednom mieste, páruje miestenky s lístkom | Iba doklady ZSSK |
+| Živá cesta a prestupy | Pripnutie do One UI 9 Now Bar / Live Updates, budík pre každý úsek zvlášť | Nemá trvalý sledovač prestupov ani budíky pred výstupom |
+| História a súkromie | Zmrazený archív ciest, denník, Čmeliak Wrapped, bez účtov a reklám | Závislé od konta ZSSK, bez ročného štatistického súhrnu |
 
-Geografické vrstvy [`sk_rail_network.json`](app/src/main/assets/sk_rail_network.json), [`sk_regions.json`](app/src/main/assets/sk_regions.json) a [`ce_neighbors.json`](app/src/main/assets/ce_neighbors.json) cez [`RailTrackNetwork.kt`](app/src/main/java/sk/cmeliak/app/geo/RailTrackNetwork.kt) a [`SlovakiaBasemap.kt`](app/src/main/java/sk/cmeliak/app/ui/SlovakiaBasemap.kt) vykresľujú trasy v detaile cesty aj mimo hraníc Slovenska, pričom v detaile spojenia pribudla predpoveď počasia z Open-Meteo aj pre prestoje dlhšie ako `1` hodinu a informácie o dostupných službách vo vlaku. Vizuál dopĺňa `24` ilustrácií WebP v [`RouteBannerCatalog.kt`](app/src/main/java/sk/cmeliak/app/ui/RouteBannerCatalog.kt), dáta staníc ŽSR v lokálnej cache spolu s odkazmi na `mapa.zsr.sk` a orientácia obľúbených trás podľa najbližšej stanice cez `FavoriteRouteOrdering`.
+Okrem rozdielov v tabuľke prináša aplikácia niekoľko praktických drobností pre každodenné cestovanie:
 
-## Peňaženka lístkov, miestenky a kódy dopravcov
+- **Viac lístkov na jednu cestu:** Pri otvorení kódov počas prestupovej cesty aplikácia sama predvyberie lístok patriaci k aktuálnemu vlaku a ponúkne priamy preklik na spárovanú miestenku.
+- **Výluky priamo v rozvrhu spoja:** Plánované výluky ŽSR a ZSSK aj aktuálne mimoriadnosti sa spárujú s konkrétnym vlakom alebo úsekom a zobrazia sa v rozpise zastávok ešte pred odchodom.
+- **Predpoveď počasia a poznámka k prestupu:** V detaile cesty vidíš počasie na nástupnej, cieľovej aj prestupnej stanici (ak prestoj presiahne hodinu) a v prípade ohrozeného prestupu rýchle hľadanie náhradného spoja.
+- **Prispôsobenie systému:** Tri vizuálne štýly (*One UI 9*, *Material You*, *AMOLED*), tri domovské widgety, dlaždica rýchlych nastavení, dochádzkové vlaky, výber konkrétnej kalendárovej aplikácie a `5` adaptívnych ikon vrátane zimného motívu.
 
-Štandardný ZSSK PDF doklad vkladá `87×87` Aztec kód so `17` vrstvami, no rastrové vykresľovanie PDF dokáže rozmazať stredový zameriavací vzor a posunúť vzorkovanie okrajových modulov. Sprievodcov skener potom kód načíta s oneskorením alebo ho odmietne.
+## Kde má aplikácia limity
 
-Trieda [`AztecMatrixRepairer.kt`](app/src/main/java/sk/cmeliak/app/tickets/AztecMatrixRepairer.kt) opraví dátové aj paritné slová cez `ReedSolomonDecoder` a zbalí výsledok do `947` bajtov na vektorové vykreslenie 1:1 pri `100 %` jase so zakázaným `setForceDarkAllowed(false)`. Vedľa nej [`QrMatrixRepairer.kt`](app/src/main/java/sk/cmeliak/app/tickets/QrMatrixRepairer.kt) čistí QR kódy a [`MultiCarrierTicketParser.kt`](app/src/main/java/sk/cmeliak/app/tickets/MultiCarrierTicketParser.kt) spolu s [`PdfTextExtractor.kt`](app/src/main/java/sk/cmeliak/app/tickets/PdfTextExtractor.kt) spracúva okrem ZSSK aj lístky a kreditové lístky Českých dráh a RegioJetu vrátane priameho prechodu do aplikácií *Můj vlak* a *RegioJet* ([`CarrierLauncher.kt`](app/src/main/java/sk/cmeliak/app/trip/CarrierLauncher.kt)).
+Čmeliak zámerne nepoužíva interné systémy dopravcov, z čoho vyplývajú jasné obmedzenia:
 
-Archivované cesty si cez [`TicketArchiveSnapshot.kt`](app/src/main/java/sk/cmeliak/app/tickets/TicketArchiveSnapshot.kt) ukladajú zmrazený priebeh trasy v okamihu jazdy, takže výmena starého grafikonu už spätne nezmení údaje minulých ciest. Funkcia [`SeatReservationMatcher.kt`](app/src/main/java/sk/cmeliak/app/tickets/SeatReservationMatcher.kt) spáruje samostatné miestenky s lístkom a upozorní používateľa, ak má iba miestenku bez lístka; pri otvorení prebiehajúcej viacdielnej cesty [`TicketSelectionHelper.kt`](app/src/main/java/sk/cmeliak/app/tickets/TicketSelectionHelper.kt) automaticky vyberie lístok prislúchajúci k aktuálnemu úseku. Sekcia **Zákaznícke preukazy** v [`RailCardRepository.kt`](app/src/main/java/sk/cmeliak/app/tickets/RailCardRepository.kt) sa nachádza pod archivovanými lístkami, samostatne uchováva **Vozeň** a **Miesto** cez [`SeatNoteFormatter.kt`](app/src/main/java/sk/cmeliak/app/tickets/SeatNoteFormatter.kt) a podporuje import kariet aj priradenie konkrétnej ZSSK zľavy.
+- **Žiadna oficiálna živá poloha vlakov z dispečingu ŽSR:** Ak dopravca nezverejní meškanie v oznamoch o mimoriadnostiach, meškanie upravuješ ručne alebo ho aplikácia odhadne iba podľa dobrovoľného GPS priamo v tvojom telefóne.
+- **Chýbajúce čísla koľají a nástupíšť:** Otvorený grafikon ŽSR tieto údaje neobsahuje a staničné tabule nemajú verejné API.
+- **Žiadny priamy nákup lístka cez natívne API:** Lístky ZSSK kúpiš cez vstavaný prehliadač oficiálneho e-shopu `predaj.zssk.sk` (kartu možno v nastaveniach skryť), zatiaľ čo pri lístkoch ČD a RegioJet aplikácia otvorí príslušnú jazdu v aplikáciách *Můj vlak* alebo *RegioJet*.
+- **Bez obsadenosti a aktuálneho radenia vozňov:** Tieto prevádzkové dáta zostávajú len v interných systémoch dopravcov.
+- **Fyzický preukaz ISIC pri študentských zľavách:** Sprievodnú kartičku ZSSK si uložíš do aplikácie, ale samotný čip ISIC pre čítanie cez NFC musia cestujúci vo vlaku naďalej predložiť fyzicky.
 
-## Now Bar, per-segmentové budíky a meškania
+## Filozofia otvorených dát a súkromia
 
-Pripnutý spoj beží v Android 16 a 17 Live Updates aj v One UI 9 Now Bar; staršie verzie od Androidu 10 dostávajú notifikáciu s priebehom. Jednorazové budíky na výstup aj upozornenia pred odchodom sa ukladajú perzistentne cez [`ActiveAlarmsSheet.kt`](app/src/main/java/sk/cmeliak/app/ui/ActiveAlarmsSheet.kt) pre každý úsek cesty vrátane prestupov, s prehľadom aktívnych budíkov a možnosťou skryť jednotlivé tlačidlá budíkov v rozpise cesty cez nastavenia.
+Čmeliak sa striktne vyhýba neoficiálnemu volaniu súkromných API rozhraní ŽSR, ZSSK, Českých dráh, RegioJetu ani Leo Expressu. Takéto napojenia by zbytočne zaťažovali produkčnú infraštruktúru dopravcov, lámali sa pri každej zmene tokenu alebo ochrany proti botom a zasahovali do ich proprietárnych služieb.
 
-Meškania sa držia v `segmentDelays` v rozsahu `0` až `240` minút s krokmi `-10`, `-5`, `-1`, `+1`, `+5`, `+10` aj priamym zadaním čísla, pričom pri predhlásených meškaniach z mimoriadností aplikácia zobrazí čas zverejnenia a ponúkne ich prevzatie do živej notifikácie. Pri príchode prvého vlaku sa jeho meškanie vynuluje, ďalší spoj štartuje s `0` minútami a skrátenie prestupu pod `2` minúty ponúkne vyhľadanie náhradného spojenia.
+Aplikácia preto stavia výlučne na verejne dostupných zdrojoch a lokálnych dokumentoch:
 
-Sledovanie meškania cez GPS vyžaduje iba polohu v popredí (`ACCESS_FINE_LOCATION` a `FOREGROUND_SERVICE_LOCATION` bez `ACCESS_BACKGROUND_LOCATION`). Služba [`ActiveTripService.kt`](app/src/main/java/sk/cmeliak/app/trip/ActiveTripService.kt) sa budí cez `AlarmManager`, drží `PARTIAL_WAKE_LOCK` najviac `25 s` a dopytuje `GPS_PROVIDER`, `FUSED_PROVIDER` alebo `NETWORK_PROVIDER` s limitom `20 s`. Používateľ si nastaví minimálnu istotu (`20 %` až `95 %`, predvolene `50 %`), minimálne meškanie (`1` až `30` minút, predvolene `4` minúty), beh počas šetriča batérie, presné budíky aj sprievodcu nastaveniami batérie pre zariadenia Xiaomi/HyperOS v [`BatteryReliabilityHelper.kt`](app/src/main/java/sk/cmeliak/app/trip/BatteryReliabilityHelper.kt). Zapisovanie dochádzkových vlakov rieši [`CommuterTrainStore.kt`](app/src/main/java/sk/cmeliak/app/trip/CommuterTrainStore.kt) a ukladanie cesty do kalendára umožňuje výber alebo zapamätanie konkrétnej kalendárovej aplikácie v [`CalendarExporter.kt`](app/src/main/java/sk/cmeliak/app/trip/CalendarExporter.kt).
+1. Verejné cestovné poriadky ŽSR vo formáte GTFS z portálu `data.slovensko.sk` (s možnosťou blokovania aktualizácií na mobilných dátach) a voliteľne verejný český železničný GTFS.
+2. Verejné oznamy o mimoriadnostiach (RSS kanály ZSSK a ČD) a verejne publikované plány výluk ŽSR a ZSSK spracované do statického JSON na GitHube.
+3. Predpoveď počasia zo služby Open-Meteo a PDF lístky či zákaznícke preukazy, ktoré si do zariadenia uloží sám používateľ.
 
-## Železničný denník a Čmeliak Wrapped
+Všetky tvoje lístky, história trás, denník jázd aj prihlasovacie údaje do webového e-shopu zostávajú výhradne v zariadení (šifrované cez Android Keystore), bez telemetrie a bez externých používateľských účtov.
 
-Železničný denník v [`RailStatsSheet.kt`](app/src/main/java/sk/cmeliak/app/ui/RailStatsSheet.kt) umožňuje prepínať súhrn medzi všetkými zaznamenanými cestami a aktuálne platným grafikonom. Počas okna od jedného mesiaca pred koncom grafikonu do jedného mesiaca po jeho skončení sprístupní ročný prehľad **Čmeliak Wrapped** v [`CmeliakWrappedEngine.kt`](app/src/main/java/sk/cmeliak/app/ui/CmeliakWrappedEngine.kt) a [`CmeliakWrappedDialog.kt`](app/src/main/java/sk/cmeliak/app/ui/CmeliakWrappedDialog.kt).
+## Inštalácia a technická dokumentácia
 
-Okrem precestovaných kilometrov, rozdelenia času vo vlaku a čakaním, najčastejších staníc, spojov, najdlhšej a najkratšej cesty či dominantného dňa počíta Wrapped aj mesačný priebeh, najsilnejší mesiac, rekordný deň, dennú dobu jázd, najskorší odchod a najneskorší príchod, počet navštívených staníc, geografické extrémy, podiel kategórií, dopravcov, vozňových tried, najdlhší prestoj, priemernú rýchlosť, cezhraničné štáty a výdavky v `EUR` a `CZK`. Súkromné štatistiky v [`PersonalStatsStore.kt`](app/src/main/java/sk/cmeliak/app/trip/PersonalStatsStore.kt) zostávajú vypnuté, kým ich používateľ výslovne nezapne; potom zaznamenávajú dochvíľnosť načas, rekordné meškanie, budíky, odchodové upozornenia a ohrozené prestupy. Export do `1080 × 1920` PNG v [`CmeliakWrappedExporter.kt`](app/src/main/java/sk/cmeliak/app/ui/CmeliakWrappedExporter.kt) rešpektuje horné (`250 px`) a spodné (`270 px`) bezpečné okraje pre stories, kreslí aktívnu ikonu Čmeliaka a dovolí vyskladať až `4` bloky v troch farebných témach.
+Aplikácia vyžaduje Android 10 alebo novší (`minSdk 29`). Zostavené balíky nájdeš v [Releases](../../releases).
 
-## Vzhľad One UI 9, ikony a bezpečnosť
+Podrobný opis architektúry, algoritmov, opravy matíc lístkov, spracovania výluk, bezpečnosti a návod na lokálne zostavenie bol presunutý do [GitHub Wiki](https://github.com/cMonedula/cmeliak/wiki) (zdrojové stránky sú zároveň uložené v priečinku [wiki/](wiki/Home.md)):
 
-Používateľ si prepína medzi témami `Material You`, `AMOLED` a `One UI 9`, tromi widgetmi domovskej obrazovky (*Boarding Pass*, *Obľúbená trasa*, *Odchodová tabuľa*), dlaždicou *Čmeliak Lístok*, dynamickými skratkami aplikácie v [`AppShortcutsManager.kt`](app/src/main/java/sk/cmeliak/app/system/AppShortcutsManager.kt) a `5` adaptívnymi ikonami v [`AppIconManager.kt`](app/src/main/java/sk/cmeliak/app/system/AppIconManager.kt) vrátane zimnej vianočnej ikony a sneženia v animácii načítavania od `1. 12.` do konca februára. Dátumy naprieč aplikáciou zjednocuje [`SlovakDateFormat.kt`](app/src/main/java/sk/cmeliak/app/gtfs/SlovakDateFormat.kt) podľa slovenskej typografickej medzery za bodkou.
-
-Karta e-shopu pre `predaj.zssk.sk` sa dá v nastaveniach skryť, pri prihlasovaní zobrazuje indikátor načítania namiesto prázdnej obrazovky, podporuje predkonfiguráciu volieb lístka ([`ZsskShopPrefill.kt`](app/src/main/java/sk/cmeliak/app/webview/ZsskShopPrefill.kt), [`ZsskPreferencePickers.kt`](app/src/main/java/sk/cmeliak/app/ui/ZsskPreferencePickers.kt)) a umožňuje vymazať vyrovnávaciu pamäť WebView cez [`ZsskWebCacheCleaner.kt`](app/src/main/java/sk/cmeliak/app/webview/ZsskWebCacheCleaner.kt).
-
-- Úložisko lístkov a skupín ciest v [`LocalVaultCipher.kt`](app/src/main/java/sk/cmeliak/app/security/LocalVaultCipher.kt) aj prihlasovacie údaje v [`ZsskCredentialStore.kt`](app/src/main/java/sk/cmeliak/app/webview/ZsskCredentialStore.kt) chráni Android Keystore (`AES/GCM/NoPadding`, 256-bit kľúč), pričom heslo ZSSK sa dešifruje až pri prihlásení a nevstupuje do JSON záloh.
-- [`SecurityValidators.kt`](app/src/main/java/sk/cmeliak/app/security/SecurityValidators.kt) obmedzuje autofill aj `CmeliakDownloadBridge` na overené `https` domény `zssk.sk`, blokuje privátne IP adresy a `http://` pri presmerovaniach a prijíma len externé `content://` URI mimo vlastného `FileProvider`a.
-- Manifest nastavuje `android:allowBackup="false"`, `android:usesCleartextTraffic="false"`, neexportovanú `MainActivity`, interný [`CmeliakWidgetActionReceiver.kt`](app/src/main/java/sk/cmeliak/app/system/CmeliakWidgetActionReceiver.kt) a predvolené skrytie trasy na zamknutej obrazovke; [`BoundedIo.kt`](app/src/main/java/sk/cmeliak/app/security/BoundedIo.kt) stráži veľkosť sťahovaní aj ZIP dekompresie a [`proguard-rules.pro`](app/proguard-rules.pro) zapína R8 obfuskáciu v release zostavách s filtrovanými jazykovými zdrojmi (`sk`, `cs`, `en`).
-
-## Lokálny build a vydávanie verzií
-
-Kompilácia vyžaduje `JDK 17` a Android SDK (`compileSdk 36`, `minSdk 29`, Gradle `8.11.1`). Projekt pokrýva `203` JVM jednotkových testov v `38` testovacích súboroch.
-
-```bash
-./gradlew testDebugUnitTest assembleRelease
-```
-
-Číslo zostavenia `versionCode` sa odvodzuje monotónne z časovej značky (`(nowEpochSec - 1_793_000_000) / 10`), vďaka čomu novší lokálny aj CI balík aktualizuje staršiu inštaláciu bez chyby downgradu. Podpisový kľúč sa berie z premenných prostredia `CMELIAK_KEYSTORE_*`, lokálneho súboru `keystore.properties` (vylúčeného v `.gitignore`) alebo z GitHub Secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`). Workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) po každom pushnutom tagu `v*` spustí testy, zostaví a podpíše release APK a publikuje GitHub Release s kontrolným súčtom `.sha256`.
+- [Vyhľadávanie spojov a grafikony](wiki/Vyhladavanie-a-grafikony.md)
+- [Lístky, miestenky a oprava kódov](wiki/Listky-a-kody.md)
+- [Živé cesty, budíky a meškania](wiki/Zive-cesty-budiky-a-meskania.md)
+- [Mimoriadnosti a plánované výluky](wiki/Mimoriadnosti-a-vyluky.md)
+- [Železničný denník a Čmeliak Wrapped](wiki/Dennik-a-Wrapped.md)
+- [Vzhľad, lokalizácia a bezpečnosť](wiki/Vzhlad-a-bezpecnost.md)
+- [Lokálny build a vydávanie verzií](wiki/Build-a-vydavanie.md)

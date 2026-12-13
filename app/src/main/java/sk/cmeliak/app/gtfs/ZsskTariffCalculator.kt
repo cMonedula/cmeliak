@@ -1,6 +1,8 @@
 package sk.cmeliak.app.gtfs
 
 import android.content.Context
+import androidx.annotation.StringRes
+import sk.cmeliak.app.R
 import sk.cmeliak.app.geo.RailTrackGraph
 import sk.cmeliak.app.trip.Carrier
 import java.util.Locale
@@ -8,13 +10,39 @@ import kotlin.math.roundToInt
 
 enum class ZsskDiscountProfile(
     val id: String,
+    @StringRes val shortLabelRes: Int,
+    @StringRes val fullLabelRes: Int,
     val shortLabel: String,
     val fullLabel: String
 ) {
-    STANDARD("standard", "Obyčajný", "Obyčajné cestovné (2. tr.)"),
-    STUDENT_HALF("student", "Študent / 50 %", "Študent / žiak / Junior / ŤZP (50 %)"),
-    SENIOR("senior", "Senior 62+", "Senior 62+ / dôchodca (50 %)"),
-    FREE("free", "Bezplatne 100 %", "Bezplatná preprava (100 % zľava)");
+    STANDARD(
+        "standard",
+        R.string.discount_profile_standard_short,
+        R.string.discount_profile_standard_full,
+        "Obyčajný",
+        "Obyčajné cestovné (2. tr.)"
+    ),
+    STUDENT_HALF(
+        "student",
+        R.string.discount_profile_student_short,
+        R.string.discount_profile_student_full,
+        "Študent / 50 %",
+        "Študent / žiak / Junior / ŤZP (50 %)"
+    ),
+    SENIOR(
+        "senior",
+        R.string.discount_profile_senior_short,
+        R.string.discount_profile_senior_full,
+        "Senior 62+",
+        "Senior 62+ / dôchodca (50 %)"
+    ),
+    FREE(
+        "free",
+        R.string.discount_profile_free_short,
+        R.string.discount_profile_free_full,
+        "Bezplatne 100 %",
+        "Bezplatná preprava (100 % zľava)"
+    );
 
     companion object {
         private const val PREFS_NAME = "cmeliak_tariff_prefs"
@@ -57,6 +85,26 @@ data class TariffEstimate(
         }
     }
 
+    fun formatChipText(context: Context): String {
+        val locale = Locale.getDefault()
+        if (!hasZsskLegs || estimatedPriceEur == null) {
+            return context.getString(R.string.tariff_chip_km_only, estimatedKm)
+        }
+        val priceStr = if (locale.language.equals("sk", ignoreCase = true) || locale.language.equals("cs", ignoreCase = true)) {
+            String.format(locale, "%.2f €", estimatedPriceEur)
+        } else {
+            String.format(locale, "€%.2f", estimatedPriceEur)
+        }
+        return when {
+            discount == ZsskDiscountProfile.FREE && isFullyZssk ->
+                context.getString(R.string.tariff_chip_free_full, estimatedKm)
+            !isFullyZssk ->
+                context.getString(R.string.tariff_chip_partial_zssk, priceStr, estimatedKm)
+            else ->
+                context.getString(R.string.tariff_chip_full_zssk, priceStr, estimatedKm)
+        }
+    }
+
     fun formatAccessibleDescription(): String {
         val sk = Locale.forLanguageTag("sk-SK")
         if (!hasZsskLegs || estimatedPriceEur == null) {
@@ -64,6 +112,13 @@ data class TariffEstimate(
         }
         val priceStr = String.format(sk, "%.2f eur", estimatedPriceEur)
         return "odhadovaná cena približne $priceStr, vzdialenosť približne $estimatedKm kilometrov"
+    }
+
+    fun formatAccessibleDescription(context: Context): String {
+        if (!hasZsskLegs || estimatedPriceEur == null) {
+            return context.getString(R.string.tariff_a11y_km_only, estimatedKm)
+        }
+        return context.getString(R.string.tariff_a11y_price_km, estimatedPriceEur, estimatedKm)
     }
 }
 

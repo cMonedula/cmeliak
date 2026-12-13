@@ -45,7 +45,9 @@ data class ScheduledTripAlarm(
     val trainCode: String,
     val title: String,
     val body: String,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    val commuterSubscriptionId: String? = null,
+    val commuterDaysMask: Int = 0
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -60,6 +62,8 @@ data class ScheduledTripAlarm(
         put("title", title)
         put("body", body)
         put("createdAtMillis", createdAtMillis)
+        commuterSubscriptionId?.let { put("commuterSubscriptionId", it) }
+        if (commuterDaysMask > 0) put("commuterDaysMask", commuterDaysMask)
     }
 
     companion object {
@@ -73,6 +77,8 @@ data class ScheduledTripAlarm(
             val targetEvent = obj.optLong("targetEventMillis", 0L)
             if (triggerAt <= 0L || targetEvent <= 0L) return null
             val leadMin = obj.optInt("leadMinutes", 15).coerceAtLeast(1)
+            val commuterId = obj.optString("commuterSubscriptionId", "").trim().takeIf { it.isNotEmpty() }
+            val commuterDays = obj.optInt("commuterDaysMask", 0).coerceAtLeast(0)
             return ScheduledTripAlarm(
                 id = id,
                 requestCode = requestCode,
@@ -85,7 +91,9 @@ data class ScheduledTripAlarm(
                 trainCode = obj.optString("trainCode", ""),
                 title = obj.optString("title", ""),
                 body = obj.optString("body", ""),
-                createdAtMillis = obj.optLong("createdAtMillis", 0L)
+                createdAtMillis = obj.optLong("createdAtMillis", 0L),
+                commuterSubscriptionId = commuterId,
+                commuterDaysMask = commuterDays
             )
         }
     }
@@ -119,6 +127,9 @@ object TripAlarmLogic {
         val normRoute = routeTitle.trim().lowercase(Locale.ROOT)
         return "${kind.name}:$minuteBucket:$normStation:$normRoute"
     }
+
+    fun commuterAlarmId(subscriptionId: String): String =
+        "COMMUTER:${subscriptionId.trim()}"
 
     fun allocateRequestCode(alarmId: String, existing: List<ScheduledTripAlarm>): Int {
         existing.firstOrNull { it.id == alarmId }?.let { return it.requestCode }
@@ -163,6 +174,19 @@ object TripAlarmLogic {
         return "${SlovakDateFormat.formatDate(zdt.toLocalDate())} o ${zdt.toLocalTime().format(CLOCK_FMT)}"
     }
 
+    fun formatFullActivationDateTime(
+        context: Context,
+        triggerAtMillis: Long,
+        zone: ZoneId = BRATISLAVA_ZONE
+    ): String {
+        val zdt = Instant.ofEpochMilli(triggerAtMillis).atZone(zone)
+        return context.getString(
+            R.string.alarm_time_full_at,
+            SlovakDateFormat.formatDate(zdt.toLocalDate()),
+            zdt.toLocalTime().format(CLOCK_FMT)
+        )
+    }
+
     fun formatActivationSummary(
         triggerAtMillis: Long,
         nowMs: Long,
@@ -175,6 +199,26 @@ object TripAlarmLogic {
             today -> "Dnes o $clock"
             today.plusDays(1) -> "Zajtra o $clock"
             else -> "${SlovakDateFormat.formatDate(triggerZdt.toLocalDate())} o $clock"
+        }
+    }
+
+    fun formatActivationSummary(
+        context: Context,
+        triggerAtMillis: Long,
+        nowMs: Long,
+        zone: ZoneId = BRATISLAVA_ZONE
+    ): String {
+        val triggerZdt = Instant.ofEpochMilli(triggerAtMillis).atZone(zone)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val clock = triggerZdt.toLocalTime().format(CLOCK_FMT)
+        return when (triggerZdt.toLocalDate()) {
+            today -> context.getString(R.string.alarm_time_today_at, clock)
+            today.plusDays(1) -> context.getString(R.string.alarm_time_tomorrow_at, clock)
+            else -> context.getString(
+                R.string.alarm_time_full_at,
+                SlovakDateFormat.formatDate(triggerZdt.toLocalDate()),
+                clock
+            )
         }
     }
 
@@ -196,6 +240,31 @@ object TripAlarmLogic {
             }
             hours > 0 -> if (mins > 0) "o $hours h $mins min" else "o $hours h"
             else -> "o $mins min"
+        }
+    }
+
+    fun formatCountdown(context: Context, triggerAtMillis: Long, nowMs: Long): String {
+        val diffMs = (triggerAtMillis - nowMs).coerceAtLeast(0L)
+        val totalMin = (diffMs / 60_000L).toInt()
+        if (totalMin < 1) return context.getString(R.string.alarm_countdown_under_min)
+        val days = totalMin / (24 * 60)
+        val hours = (totalMin % (24 * 60)) / 60
+        val mins = totalMin % 60
+        return when {
+            days >= 1 -> {
+                val daysStr = context.resources.getQuantityString(R.plurals.common_day_count, days, days)
+                if (hours > 0) {
+                    context.getString(R.string.alarm_countdown_days_hours, daysStr, hours)
+                } else {
+                    context.getString(R.string.alarm_countdown_days, daysStr)
+                }
+            }
+            hours > 0 -> if (mins > 0) {
+                context.getString(R.string.alarm_countdown_hours_min, hours, mins)
+            } else {
+                context.getString(R.string.alarm_countdown_hours, hours)
+            }
+            else -> context.getString(R.string.alarm_countdown_min, mins)
         }
     }
 }
@@ -326,8 +395,8 @@ class TripAlarmReceiver : BroadcastReceiver() {
             val kind = runCatching {
                 intent.getStringExtra(EXTRA_KIND)?.let { TripAlarmKind.valueOf(it) }
             }.getOrNull()
-            val title = intent.getStringExtra(EXTRA_TITLE) ?: "Čmeliak – Pripomienka"
-            val body = intent.getStringExtra(EXTRA_BODY) ?: "Blíži sa tvoj vlak."
+            val title = intent.getStringExtra(EXTRA_TITLE) ?: appCtx.getString(R.string.alarm_default_title)
+            val body = intent.getStringExtra(EXTRA_BODY) ?: appCtx.getString(R.string.alarm_default_body)
             val notifId = intent.getIntExtra(EXTRA_NOTIF_ID, 8801)
 
             if (kind != null) {
@@ -339,19 +408,27 @@ class TripAlarmReceiver : BroadcastReceiver() {
                 )
             }
 
-            if (!alarmId.isNullOrBlank()) {
+            val removed = if (!alarmId.isNullOrBlank()) {
                 TripAlarmStore.removeById(appCtx, alarmId)
             } else {
                 TripAlarmStore.removeByRequestCode(appCtx, notifId)
+                null
+            }
+            val commuterSubId = intent.getStringExtra(EXTRA_COMMUTER_SUB_ID)?.takeIf { it.isNotBlank() }
+                ?: removed?.commuterSubscriptionId
+            if (commuterSubId != null) {
+                runCatching {
+                    syncCommuterAlarms(appCtx, nowMs = System.currentTimeMillis() + 1_500L)
+                }
             }
 
             val nm = appCtx.getSystemService(NotificationManager::class.java) ?: return
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Budík na výstup a pripomienky odchodu",
+                appCtx.getString(R.string.alarm_channel_name),
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Budíky pred vystúpením a upozornenia pred odchodom vlaku"
+                description = appCtx.getString(R.string.alarm_channel_desc)
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 400, 200, 400, 200, 500)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -394,6 +471,7 @@ class TripAlarmReceiver : BroadcastReceiver() {
         private const val EXTRA_NOTIF_ID = "alarm_notif_id"
         private const val EXTRA_ALARM_ID = "alarm_id"
         private const val EXTRA_KIND = "alarm_kind"
+        private const val EXTRA_COMMUTER_SUB_ID = "alarm_commuter_sub_id"
 
         fun canScheduleExactAlarms(context: Context): Boolean {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
@@ -420,23 +498,27 @@ class TripAlarmReceiver : BroadcastReceiver() {
             val cleanStation = stationName.trim().ifBlank { cleanRoute }
             val cleanTrain = trainCode.trim()
             val targetTime = TripAlarmLogic.formatClockTime(targetEventMillis)
-            val trainPhrase = if (cleanTrain.isNotBlank()) cleanTrain else "Tvoj spoj"
+            val trainPhrase = if (cleanTrain.isNotBlank()) cleanTrain else appCtx.getString(R.string.alarm_train_fallback)
 
             val title = when {
-                kind == TripAlarmKind.ARRIVAL_WAKEUP && isTransfer -> "Výstup na prestup: $cleanStation"
-                kind == TripAlarmKind.ARRIVAL_WAKEUP -> "Výstupový budík: $cleanStation"
-                isTransfer -> "Prestup o $clampedLead min: $cleanStation"
-                else -> "Odchod o $clampedLead min: $cleanStation"
+                kind == TripAlarmKind.ARRIVAL_WAKEUP && isTransfer ->
+                    appCtx.getString(R.string.alarm_title_transfer_alight, cleanStation)
+                kind == TripAlarmKind.ARRIVAL_WAKEUP ->
+                    appCtx.getString(R.string.alarm_title_alight, cleanStation)
+                isTransfer ->
+                    appCtx.getString(R.string.alarm_title_transfer_dep, clampedLead, cleanStation)
+                else ->
+                    appCtx.getString(R.string.alarm_title_dep, clampedLead, cleanStation)
             }
             val body = when {
                 kind == TripAlarmKind.ARRIVAL_WAKEUP && isTransfer ->
-                    "$trainPhrase prichádza na prestup v $cleanStation o $targetTime ($clampedLead min do výstupu). Trasa: $cleanRoute."
+                    appCtx.getString(R.string.alarm_body_transfer_alight, trainPhrase, cleanStation, targetTime, clampedLead, cleanRoute)
                 kind == TripAlarmKind.ARRIVAL_WAKEUP ->
-                    "$trainPhrase prichádza do $cleanStation o $targetTime ($clampedLead min do výstupu). Trasa: $cleanRoute."
+                    appCtx.getString(R.string.alarm_body_alight, trainPhrase, cleanStation, targetTime, clampedLead, cleanRoute)
                 isTransfer ->
-                    "Nadväzujúci spoj $trainPhrase odchádza zo stanice $cleanStation o $targetTime. Trasa: $cleanRoute."
+                    appCtx.getString(R.string.alarm_body_transfer_dep, trainPhrase, cleanStation, targetTime, cleanRoute)
                 else ->
-                    "$trainPhrase odchádza zo stanice $cleanStation o $targetTime. Trasa: $cleanRoute."
+                    appCtx.getString(R.string.alarm_body_dep, trainPhrase, cleanStation, targetTime, cleanRoute)
             }
 
             val existing = TripAlarmStore.loadActive(appCtx, nowMs)
@@ -493,6 +575,71 @@ class TripAlarmReceiver : BroadcastReceiver() {
             val appCtx = context.applicationContext
             val active = TripAlarmStore.loadActive(appCtx)
             active.forEach { armSystemAlarm(appCtx, it) }
+            syncCommuterAlarms(appCtx)
+        }
+
+        fun syncCommuterAlarms(
+            context: Context,
+            nowMs: Long = System.currentTimeMillis()
+        ) {
+            val appCtx = context.applicationContext
+            val subs = CommuterTrainStore(appCtx).loadAll()
+            val active = TripAlarmStore.loadActive(appCtx, nowMs)
+            val desiredById = LinkedHashMap<String, ScheduledTripAlarm>()
+
+            subs.forEach { sub ->
+                val lead = sub.reminderLeadMinutes?.takeIf { it in 5..120 } ?: return@forEach
+                val next = CommuterTrainHelper.computeNextTrigger(sub, nowMs) ?: return@forEach
+                val alarmId = TripAlarmLogic.commuterAlarmId(sub.id)
+                val existingPool = active + desiredById.values
+                val reqCode = TripAlarmLogic.allocateRequestCode(alarmId, existingPool)
+                val targetTime = TripAlarmLogic.formatClockTime(next.targetDepartureMillis)
+                val daysLabel = CommuterTrainHelper.formatDays(appCtx, sub.daysMask)
+                val routeTitle = "${sub.fromStopName} → ${sub.toStopName}"
+                val title = appCtx.getString(R.string.alarm_title_commuter, lead, sub.trainCode)
+                val body = appCtx.getString(R.string.alarm_body_commuter, sub.trainCode, routeTitle, sub.fromStopName, targetTime, daysLabel)
+                desiredById[alarmId] = ScheduledTripAlarm(
+                    id = alarmId,
+                    requestCode = reqCode,
+                    kind = TripAlarmKind.DEPARTURE_REMINDER,
+                    triggerAtMillis = next.triggerAtMillis,
+                    targetEventMillis = next.targetDepartureMillis,
+                    leadMinutes = lead,
+                    routeTitle = routeTitle,
+                    stationName = sub.fromStopName,
+                    trainCode = sub.trainCode,
+                    title = title,
+                    body = body,
+                    createdAtMillis = nowMs,
+                    commuterSubscriptionId = sub.id,
+                    commuterDaysMask = sub.daysMask
+                )
+            }
+
+            active.filter { it.commuterSubscriptionId != null }.forEach { existing ->
+                val desired = desiredById[existing.id]
+                if (desired == null ||
+                    desired.triggerAtMillis != existing.triggerAtMillis ||
+                    desired.commuterDaysMask != existing.commuterDaysMask ||
+                    desired.leadMinutes != existing.leadMinutes
+                ) {
+                    TripAlarmStore.removeById(appCtx, existing.id, nowMs)
+                    cancelPendingIntent(appCtx, existing.requestCode)
+                }
+            }
+
+            desiredById.values.forEach { desired ->
+                val unchanged = active.any {
+                    it.id == desired.id &&
+                        it.triggerAtMillis == desired.triggerAtMillis &&
+                        it.commuterDaysMask == desired.commuterDaysMask &&
+                        it.leadMinutes == desired.leadMinutes
+                }
+                if (!unchanged) {
+                    TripAlarmStore.upsert(appCtx, desired, nowMs)
+                }
+                armSystemAlarm(appCtx, desired)
+            }
         }
 
         private fun buildBroadcastPendingIntent(
@@ -505,6 +652,7 @@ class TripAlarmReceiver : BroadcastReceiver() {
                 putExtra(EXTRA_TITLE, alarm.title)
                 putExtra(EXTRA_BODY, alarm.body)
                 putExtra(EXTRA_NOTIF_ID, alarm.requestCode)
+                alarm.commuterSubscriptionId?.let { putExtra(EXTRA_COMMUTER_SUB_ID, it) }
             }
             return PendingIntent.getBroadcast(
                 context,

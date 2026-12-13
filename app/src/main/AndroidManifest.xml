@@ -66,6 +66,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.Cmeliak">
@@ -246,7 +247,7 @@
             android:name=".system.CmeliakTileService"
             android:exported="true"
             android:icon="@drawable/ic_stat_cmeliak"
-            android:label="Čmeliak Lístok"
+            android:label="@string/tile_ticket_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -260,7 +261,7 @@
         <receiver
             android:name=".system.CmeliakTicketWidget"
             android:exported="true"
-            android:label="Čmeliak – Boarding Pass">
+            android:label="@string/widget_ticket_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -272,7 +273,7 @@
         <receiver
             android:name=".system.CmeliakFavoriteRouteWidget"
             android:exported="true"
-            android:label="Čmeliak – Obľúbená trasa">
+            android:label="@string/widget_route_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -284,7 +285,7 @@
         <receiver
             android:name=".system.CmeliakDepartureBoardWidget"
             android:exported="true"
-            android:label="Čmeliak – Odchodová tabuľa">
+            android:label="@string/widget_board_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

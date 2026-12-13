@@ -1,6 +1,52 @@
 package sk.cmeliak.app.tickets
 
+import android.content.Context
+import sk.cmeliak.app.R
 import java.security.MessageDigest
+
+data class TicketMergeStrings(
+    val qrCode: String,
+    val aztecCode: String,
+    val route: String,
+    val validity: String,
+    val trains: String,
+    val travelClass: String,
+    val price: String,
+    val passenger: String,
+    val card: String,
+    val tariff: String,
+    val legs: String
+) {
+    companion object {
+        val SK = TicketMergeStrings(
+            qrCode = "QR kód",
+            aztecCode = "Aztec kód",
+            route = "trasa",
+            validity = "platnosť",
+            trains = "vlaky",
+            travelClass = "trieda",
+            price = "cena",
+            passenger = "cestujúci",
+            card = "preukaz",
+            tariff = "tarifa",
+            legs = "úseky"
+        )
+
+        fun fromContext(context: Context): TicketMergeStrings = TicketMergeStrings(
+            qrCode = context.getString(R.string.ticket_merge_field_qr),
+            aztecCode = context.getString(R.string.ticket_merge_field_aztec),
+            route = context.getString(R.string.ticket_merge_field_route),
+            validity = context.getString(R.string.ticket_merge_field_validity),
+            trains = context.getString(R.string.ticket_merge_field_trains),
+            travelClass = context.getString(R.string.ticket_merge_field_class),
+            price = context.getString(R.string.ticket_merge_field_price),
+            passenger = context.getString(R.string.ticket_merge_field_passenger),
+            card = context.getString(R.string.ticket_merge_field_card),
+            tariff = context.getString(R.string.ticket_merge_field_tariff),
+            legs = context.getString(R.string.ticket_merge_field_legs)
+        )
+    }
+}
 
 enum class TicketImportAction {
     ADDED,
@@ -42,7 +88,8 @@ object TicketImportFallbackHelper {
      */
     fun mergeWithExistingByDocNumber(
         existing: StoredTicket,
-        extracted: ExtractedAztecTicket
+        extracted: ExtractedAztecTicket,
+        strings: TicketMergeStrings = TicketMergeStrings.SK
     ): TicketImportOutcome {
         val incoming = extracted.data
         val changedFields = ArrayList<String>()
@@ -50,7 +97,7 @@ object TicketImportFallbackHelper {
         val aztecChanged = existing.matrixSize != extracted.matrixSize ||
             existing.matrixBitsBase64 != extracted.matrixBitsBase64 ||
             existing.barcodeType != extracted.barcodeType
-        val codeLabel = if (extracted.barcodeType == TicketBarcodeType.QR_CODE) "QR kód" else "Aztec kód"
+        val codeLabel = if (extracted.barcodeType == TicketBarcodeType.QR_CODE) strings.qrCode else strings.aztecCode
         if (aztecChanged) {
             changedFields.add(codeLabel)
         }
@@ -74,8 +121,8 @@ object TicketImportFallbackHelper {
             return newVal
         }
 
-        val mergedOrigin = pickString(existing.origin, incoming.origin, "trasa")
-        val mergedDestination = pickString(existing.destination, incoming.destination, "trasa")
+        val mergedOrigin = pickString(existing.origin, incoming.origin, strings.route)
+        val mergedDestination = pickString(existing.destination, incoming.destination, strings.route)
         val mergedTitle = if (incoming.origin.isNotBlank() || incoming.destination.isNotBlank()) {
             val candidate = incoming.displayTitle
             if (candidate.isNotBlank()) candidate else existing.title
@@ -83,26 +130,26 @@ object TicketImportFallbackHelper {
             existing.title
         }
 
-        val mergedValidFrom = pickString(existing.validFromDisplay, incoming.validFromDisplay, "platnosť")
-        val mergedValidTo = pickString(existing.validToDisplay, incoming.validToDisplay, "platnosť")
-        val mergedDepEpoch = pickEpoch(existing.departureEpochMillis, incoming.departureEpochMillis, "platnosť")
-        val mergedArrEpoch = pickEpoch(existing.arrivalEpochMillis, incoming.arrivalEpochMillis, "platnosť")
-        val mergedTrains = pickString(existing.trainsSummary, incoming.trainsSummary, "vlaky")
-        val mergedClass = pickString(existing.travelClass, incoming.travelClass, "trieda")
-        val mergedPrice = pickString(existing.priceDisplay, incoming.priceDisplay, "cena")
-        val mergedPassenger = pickString(existing.passengerName, incoming.passengerName, "cestujúci")
-        val mergedCard = pickString(existing.customerCardId, incoming.customerCardId, "preukaz")
-        val mergedTariff = pickString(existing.tariff, incoming.tariff, "tarifa")
+        val mergedValidFrom = pickString(existing.validFromDisplay, incoming.validFromDisplay, strings.validity)
+        val mergedValidTo = pickString(existing.validToDisplay, incoming.validToDisplay, strings.validity)
+        val mergedDepEpoch = pickEpoch(existing.departureEpochMillis, incoming.departureEpochMillis, strings.validity)
+        val mergedArrEpoch = pickEpoch(existing.arrivalEpochMillis, incoming.arrivalEpochMillis, strings.validity)
+        val mergedTrains = pickString(existing.trainsSummary, incoming.trainsSummary, strings.trains)
+        val mergedClass = pickString(existing.travelClass, incoming.travelClass, strings.travelClass)
+        val mergedPrice = pickString(existing.priceDisplay, incoming.priceDisplay, strings.price)
+        val mergedPassenger = pickString(existing.passengerName, incoming.passengerName, strings.passenger)
+        val mergedCard = pickString(existing.customerCardId, incoming.customerCardId, strings.card)
+        val mergedTariff = pickString(existing.tariff, incoming.tariff, strings.tariff)
         val mergedLegs = if (incoming.legs.isNotEmpty()) {
-            if (incoming.legs != existing.legs && "úseky" !in changedFields) {
-                changedFields.add("úseky")
+            if (incoming.legs != existing.legs && strings.legs !in changedFields) {
+                changedFields.add(strings.legs)
             }
             incoming.legs
         } else {
             existing.legs
         }
 
-        val routeChanged = "trasa" in changedFields || "úseky" in changedFields
+        val routeChanged = strings.route in changedFields || strings.legs in changedFields
         val mergedTicket = existing.copy(
             title = mergedTitle,
             matrixSize = extracted.matrixSize,

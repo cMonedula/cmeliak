@@ -8,6 +8,7 @@ import android.content.pm.ResolveInfo
 import android.os.Build
 import android.provider.CalendarContract
 import androidx.core.content.FileProvider
+import sk.cmeliak.app.R
 import sk.cmeliak.app.ui.ItineraryModel
 import java.io.File
 import java.time.Instant
@@ -84,11 +85,15 @@ object CalendarExporter {
         )
     }
 
-    fun providerHintForPackage(packageName: String, hasDuplicateLabel: Boolean): String? = when (packageName) {
+    fun providerHintForPackage(
+        packageName: String,
+        hasDuplicateLabel: Boolean,
+        context: Context? = null
+    ): String? = when (packageName) {
         "com.google.android.calendar" -> "Google"
         "com.xiaomi.calendar" -> "Xiaomi"
         SAMSUNG_CALENDAR_PACKAGE -> "Samsung"
-        "com.android.calendar" -> "Systémový kalendár"
+        "com.android.calendar" -> context?.getString(R.string.calendar_provider_system) ?: "Systémový kalendár"
         "me.proton.android.calendar" -> "Proton"
         "com.microsoft.office.outlook" -> "Outlook"
         "org.fossify.calendar" -> "Fossify"
@@ -121,8 +126,12 @@ object CalendarExporter {
         return apps.firstOrNull { it.packageName == clean }
     }
 
-    fun formatCalendarOptionLabel(app: CalendarAppOption, hasDuplicateLabel: Boolean): String {
-        val hint = providerHintForPackage(app.packageName, hasDuplicateLabel)
+    fun formatCalendarOptionLabel(
+        app: CalendarAppOption,
+        hasDuplicateLabel: Boolean,
+        context: Context? = null
+    ): String {
+        val hint = providerHintForPackage(app.packageName, hasDuplicateLabel, context)
         return if (hint != null && !app.label.contains(hint, ignoreCase = true)) {
             "${app.label} ($hint)"
         } else {
@@ -172,6 +181,7 @@ object CalendarExporter {
                 )
             }
         }
+        val samsungFallback = context.getString(R.string.calendar_samsung_fallback)
         val samsungLabel = if (isSamsungCalendarInstalled(context)) {
             runCatching {
                 val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -180,8 +190,8 @@ object CalendarExporter {
                     @Suppress("DEPRECATION")
                     pm.getApplicationInfo(SAMSUNG_CALENDAR_PACKAGE, 0)
                 }
-                pm.getApplicationLabel(appInfo).toString().trim().ifBlank { "Samsung Kalendár" }
-            }.getOrDefault("Samsung Kalendár")
+                pm.getApplicationLabel(appInfo).toString().trim().ifBlank { samsungFallback }
+            }.getOrDefault(samsungFallback)
         } else {
             null
         }
@@ -235,7 +245,7 @@ object CalendarExporter {
 
     fun exportWithSystemChooser(context: Context, model: ItineraryModel) {
         val baseIntent = buildEventIntent(model, Intent.ACTION_INSERT, useContentUri = true)
-        val chooser = Intent.createChooser(baseIntent, "Uložiť do kalendára")
+        val chooser = Intent.createChooser(baseIntent, context.getString(R.string.calendar_chooser_title))
         if (runCatching { context.startActivity(chooser) }.isFailure) {
             runCatching { context.startActivity(baseIntent) }
         }
@@ -285,7 +295,8 @@ object CalendarExporter {
                     model.arrivalEpochMs
                 } else {
                     model.departureEpochMs + 30 * 60_000L
-                }
+                },
+                alarmDesc = context.getString(R.string.calendar_alarm_desc)
             )
             val dir = File(context.cacheDir, "calendar").apply { mkdirs() }
             val file = File(dir, "cmeliak_trip.ics")
@@ -311,7 +322,8 @@ object CalendarExporter {
         description: String,
         location: String,
         startEpochMs: Long,
-        endEpochMs: Long
+        endEpochMs: Long,
+        alarmDesc: String = "Odchod vlaku"
     ): String {
         val zone = ZoneId.of("Europe/Bratislava")
         val nowUtc = Instant.now().atOffset(ZoneOffset.UTC).format(ICS_UTC_FMT)
@@ -362,7 +374,7 @@ object CalendarExporter {
             appendLine("BEGIN:VALARM")
             appendLine("TRIGGER:-PT15M")
             appendLine("ACTION:DISPLAY")
-            appendLine("DESCRIPTION:Odchod vlaku")
+            appendLine("DESCRIPTION:${escapeIcs(alarmDesc)}")
             appendLine("END:VALARM")
             appendLine("END:VEVENT")
             appendLine("END:VCALENDAR")

@@ -7,6 +7,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import kotlinx.coroutines.runBlocking
 import sk.cmeliak.app.MainActivity
+import sk.cmeliak.app.R
 import sk.cmeliak.app.tickets.TicketRepository
 import sk.cmeliak.app.trip.LiveNotificationPrefs
 
@@ -28,18 +29,18 @@ class CmeliakTileService : TileService() {
             .firstOrNull()
 
         val hideOnLockscreen = isLocked && !LiveNotificationPrefs.isLockscreenPublic(applicationContext)
-        tile.label = "Čmeliak Lístok"
+        tile.label = getString(R.string.tile_ticket_label)
         if (active != null) {
             tile.state = Tile.STATE_ACTIVE
-            tile.subtitle = if (hideOnLockscreen) "Aktívny lístok" else active.title
+            tile.subtitle = if (hideOnLockscreen) getString(R.string.tile_active_ticket) else active.title
         } else {
             tile.state = Tile.STATE_INACTIVE
             tile.subtitle = if (hideOnLockscreen) {
-                "Otvoriť trezor"
+                getString(R.string.tile_open_vault)
             } else if (tickets.isNotEmpty()) {
-                "Archív (${tickets.size})"
+                getString(R.string.tile_archive_count, tickets.size)
             } else {
-                "Otvoriť trezor"
+                getString(R.string.tile_open_vault)
             }
         }
         tile.updateTile()

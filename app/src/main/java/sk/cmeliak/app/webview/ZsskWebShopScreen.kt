@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import sk.cmeliak.app.R
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -240,7 +242,7 @@ fun ZsskWebShopScreen(
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Späť",
+                            contentDescription = stringResource(R.string.shop_cd_back),
                             tint = if (canGoBack) {
                                 MaterialTheme.colorScheme.onSurface
                             } else {
@@ -266,8 +268,8 @@ fun ZsskWebShopScreen(
                     ) {
                         Text(
                             text = when {
-                                isSavingTicket -> "Parsujem lístok…"
-                                isLoginOverlayVisible -> "Prihlasujem ťa…"
+                                isSavingTicket -> stringResource(R.string.shop_status_parsing)
+                                isLoginOverlayVisible -> stringResource(R.string.shop_status_logging_in)
                                 else -> pageTitle
                             },
                             style = MaterialTheme.typography.labelLarge,
@@ -309,7 +311,7 @@ fun ZsskWebShopScreen(
                             ) {
                                 Icon(
                                     Icons.Default.EditLocationAlt,
-                                    contentDescription = "Predvyplniť trasu a predvoľby",
+                                    contentDescription = stringResource(R.string.shop_cd_prefill),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -361,7 +363,7 @@ fun ZsskWebShopScreen(
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.Login,
-                                    contentDescription = "Prihlásiť ZSSK účtom",
+                                    contentDescription = stringResource(R.string.shop_cd_login),
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -384,7 +386,7 @@ fun ZsskWebShopScreen(
                             ) {
                                 Icon(
                                     Icons.Default.Key,
-                                    contentDescription = "Nastaviť ZSSK účet",
+                                    contentDescription = stringResource(R.string.shop_cd_account_setup),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -413,7 +415,7 @@ fun ZsskWebShopScreen(
                         ) {
                             Icon(
                                 Icons.Default.Home,
-                                contentDescription = "Domov e-shopu",
+                                contentDescription = stringResource(R.string.shop_cd_home),
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -441,7 +443,7 @@ fun ZsskWebShopScreen(
                         ) {
                             Icon(
                                 Icons.Default.Refresh,
-                                contentDescription = "Obnoviť",
+                                contentDescription = stringResource(R.string.shop_cd_refresh),
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -474,13 +476,13 @@ fun ZsskWebShopScreen(
                                 onClick = { webViewRef?.let { dispatchPrefill(it, force = true) } },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) {
-                                Text("Vyplniť")
+                                Text(stringResource(R.string.shop_btn_fill))
                             }
                             IconButton(
                                 onClick = { showPrefillBanner = false },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Skryť", modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.shop_cd_hide), modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -513,10 +515,10 @@ fun ZsskWebShopScreen(
                         onClick = { webViewRef?.goBack() },
                         enabled = canGoBack
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Späť")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.shop_cd_back))
                     }
                     Text(
-                        text = if (isSavingTicket) "Parsujem stiahnutý lístok…" else pageTitle,
+                        text = if (isSavingTicket) stringResource(R.string.shop_status_parsing) else pageTitle,
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -532,7 +534,7 @@ fun ZsskWebShopScreen(
                         ) {
                             Icon(
                                 Icons.Default.EditLocationAlt,
-                                contentDescription = "Predvyplniť trasu a predvoľby",
+                                contentDescription = stringResource(R.string.shop_cd_prefill),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -565,20 +567,20 @@ fun ZsskWebShopScreen(
                                 }
                             }
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = "Prihlásiť ZSSK účtom")
+                            Icon(Icons.AutoMirrored.Filled.Login, contentDescription = stringResource(R.string.shop_cd_login))
                         }
                     } else {
                         IconButton(onClick = onOpenAccountSettings) {
-                            Icon(Icons.Default.Key, contentDescription = "Nastaviť ZSSK účet")
+                            Icon(Icons.Default.Key, contentDescription = stringResource(R.string.shop_cd_account_setup))
                         }
                     }
                     IconButton(onClick = {
                         webViewRef?.loadUrl(ZSSK_SHOP_HOME)
                     }) {
-                        Icon(Icons.Default.Home, contentDescription = "Domov e-shopu")
+                        Icon(Icons.Default.Home, contentDescription = stringResource(R.string.shop_cd_home))
                     }
                     IconButton(onClick = { webViewRef?.reload() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Obnoviť")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.shop_cd_refresh))
                     }
                 }
             }
@@ -606,13 +608,13 @@ fun ZsskWebShopScreen(
                         onClick = { webViewRef?.let { dispatchPrefill(it, force = true) } },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
-                        Text("Vyplniť")
+                        Text(stringResource(R.string.shop_btn_fill))
                     }
                     IconButton(
                         onClick = { showPrefillBanner = false },
                         modifier = Modifier.size(32.dp)
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Skryť", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.shop_cd_hide), modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -710,9 +712,9 @@ fun ZsskWebShopScreen(
                                             if (!SecurityValidators.isTrustedZsskUrl(bridgeWebView.url)) return@launch
                                             isSavingTicket = false
                                             webErrorMessage = if (cleanReason.isNotBlank()) {
-                                                "Stiahnutie lístka zlyhalo ($cleanReason). Skús to znova alebo použi prehliadač."
+                                                context.getString(R.string.shop_err_download_reason, cleanReason)
                                             } else {
-                                                "Stiahnutie lístka zlyhalo. Skús to znova alebo použi prehliadač."
+                                                context.getString(R.string.shop_err_download)
                                             }
                                         }
                                     }
@@ -738,7 +740,7 @@ fun ZsskWebShopScreen(
                                             }
                                             if (bytes == null || bytes.size > MAX_TICKET_DOWNLOAD_BYTES) {
                                                 isSavingTicket = false
-                                                webErrorMessage = "Stiahnutý súbor sa nepodarilo dekódovať."
+                                                webErrorMessage = context.getString(R.string.shop_err_decode)
                                                 return@launch
                                             }
                                             isSavingTicket = true
@@ -941,8 +943,9 @@ fun ZsskWebShopScreen(
                                     if (request?.isForMainFrame == true) {
                                         isLoginOverlayVisible = false
                                         val code = error?.errorCode ?: -1
-                                        val desc = error?.description?.toString()?.takeIf { it.isNotBlank() } ?: "chyba siete"
-                                        webErrorMessage = "Stránku sa nepodarilo načítať ($desc, kód $code)."
+                                        val desc = error?.description?.toString()?.takeIf { it.isNotBlank() }
+                                            ?: context.getString(R.string.shop_err_network)
+                                        webErrorMessage = context.getString(R.string.shop_err_load, desc, code)
                                     }
                                 }
 
@@ -955,7 +958,7 @@ fun ZsskWebShopScreen(
                                     if (request?.isForMainFrame == true && statusCode >= 400) {
                                         isLoginOverlayVisible = false
                                         val host = request.url?.host.orEmpty()
-                                        webErrorMessage = "Server vrátil chybu HTTP $statusCode ($host)."
+                                        webErrorMessage = context.getString(R.string.shop_err_http, statusCode, host)
                                     }
                                 }
 
@@ -966,7 +969,7 @@ fun ZsskWebShopScreen(
                                 ) {
                                     handler?.cancel()
                                     isLoginOverlayVisible = false
-                                    webErrorMessage = "Chyba certifikátu TLS (kód ${error?.primaryError ?: -1})."
+                                    webErrorMessage = context.getString(R.string.shop_err_tls, error?.primaryError ?: -1)
                                 }
 
                                 override fun onRenderProcessGone(
@@ -974,7 +977,7 @@ fun ZsskWebShopScreen(
                                     detail: RenderProcessGoneDetail?
                                 ): Boolean {
                                     isLoginOverlayVisible = false
-                                    webErrorMessage = "Prehliadač e-shopu sa reštartoval. Skús načítať stránku znova."
+                                    webErrorMessage = context.getString(R.string.shop_err_renderer)
                                     webReloadKey++
                                     return true
                                 }
@@ -994,13 +997,16 @@ fun ZsskWebShopScreen(
                                         if (!SecurityValidators.isTrustedZsskUrl(this.url)) return@setDownloadListener
                                         val quoted = JSONObject.quote(url)
                                         isSavingTicket = true
+                                        val invalidFileErr = JSONObject.quote(context.getString(R.string.shop_err_blob_invalid))
+                                        val readErr = JSONObject.quote(context.getString(R.string.shop_err_blob_read))
+                                        val fetchErr = JSONObject.quote(context.getString(R.string.shop_err_blob_fetch))
                                         evaluateJavascript(
                                             """(function(){
                                                 var cached = window.__cmeliakBlobs && window.__cmeliakBlobs[$quoted];
                                                 var send = function(b){
                                                     if (!b || b.size > $MAX_TICKET_DOWNLOAD_BYTES) {
                                                         if (window.CmeliakDownloadBridge && window.CmeliakDownloadBridge.onDownloadError) {
-                                                            window.CmeliakDownloadBridge.onDownloadError('neplatný alebo príliš veľký súbor');
+                                                            window.CmeliakDownloadBridge.onDownloadError($invalidFileErr);
                                                         }
                                                         return;
                                                     }
@@ -1008,7 +1014,7 @@ fun ZsskWebShopScreen(
                                                     fr.onloadend = function(){ CmeliakDownloadBridge.onBase64Download(fr.result); };
                                                     fr.onerror = function(){
                                                         if (window.CmeliakDownloadBridge && window.CmeliakDownloadBridge.onDownloadError) {
-                                                            window.CmeliakDownloadBridge.onDownloadError('chyba čítania blobu');
+                                                            window.CmeliakDownloadBridge.onDownloadError($readErr);
                                                         }
                                                     };
                                                     fr.readAsDataURL(b);
@@ -1018,7 +1024,7 @@ fun ZsskWebShopScreen(
                                                 } else {
                                                     fetch($quoted).then(function(r){ return r.blob(); }).then(send).catch(function(){
                                                         if (window.CmeliakDownloadBridge && window.CmeliakDownloadBridge.onDownloadError) {
-                                                            window.CmeliakDownloadBridge.onDownloadError('blob URL sa nepodarilo načítať');
+                                                            window.CmeliakDownloadBridge.onDownloadError($fetchErr);
                                                         }
                                                     });
                                                 }
@@ -1056,7 +1062,7 @@ fun ZsskWebShopScreen(
                                                 if (bytes != null) {
                                                     onTicketBytesDownloaded(bytes)
                                                 } else {
-                                                    webErrorMessage = "Lístok sa nepodarilo stiahnuť zo servera ZSSK. Skús tlačidlo Uložiť lístok znova alebo otvor stránku v prehliadači."
+                                                    webErrorMessage = context.getString(R.string.shop_err_server_download)
                                                 }
                                             } finally {
                                                 isSavingTicket = false
@@ -1127,13 +1133,13 @@ fun ZsskWebShopScreen(
                             strokeWidth = 3.dp
                         )
                         Text(
-                            text = "Prihlasujem ťa…",
+                            text = stringResource(R.string.shop_status_logging_in),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Zákaznícke konto ZSSK",
+                            text = stringResource(R.string.shop_login_overlay_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1160,7 +1166,7 @@ fun ZsskWebShopScreen(
                     ) {
                         Text(
                             text = webErrorMessage
-                                ?: "Prihlásenie do zákazníckeho centra ZSSK sa nezobrazilo (prázdna stránka).",
+                                ?: stringResource(R.string.shop_err_blank_login),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -1176,7 +1182,7 @@ fun ZsskWebShopScreen(
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                Text("Skúsiť znova")
+                                Text(stringResource(R.string.shop_btn_retry))
                             }
                             TextButton(
                                 onClick = {
@@ -1195,7 +1201,7 @@ fun ZsskWebShopScreen(
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                Text("Resetovať reláciu")
+                                Text(stringResource(R.string.shop_btn_reset_session))
                             }
                             Spacer(Modifier.weight(1f))
                             TextButton(
@@ -1211,7 +1217,7 @@ fun ZsskWebShopScreen(
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                Text("Prehliadač")
+                                Text(stringResource(R.string.shop_btn_browser))
                             }
                         }
                     }
@@ -1275,11 +1281,12 @@ private fun ZsskShopExpiryBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val isExpired = leadExpiry.state == RailCardExpiryState.EXPIRED
     val bgColor = if (isExpired) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer
     val fgColor = if (isExpired) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer
     val msg = buildString {
-        append(leadExpiry.bannerLabelSk(leadCard.displayTitle()))
+        append(leadExpiry.bannerLabel(context, leadCard.displayTitle(context)))
         if (extraCount > 0) append(" (+$extraCount)")
     }
     Surface(
@@ -1314,7 +1321,7 @@ private fun ZsskShopExpiryBanner(
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Skryť",
+                    contentDescription = stringResource(R.string.shop_cd_hide),
                     tint = fgColor,
                     modifier = Modifier.size(16.dp)
                 )

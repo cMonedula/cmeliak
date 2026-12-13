@@ -2,6 +2,8 @@ package sk.cmeliak.app.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -24,9 +26,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Accessible
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -57,6 +61,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -72,6 +78,7 @@ import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import sk.cmeliak.app.R
 import sk.cmeliak.app.geo.RailTrackGraph
 import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.*
@@ -84,14 +91,19 @@ import sk.cmeliak.app.trip.CalendarExporter
 import sk.cmeliak.app.trip.Carrier
 import sk.cmeliak.app.trip.CarrierLauncher
 import sk.cmeliak.app.trip.DisruptionTimelineAnalyzer
+import sk.cmeliak.app.trip.ItineraryShareFormat
+import sk.cmeliak.app.trip.ItineraryShareFormatter
+import sk.cmeliak.app.trip.ItineraryShareStrings
 import sk.cmeliak.app.trip.ScheduledTripAlarm
+import sk.cmeliak.app.trip.StationNavigationHelper
 import sk.cmeliak.app.trip.StopSegmentDisruptionKind
 import sk.cmeliak.app.trip.TrainDisruption
 import sk.cmeliak.app.trip.TripAlarmKind
 import sk.cmeliak.app.trip.TripAlarmLogic
 import sk.cmeliak.app.trip.TripAlarmReceiver
 import sk.cmeliak.app.trip.TripAlarmStore
-import sk.cmeliak.app.trip.formatDisruptionTimestampSk
+import sk.cmeliak.app.trip.formatDisruptionBodyForDisplay
+import sk.cmeliak.app.trip.formatPlannedClosureWindow
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
 import sk.cmeliak.app.ui.theme.OneUiBlurTier
@@ -313,22 +325,22 @@ object ItineraryBuilder {
     }
 
     /**
-     * Converts cryptic ZSSK tariff strings like "Km: 54 NO-R-2.tr." into clean Slovak "54 km • 2. trieda".
+     * Converts cryptic ZSSK tariff strings like "Km: 54 NO-R-2.tr." into clean localized text such as "54 km • 2. trieda" / "54 km • Class 2".
      */
-    fun formatReadableLegInfo(rawInfo: String, fallbackClass: String = ""): String {
+    fun formatReadableLegInfo(rawInfo: String, fallbackClass: String = "", context: Context? = null): String {
         val km = KM_REGEX.find(rawInfo)?.groupValues?.getOrNull(1)
         val clsNum = CLASS_REGEX.find(rawInfo)?.groupValues?.getOrNull(1)
             ?: CLASS_REGEX.find(fallbackClass)?.groupValues?.getOrNull(1)
         if (km != null || clsNum != null) {
             return listOfNotNull(
                 km?.let { "$it km" },
-                clsNum?.let { "$it. trieda" }
+                clsNum?.let { context?.getString(R.string.itin_class_ordinal, it) ?: "$it. trieda" }
             ).joinToString(" • ")
         }
         return rawInfo.trim().ifBlank { fallbackClass.trim() }
     }
 
-    fun fromJourney(journey: Journey, graph: GtfsGraph?): ItineraryModel {
+    fun fromJourney(journey: Journey, graph: GtfsGraph?, context: Context? = null): ItineraryModel {
         val trainLegs = journey.legs.filterIsInstance<JourneyLeg.TrainLeg>()
         val legModels = trainLegs.mapIndexed { idx, leg ->
             val fullStops = graph?.getFullStopsForTrip(leg.trip.index).orEmpty()
@@ -379,17 +391,30 @@ object ItineraryBuilder {
 
         val durH = journey.durationMinutes / 60
         val durM = journey.durationMinutes % 60
-        val durStr = if (durH > 0) "${durH}h ${durM}m" else "${durM} min"
-        val trStr = if (journey.transfersCount == 0) "priamy spoj" else "${journey.transfersCount}× prestup"
+        val durStr = if (context != null) {
+            if (durH > 0) context.getString(R.string.search_duration_hm, durH, durM) else context.getString(R.string.search_duration_m, durM)
+        } else {
+            if (durH > 0) "${durH}h ${durM}m" else "${durM} min"
+        }
+        val trStr = if (context != null) {
+            if (journey.transfersCount == 0) {
+                context.getString(R.string.itin_direct_connection_lower)
+            } else {
+                context.getString(R.string.itin_transfer_count_short, journey.transfersCount)
+            }
+        } else {
+            if (journey.transfersCount == 0) "priamy spoj" else "${journey.transfersCount}× prestup"
+        }
 
         val zone = ZoneId.of("Europe/Bratislava")
         val dayStartMs = journey.date.atStartOfDay(zone).toInstant().toEpochMilli()
         val depMs = dayStartMs + journey.depSec * 1000L
         val arrMs = dayStartMs + journey.arrSec * 1000L
+        val dateLocale = if (context != null) Locale.getDefault() else Locale.forLanguageTag("sk-SK")
 
         return ItineraryModel(
             routeTitle = "${journey.origin.name} – ${journey.destination.name}",
-            dateDisplay = SlovakDateFormat.formatWeekdayDate(journey.date),
+            dateDisplay = SlovakDateFormat.formatWeekdayDate(journey.date, dateLocale),
             summaryLeft = "$trStr • $durStr",
             summaryRight = "${formatGtfsTime(journey.depSec)} → ${formatGtfsTime(journey.arrSec)}",
             legs = legModels,
@@ -406,14 +431,15 @@ object ItineraryBuilder {
     fun fromTickets(
         tickets: List<StoredTicket>,
         graph: GtfsGraph?,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        context: Context? = null
     ): ItineraryModel {
         val first = tickets.firstOrNull()
         val last = tickets.lastOrNull()
         val routeTitle = if (first != null && last != null && first.origin.isNotBlank() && last.destination.isNotBlank()) {
             "${first.origin} – ${last.destination}"
         } else {
-            first?.title ?: "Trasa"
+            first?.title ?: (context?.getString(R.string.itin_default_route_title) ?: "Trasa")
         }
 
         val allLegModels = ArrayList<ItineraryLegModel>()
@@ -436,7 +462,7 @@ object ItineraryBuilder {
                 if (shouldUseFrozenOnly) {
                     allLegModels.addAll(legsFromFrozenSnapshot(frozen, graph))
                 } else {
-                    val live = resolveLiveLegsForTicket(ticket, graph)
+                    val live = resolveLiveLegsForTicket(ticket, graph, context)
                     if (live.any { it.allStops.size >= 2 }) {
                         allLegModels.addAll(live)
                     } else {
@@ -444,7 +470,7 @@ object ItineraryBuilder {
                     }
                 }
             } else {
-                allLegModels.addAll(resolveLiveLegsForTicket(ticket, graph))
+                allLegModels.addAll(resolveLiveLegsForTicket(ticket, graph, context))
             }
         }
 
@@ -476,10 +502,19 @@ object ItineraryBuilder {
         } ?: finalLegs.lastOrNull()?.allStops?.lastOrNull { it.lat != 0.0 && it.lon != 0.0 }
         val arrHour = if (lastArr.contains(':')) (parseGtfsTimeToSec(lastArr) / 3600).coerceIn(0, 23) else 12
 
+        val summaryLeftText = if (transfers == 0) {
+            context?.getString(R.string.itin_direct_connection) ?: "Priamy spoj"
+        } else if (context != null) {
+            val ticketStr = context.resources.getQuantityString(R.plurals.common_ticket_count, tickets.size, tickets.size)
+            context.getString(R.string.itin_transfers_with_tickets, transfers, ticketStr)
+        } else {
+            "$transfers× prestup (${tickets.size} lístky)"
+        }
+
         return ItineraryModel(
             routeTitle = routeTitle,
             dateDisplay = first?.validFromDisplay?.let { SlovakDateFormat.extractDatePart(it) }.orEmpty(),
-            summaryLeft = if (transfers == 0) "Priamy spoj" else "$transfers× prestup (${tickets.size} lístky)",
+            summaryLeft = summaryLeftText,
             summaryRight = if (firstDep.isNotBlank() && lastArr.isNotBlank()) "$firstDep → $lastArr" else firstDep,
             legs = finalLegs,
             tripDate = tripDate,
@@ -570,12 +605,17 @@ object ItineraryBuilder {
         }
     }
 
-    internal fun resolveLiveLegsForTicket(ticket: StoredTicket, graph: GtfsGraph?): List<ItineraryLegModel> {
+    internal fun resolveLiveLegsForTicket(
+        ticket: StoredTicket,
+        graph: GtfsGraph?,
+        context: Context? = null
+    ): List<ItineraryLegModel> {
         val outLegs = ArrayList<ItineraryLegModel>()
+        val trainFallback = context?.getString(R.string.itin_train_fallback) ?: "Vlak"
         val rawLegs = if (ticket.legs.isNotEmpty()) {
             ticket.legs.map { l -> Triple(l.train, l.from to l.to, l.info) }
         } else {
-            listOf(Triple(ticket.trainsSummary.ifBlank { "Vlak" }, ticket.origin to ticket.destination, ticket.travelClass))
+            listOf(Triple(ticket.trainsSummary.ifBlank { trainFallback }, ticket.origin to ticket.destination, ticket.travelClass))
         }
 
         rawLegs.forEach { (trainLabel, pair, extraInfo) ->
@@ -602,7 +642,7 @@ object ItineraryBuilder {
                 ?: SlovakDateFormat.extractTimePart(ticket.validFromDisplay)
             val arrStr = timesFromInfo?.groupValues?.getOrNull(2)?.takeIf { it.isNotBlank() }
                 ?: SlovakDateFormat.extractTimePart(ticket.validToDisplay).takeIf { ticket.legs.size <= 1 }.orEmpty()
-            val readableInfo = formatReadableLegInfo(extraInfo, ticket.travelClass)
+            val readableInfo = formatReadableLegInfo(extraInfo, ticket.travelClass, context)
             val origStopInGraph = graph?.findBestStop(fromName)
             val destStopInGraph = graph?.findBestStop(toName)
             val fromIsDomesticSk = origStopInGraph != null && StationNameMatcher.isSlovakStop(origStopInGraph)
@@ -697,7 +737,7 @@ object ItineraryBuilder {
                                 wheelchairAccessible = matchedTrip?.wheelchairAccessible == true
                             )
                         )
-                        val contLegs = fromJourney(continuationJourney, graph).legs.map { contLeg ->
+                        val contLegs = fromJourney(continuationJourney, graph, context).legs.map { contLeg ->
                             contLeg.copy(subtitleInfo = readableInfo.ifBlank { contLeg.subtitleInfo })
                         }
                         outLegs.addAll(contLegs)
@@ -826,9 +866,9 @@ object ItineraryBuilder {
                         findFallbackJourneyForTicketLeg(graph, ticket, fromName, toName, depStr, arrStr, origStop, destStop)
                     } else null
                     if (fallbackJourney != null) {
-                        val resolved = fromJourney(fallbackJourney, graph)
+                        val resolved = fromJourney(fallbackJourney, graph, context)
                         val adapted = when {
-                            resolved.legs.size == 1 && trainLabel.isNotBlank() && trainLabel != "Vlak" -> {
+                            resolved.legs.size == 1 && trainLabel.isNotBlank() && trainLabel != "Vlak" && trainLabel != trainFallback -> {
                                 val single = resolved.legs.first()
                                 val compactName = single.trainCode.takeIf {
                                     it.isNotBlank() && !it.equals(trainLabel, ignoreCase = true) && it.length <= 16
@@ -875,7 +915,8 @@ object ItineraryBuilder {
                                 arrStr = arrStr,
                                 origStop = origStop,
                                 destStop = destStop,
-                                detectedCarrier = detectedCarrier
+                                detectedCarrier = detectedCarrier,
+                                context = context
                             )
                         } else null
 
@@ -1103,7 +1144,8 @@ object ItineraryBuilder {
         arrStr: String,
         origStop: Stop?,
         destStop: Stop?,
-        detectedCarrier: Carrier
+        detectedCarrier: Carrier,
+        context: Context? = null
     ): ItineraryLegModel? {
         val isOutgoing = origStop != null
         val knownStop = origStop ?: destStop ?: return null
@@ -1160,7 +1202,8 @@ object ItineraryBuilder {
         } else null
 
         if (borderStops.any { it.index == knownStop.index }) {
-            val borderNote = "Hraničný bod SR (${knownStop.name})"
+            val borderNote = context?.getString(R.string.itin_border_point_named, knownStop.name)
+                ?: "Hraničný bod SR (${knownStop.name})"
             val subtitle = listOfNotNull(
                 readableInfo.takeIf { it.isNotBlank() },
                 borderNote
@@ -1310,9 +1353,11 @@ object ItineraryBuilder {
         }
 
         val borderNote = if (isOutgoing) {
-            "Priebeh po hraničný bod SR (${chosenBorder.name})"
+            context?.getString(R.string.itin_route_to_border, chosenBorder.name)
+                ?: "Priebeh po hraničný bod SR (${chosenBorder.name})"
         } else {
-            "Priebeh od hraničného bodu SR (${chosenBorder.name})"
+            context?.getString(R.string.itin_route_from_border, chosenBorder.name)
+                ?: "Priebeh od hraničného bodu SR (${chosenBorder.name})"
         }
         val subtitle = listOfNotNull(
             readableInfo.takeIf { it.isNotBlank() },
@@ -1637,7 +1682,11 @@ fun RouteItineraryDialog(
     model: ItineraryModel,
     showTicketButton: Boolean,
     isPinnedToNowBar: Boolean = false,
+    isArchived: Boolean = false,
     showPerLegAlarmButtons: Boolean = true,
+    showStationNavigationButtons: Boolean = true,
+    graph: GtfsGraph? = null,
+    activeDelayMinutes: Int = 0,
     disruptions: List<TrainDisruption> = emptyList(),
     watchedTrainCodes: Set<String> = emptySet(),
     onWatchCommuterLeg: ((ItineraryLegModel) -> Unit)? = null,
@@ -1649,6 +1698,7 @@ fun RouteItineraryDialog(
     onDismiss: () -> Unit
 ) {
     var showFullSchedule by remember { mutableStateOf(false) }
+    var showShareSheet by remember { mutableStateOf(false) }
     var calendarPickerApps by remember { mutableStateOf<List<CalendarAppOption>>(emptyList()) }
     var alarmConfigRequest by remember { mutableStateOf<Pair<TripAlarmKind, Int?>?>(null) }
     val activeAlarms by TripAlarmStore.activeAlarms.collectAsState()
@@ -1731,7 +1781,11 @@ fun RouteItineraryDialog(
                 model = model,
                 showTicketButton = showTicketButton,
                 isPinnedToNowBar = isPinnedToNowBar,
+                isArchived = isArchived,
                 showPerLegAlarmButtons = showPerLegAlarmButtons,
+                showStationNavigationButtons = showStationNavigationButtons,
+                graph = graph,
+                activeDelayMinutes = activeDelayMinutes,
                 arrivalAlarmsByLeg = arrivalAlarmsByLeg,
                 departureAlarmsByLeg = departureAlarmsByLeg,
                 onOpenTicket = onOpenTicket,
@@ -1741,6 +1795,7 @@ fun RouteItineraryDialog(
                     TripAlarmStore.loadActive(context)
                     alarmConfigRequest = kind to legIndex
                 },
+                onOpenShareSheet = { showShareSheet = true },
                 onCalendarClick = onCalendarClick,
                 onOpenFullSchedule = { showFullSchedule = true },
                 onBack = onDismiss
@@ -1770,6 +1825,14 @@ fun RouteItineraryDialog(
                     onBack = { showFullSchedule = false }
                 )
             }
+        }
+
+        if (showShareSheet) {
+            ShareItinerarySheet(
+                model = model,
+                activeDelayMinutes = activeDelayMinutes,
+                onDismiss = { showShareSheet = false }
+            )
         }
 
         if (calendarPickerApps.isNotEmpty()) {
@@ -1821,17 +1884,17 @@ fun RouteItineraryDialog(
                         val stationLbl = target.stationName(kind)
                         val msg = when {
                             kind == TripAlarmKind.ARRIVAL_WAKEUP && target.isTransferEvent(kind) ->
-                                "Budík na prestup v $stationLbl nastavený na $triggerClock ($chosenLeadMin min pred príchodom o $targetClock)"
+                                context.getString(R.string.itin_alarm_toast_transfer_wakeup, stationLbl, triggerClock, chosenLeadMin, targetClock)
                             kind == TripAlarmKind.ARRIVAL_WAKEUP ->
-                                "Výstupový budík pre $stationLbl nastavený na $triggerClock ($chosenLeadMin min pred príchodom o $targetClock)"
+                                context.getString(R.string.itin_alarm_toast_wakeup, stationLbl, triggerClock, chosenLeadMin, targetClock)
                             target.isTransferEvent(kind) ->
-                                "Upozornenie na prestup v $stationLbl nastavené na $triggerClock ($chosenLeadMin min pred odchodom o $targetClock)"
+                                context.getString(R.string.itin_alarm_toast_transfer_dep, stationLbl, triggerClock, chosenLeadMin, targetClock)
                             else ->
-                                "Upozornenie pred odchodom z $stationLbl nastavené na $triggerClock ($chosenLeadMin min pred odchodom o $targetClock)"
+                                context.getString(R.string.itin_alarm_toast_dep, stationLbl, triggerClock, chosenLeadMin, targetClock)
                         }
                         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                     } else {
-                        Toast.makeText(context, "Zvolený čas aktivácie už uplynul.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.itin_alarm_toast_elapsed), Toast.LENGTH_SHORT).show()
                     }
                 },
                 onConfirmAllFuture = { chosenLeadMin ->
@@ -1858,14 +1921,13 @@ fun RouteItineraryDialog(
                     }
                     alarmConfigRequest = null
                     val msg = if (scheduledCount > 0) {
-                        when (kind) {
-                            TripAlarmKind.ARRIVAL_WAKEUP ->
-                                "Nastavené výstupové budíky pre $scheduledCount úsekov ($chosenLeadMin min pred príchodom)."
-                            TripAlarmKind.DEPARTURE_REMINDER ->
-                                "Nastavené upozornenia pre $scheduledCount úsekov ($chosenLeadMin min pred odchodom)."
+                        val pluralRes = when (kind) {
+                            TripAlarmKind.ARRIVAL_WAKEUP -> R.plurals.itin_alarm_bulk_wakeup
+                            TripAlarmKind.DEPARTURE_REMINDER -> R.plurals.itin_alarm_bulk_dep
                         }
+                        context.resources.getQuantityString(pluralRes, scheduledCount, scheduledCount, chosenLeadMin)
                     } else {
-                        "Žiadny nadchádzajúci úsek nemá budúci čas aktivácie."
+                        context.getString(R.string.itin_alarm_bulk_none)
                     }
                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 },
@@ -1873,7 +1935,13 @@ fun RouteItineraryDialog(
                     TripAlarmReceiver.cancelAlarm(context, active.id)
                     Toast.makeText(
                         context,
-                        if (kind == TripAlarmKind.ARRIVAL_WAKEUP) "Výstupový budík zrušený." else "Upozornenie pred odchodom zrušené.",
+                        context.getString(
+                            if (kind == TripAlarmKind.ARRIVAL_WAKEUP) {
+                                R.string.itin_alarm_toast_wakeup_cancelled
+                            } else {
+                                R.string.itin_alarm_toast_dep_cancelled
+                            }
+                        ),
                         Toast.LENGTH_SHORT
                     ).show()
                 },
@@ -1934,19 +2002,20 @@ private fun TripAlarmConfigSheet(
     }
     val targetClock = TripAlarmLogic.formatClockTime(targetEventMillis)
     val triggerClock = TripAlarmLogic.formatClockTime(triggerMs)
-    val fullTriggerText = TripAlarmLogic.formatFullActivationDateTime(triggerMs)
+    val fullTriggerText = TripAlarmLogic.formatFullActivationDateTime(context, triggerMs)
+    val targetFullText = TripAlarmLogic.formatFullActivationDateTime(context, targetEventMillis)
     val isWakeup = kind == TripAlarmKind.ARRIVAL_WAKEUP
-    val sheetTitle = if (isWakeup) "Výstupový budík" else "Upozornenie pred odchodom"
-    val targetDesc = when {
-        isWakeup && isTransferEvent ->
-            "Príchod na prestup v $stationName: ${TripAlarmLogic.formatFullActivationDateTime(targetEventMillis)}"
-        isWakeup ->
-            "Príchod do $stationName: ${TripAlarmLogic.formatFullActivationDateTime(targetEventMillis)}"
-        isTransferEvent ->
-            "Odchod prestupného spoja z $stationName: ${TripAlarmLogic.formatFullActivationDateTime(targetEventMillis)}"
-        else ->
-            "Odchod zo stanice $stationName: ${TripAlarmLogic.formatFullActivationDateTime(targetEventMillis)}"
-    }
+    val sheetTitle = stringResource(if (isWakeup) R.string.alarm_kind_wakeup else R.string.alarm_kind_departure)
+    val targetDesc = stringResource(
+        when {
+            isWakeup && isTransferEvent -> R.string.itin_alarm_target_transfer_arr
+            isWakeup -> R.string.itin_alarm_target_arr
+            isTransferEvent -> R.string.itin_alarm_target_transfer_dep
+            else -> R.string.itin_alarm_target_dep
+        },
+        stationName,
+        targetFullText
+    )
 
     OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
         Column(
@@ -1983,17 +2052,18 @@ private fun TripAlarmConfigSheet(
 
             if (targets.size >= 2) {
                 Text(
-                    text = "Úsek cesty",
+                    text = stringResource(R.string.itin_alarm_segment_label),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val transferSuffix = stringResource(R.string.itin_alarm_segment_transfer_suffix)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(targets.size) { idx ->
                         val segTarget = targets[idx]
                         val segActive = activeAlarmsByLeg[segTarget.legIndex] != null
                         val segStation = segTarget.stationName(kind)
                         val segClock = if (kind == TripAlarmKind.ARRIVAL_WAKEUP) segTarget.arrTime else segTarget.depTime
-                        val segRole = if (segTarget.isTransferEvent(kind)) " • prestup" else ""
+                        val segRole = if (segTarget.isTransferEvent(kind)) transferSuffix else ""
                         val trainPrefix = if (segTarget.trainCode.isNotBlank()) "${segTarget.trainCode}: " else ""
                         val chipLabel = if (segClock.isNotBlank()) {
                             "$trainPrefix$segStation ($segClock)$segRole"
@@ -2028,7 +2098,7 @@ private fun TripAlarmConfigSheet(
             )
 
             Text(
-                text = "Kedy aktivovať",
+                text = stringResource(R.string.itin_alarm_when_label),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2039,7 +2109,7 @@ private fun TripAlarmConfigSheet(
                     val optClock = TripAlarmLogic.formatClockTime(
                         TripAlarmLogic.computeTriggerMillis(targetEventMillis, mins)
                     )
-                    val label = "$mins min ($optClock)"
+                    val label = stringResource(R.string.itin_alarm_lead_option, mins, optClock)
                     if (isOneUi) {
                         OneUiChipPill(
                             label = label,
@@ -2059,11 +2129,12 @@ private fun TripAlarmConfigSheet(
             val previewContent: @Composable ColumnScope.() -> Unit = {
                 if (targetEventMillis <= 0L) {
                     Text(
-                        text = "Pre tento spoj nie je k dispozícii presný čas.",
+                        text = stringResource(R.string.itin_alarm_no_exact_time),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error
                     )
                 } else if (isFuture) {
+                    val countdownStr = TripAlarmLogic.formatCountdown(context, triggerMs, nowMs)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -2077,12 +2148,12 @@ private fun TripAlarmConfigSheet(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Aktivuje sa: $fullTriggerText",
+                                text = stringResource(R.string.alarms_activates_at, fullTriggerText),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "${TripAlarmLogic.formatCountdownSk(triggerMs, nowMs)} ($selectedLead min pred $targetClock)",
+                                text = stringResource(R.string.itin_alarm_countdown_before, countdownStr, selectedLead, targetClock),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2090,7 +2161,7 @@ private fun TripAlarmConfigSheet(
                     }
                 } else {
                     Text(
-                        text = "Čas aktivácie ($triggerClock) už uplynul.",
+                        text = stringResource(R.string.itin_alarm_time_passed, triggerClock),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.Medium
@@ -2119,9 +2190,10 @@ private fun TripAlarmConfigSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (existingAlarm != null) {
+                    val cancelAlarmLabel = stringResource(R.string.itin_alarm_cancel_btn)
                     if (isOneUi) {
                         OneUiPillButton(
-                            text = "Zrušiť budík",
+                            text = cancelAlarmLabel,
                             icon = Icons.Default.Close,
                             destructive = true,
                             onClick = { onCancelExisting(existingAlarm) },
@@ -2135,15 +2207,14 @@ private fun TripAlarmConfigSheet(
                                 contentColor = MaterialTheme.colorScheme.error
                             )
                         ) {
-                            Text("Zrušiť budík")
+                            Text(cancelAlarmLabel)
                         }
                     }
                 }
-                val actionLabel = if (existingAlarm != null) {
-                    "Uložiť ($triggerClock)"
-                } else {
-                    "Nastaviť na $triggerClock"
-                }
+                val actionLabel = stringResource(
+                    if (existingAlarm != null) R.string.itin_alarm_save_clock else R.string.itin_alarm_set_clock,
+                    triggerClock
+                )
                 if (isOneUi) {
                     OneUiPillButton(
                         text = actionLabel,
@@ -2175,7 +2246,7 @@ private fun TripAlarmConfigSheet(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Nastaviť pre všetky úseky ($futureSegmentCount)")
+                    Text(stringResource(R.string.itin_alarm_set_all_legs, futureSegmentCount))
                 }
             }
 
@@ -2186,7 +2257,7 @@ private fun TripAlarmConfigSheet(
                 ) {
                     Icon(Icons.Default.Alarm, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Všetky aktívne budíky ($totalActiveAlarms)")
+                    Text(stringResource(R.string.itin_alarm_view_all_active, totalActiveAlarms))
                 }
             }
         }
@@ -2214,19 +2285,19 @@ private fun CalendarAppPickerSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "Vyber kalendár",
+                text = stringResource(R.string.itin_cal_picker_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Vyber aplikáciu, do ktorej chceš uložiť cestu.",
+                text = stringResource(R.string.itin_cal_picker_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(2.dp))
             apps.forEach { app ->
                 val hasDuplicate = (labelCounts[app.label.lowercase()] ?: 0) > 1
-                val providerHint = CalendarExporter.providerHintForPackage(app.packageName, hasDuplicate)
+                val providerHint = CalendarExporter.providerHintForPackage(app.packageName, hasDuplicate, context)
                 val iconBitmap = remember(app.packageName) {
                     runCatching {
                         context.packageManager
@@ -2312,15 +2383,166 @@ private fun CalendarAppPickerSheet(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Zapamätať si moju voľbu",
+                        text = stringResource(R.string.itin_cal_picker_remember),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "Môžeš kedykoľvek zmeniť v Nastaveniach.",
+                        text = stringResource(R.string.itin_cal_picker_remember_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShareItinerarySheet(
+    model: ItineraryModel,
+    activeDelayMinutes: Int,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
+    var selectedFormat by remember { mutableStateOf(ItineraryShareFormat.COMPACT) }
+    val shareStrings = remember(context) { ItineraryShareStrings.fromContext(context) }
+    val formattedText = remember(model, selectedFormat, activeDelayMinutes, shareStrings) {
+        ItineraryShareFormatter.format(
+            model = model,
+            format = selectedFormat,
+            delayMinutes = activeDelayMinutes,
+            strings = shareStrings
+        )
+    }
+
+    OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .then(if (isOneUi) Modifier.padding(bottom = 8.dp) else Modifier.navigationBarsPadding()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Share,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.itin_share_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = stringResource(selectedFormat.descriptionRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ItineraryShareFormat.entries.forEach { fmt ->
+                    item(key = fmt.name) {
+                        val isSelected = selectedFormat == fmt
+                        val fmtLabel = stringResource(fmt.labelRes)
+                        if (isOneUi) {
+                            OneUiChipPill(
+                                label = fmtLabel,
+                                selected = isSelected,
+                                onClick = { selectedFormat = fmt }
+                            )
+                        } else {
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedFormat = fmt },
+                                label = { Text(fmtLabel, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(if (isOneUi) 18.dp else 12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 96.dp, max = 240.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp)
+                ) {
+                    Text(
+                        text = formattedText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+
+            val copyLabel = stringResource(R.string.itin_share_copy)
+            val shareLabel = stringResource(R.string.itin_share_btn)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val onCopy = {
+                    val cb = context.getSystemService(ClipboardManager::class.java)
+                    cb?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.itin_share_clip_label), formattedText))
+                    Toast.makeText(context, context.getString(R.string.itin_share_copied_toast), Toast.LENGTH_SHORT).show()
+                }
+                val onShare = {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, formattedText)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.itin_share_chooser_title)))
+                    onDismiss()
+                }
+                if (isOneUi) {
+                    OneUiPillButton(
+                        text = copyLabel,
+                        icon = Icons.Default.ContentCopy,
+                        onClick = onCopy,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OneUiPillButton(
+                        text = shareLabel,
+                        icon = Icons.Default.Share,
+                        primary = true,
+                        onClick = onShare,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    OutlinedButton(
+                        onClick = onCopy,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(copyLabel)
+                    }
+                    Button(
+                        onClick = onShare,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(shareLabel)
+                    }
                 }
             }
         }
@@ -2332,13 +2554,18 @@ private fun RouteOverviewScreen(
     model: ItineraryModel,
     showTicketButton: Boolean,
     isPinnedToNowBar: Boolean,
+    isArchived: Boolean,
     showPerLegAlarmButtons: Boolean,
+    showStationNavigationButtons: Boolean,
+    graph: GtfsGraph?,
+    activeDelayMinutes: Int,
     arrivalAlarmsByLeg: Map<Int, ScheduledTripAlarm>,
     departureAlarmsByLeg: Map<Int, ScheduledTripAlarm>,
     onOpenTicket: (() -> Unit)?,
     onPinToNowBar: (() -> Unit)?,
     onEditRoute: (() -> Unit)?,
     onConfigureAlarm: (TripAlarmKind, Int?) -> Unit,
+    onOpenShareSheet: () -> Unit,
     onCalendarClick: () -> Unit,
     onOpenFullSchedule: () -> Unit,
     onBack: () -> Unit
@@ -2429,7 +2656,7 @@ private fun RouteOverviewScreen(
                 ) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Späť",
+                        contentDescription = stringResource(R.string.cd_back),
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(20.dp)
                     )
@@ -2442,7 +2669,7 @@ private fun RouteOverviewScreen(
                         .statusBarsPadding()
                         .padding(4.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Späť", tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = Color.White)
                 }
             }
 
@@ -2470,6 +2697,7 @@ private fun RouteOverviewScreen(
                     }
                 }
                 if (showTicketButton && onOpenTicket != null) {
+                    val ticketBtnText = stringResource(R.string.itin_ticket_btn)
                     Spacer(Modifier.width(8.dp))
                     if (isOneUi) {
                         OneUiGlassCapsuleButton(
@@ -2488,7 +2716,7 @@ private fun RouteOverviewScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                "Doklad",
+                                ticketBtnText,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -2503,7 +2731,7 @@ private fun RouteOverviewScreen(
                         ) {
                             Icon(Icons.Default.ConfirmationNumber, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Doklad", fontWeight = FontWeight.Bold)
+                            Text(ticketBtnText, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -2524,41 +2752,34 @@ private fun RouteOverviewScreen(
         ) {
             // Quick QoL actions: Arrival Wake-up Alarm, Departure Reminder, Share Text, Calendar
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val onAlarmClick = { onConfigureAlarm(TripAlarmKind.ARRIVAL_WAKEUP, null) }
-                    val onReminderClick = { onConfigureAlarm(TripAlarmKind.DEPARTURE_REMINDER, null) }
-                    val alarmChipLabel = when (arrivalAlarmsByLeg.size) {
-                        0 -> "Budík výstup"
-                        1 -> "Budík ${TripAlarmLogic.formatClockTime(arrivalAlarmsByLeg.values.first().triggerAtMillis)}"
-                        else -> "Budíky (${arrivalAlarmsByLeg.size})"
-                    }
-                    val alarmChipIcon = if (arrivalAlarmsByLeg.isNotEmpty()) {
-                        Icons.Default.AlarmOn
-                    } else {
-                        Icons.Default.Alarm
-                    }
-                    val reminderChipLabel = when (departureAlarmsByLeg.size) {
-                        0 -> "Upozornenie odchod"
-                        1 -> "Odchod ${TripAlarmLogic.formatClockTime(departureAlarmsByLeg.values.first().triggerAtMillis)}"
-                        else -> "Odchody (${departureAlarmsByLeg.size})"
-                    }
-                    val reminderChipIcon = if (departureAlarmsByLeg.isNotEmpty()) {
-                        Icons.Default.NotificationsActive
-                    } else {
-                        Icons.Default.Notifications
-                    }
-                    val onShareClick = {
-                        val legsSummary = model.legs.joinToString(" → ") {
-                            "${it.trainCode} (${it.depTime} ${it.fromName} → ${it.arrTime} ${it.toName})"
-                        }
-                        val shareText = "${model.routeTitle} (${model.dateDisplay})\n$legsSummary"
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, shareText)
-                        }
-                        context.startActivity(Intent.createChooser(shareIntent, "Zdieľať spoj"))
-                    }
+                val onAlarmClick = { onConfigureAlarm(TripAlarmKind.ARRIVAL_WAKEUP, null) }
+                val onReminderClick = { onConfigureAlarm(TripAlarmKind.DEPARTURE_REMINDER, null) }
+                val alarmChipLabel = when (arrivalAlarmsByLeg.size) {
+                    0 -> stringResource(R.string.itin_chip_alarm_alight)
+                    1 -> stringResource(R.string.itin_chip_alarm_at, TripAlarmLogic.formatClockTime(arrivalAlarmsByLeg.values.first().triggerAtMillis))
+                    else -> stringResource(R.string.itin_chip_alarms_count, arrivalAlarmsByLeg.size)
+                }
+                val alarmChipIcon = if (arrivalAlarmsByLeg.isNotEmpty()) {
+                    Icons.Default.AlarmOn
+                } else {
+                    Icons.Default.Alarm
+                }
+                val reminderChipLabel = when (departureAlarmsByLeg.size) {
+                    0 -> stringResource(R.string.itin_chip_dep_alert)
+                    1 -> stringResource(R.string.itin_chip_dep_at, TripAlarmLogic.formatClockTime(departureAlarmsByLeg.values.first().triggerAtMillis))
+                    else -> stringResource(R.string.itin_chip_deps_count, departureAlarmsByLeg.size)
+                }
+                val reminderChipIcon = if (departureAlarmsByLeg.isNotEmpty()) {
+                    Icons.Default.NotificationsActive
+                } else {
+                    Icons.Default.Notifications
+                }
+                val shareChipLabel = stringResource(R.string.itin_chip_share)
+                val calendarChipLabel = stringResource(R.string.itin_chip_calendar)
+                val editRouteChipLabel = stringResource(R.string.itin_chip_edit_route)
+                val onShareClick = onOpenShareSheet
 
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isOneUi) {
                         item {
                             OneUiChipPill(
@@ -2578,14 +2799,14 @@ private fun RouteOverviewScreen(
                         }
                         item {
                             OneUiChipPill(
-                                label = "Zdieľať",
+                                label = shareChipLabel,
                                 leadingIcon = Icons.Default.Share,
                                 onClick = onShareClick
                             )
                         }
                         item {
                             OneUiChipPill(
-                                label = "Kalendár",
+                                label = calendarChipLabel,
                                 leadingIcon = Icons.Default.CalendarMonth,
                                 onClick = onCalendarClick
                             )
@@ -2593,7 +2814,7 @@ private fun RouteOverviewScreen(
                         if (onEditRoute != null) {
                             item {
                                 OneUiChipPill(
-                                    label = "Upraviť trasu",
+                                    label = editRouteChipLabel,
                                     leadingIcon = Icons.Default.EditRoad,
                                     onClick = onEditRoute
                                 )
@@ -2620,14 +2841,14 @@ private fun RouteOverviewScreen(
                             AssistChip(
                                 onClick = onShareClick,
                                 leadingIcon = { Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Zdieľať") }
+                                label = { Text(shareChipLabel) }
                             )
                         }
                         item {
                             AssistChip(
                                 onClick = onCalendarClick,
                                 leadingIcon = { Icon(Icons.Default.CalendarMonth, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                label = { Text("Kalendár") }
+                                label = { Text(calendarChipLabel) }
                             )
                         }
                         if (onEditRoute != null) {
@@ -2635,7 +2856,7 @@ private fun RouteOverviewScreen(
                                 AssistChip(
                                     onClick = onEditRoute,
                                     leadingIcon = { Icon(Icons.Default.EditRoad, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                    label = { Text("Upraviť trasu") }
+                                    label = { Text(editRouteChipLabel) }
                                 )
                             }
                         }
@@ -2646,6 +2867,8 @@ private fun RouteOverviewScreen(
             // Open-Meteo Destination Arrival Weather Card
             arrivalWeather?.let { w ->
                 item {
+                    val wDesc = stringResource(w.descriptionRes)
+                    val arrTimeDisplay = model.legs.lastOrNull()?.arrTime ?: "${model.arrivalHour}:00"
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         shape = RoundedCornerShape(if (isOneUi) 22.dp else 14.dp),
@@ -2657,20 +2880,20 @@ private fun RouteOverviewScreen(
                         ) {
                             Icon(
                                 imageVector = w.condition.toIcon(),
-                                contentDescription = w.descriptionSk,
+                                contentDescription = wDesc,
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.size(28.dp)
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "${w.temperatureC} °C • ${w.descriptionSk} v ${model.destName}",
+                                    text = stringResource(R.string.itin_weather_at_station, w.temperatureC, wDesc, model.destName),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                                 Text(
-                                    text = "Predpoveď na príchod (${model.legs.lastOrNull()?.arrTime ?: "${model.arrivalHour}:00"}) • zrážky ${w.precipProbability} %",
+                                    text = stringResource(R.string.itin_weather_arrival_forecast, arrTimeDisplay, w.precipProbability),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                                 )
@@ -2682,7 +2905,7 @@ private fun RouteOverviewScreen(
 
             item {
                 Text(
-                    text = "Spojenia",
+                    text = stringResource(R.string.itin_connections_header),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold
@@ -2694,6 +2917,7 @@ private fun RouteOverviewScreen(
                     OverviewLegCard(
                         leg = leg,
                         showPerLegAlarmActions = showPerLegAlarmButtons && model.legs.size >= 2,
+                        showStationNavigationButtons = showStationNavigationButtons,
                         departureAlarm = departureAlarmsByLeg[idx],
                         arrivalAlarm = arrivalAlarmsByLeg[idx],
                         onConfigureDeparture = { onConfigureAlarm(TripAlarmKind.DEPARTURE_REMINDER, idx) },
@@ -2724,13 +2948,14 @@ private fun RouteOverviewScreen(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = formatTransferWaitText(wait, leg.toName, compact = false),
+                                    text = formatTransferWaitText(context, wait, leg.toName, compact = false),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
                             if (layoverTarget != null && layoverWeather != null) {
+                                val layDesc = stringResource(layoverWeather.descriptionRes)
                                 Surface(
                                     color = MaterialTheme.colorScheme.secondaryContainer,
                                     shape = RoundedCornerShape(if (isOneUi) 22.dp else 14.dp),
@@ -2742,20 +2967,25 @@ private fun RouteOverviewScreen(
                                     ) {
                                         Icon(
                                             imageVector = layoverWeather.condition.toIcon(),
-                                            contentDescription = layoverWeather.descriptionSk,
+                                            contentDescription = layDesc,
                                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                             modifier = Modifier.size(26.dp)
                                         )
                                         Spacer(Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "${layoverWeather.temperatureC} °C • ${layoverWeather.descriptionSk} v ${layoverTarget.stationName}",
+                                                text = stringResource(R.string.itin_weather_at_station, layoverWeather.temperatureC, layDesc, layoverTarget.stationName),
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                                             )
                                             Text(
-                                                text = "Počas prestoja (${layoverTarget.arrivalTimeDisplay} → ${layoverTarget.nextDepartureTimeDisplay}) • zrážky ${layoverWeather.precipProbability} %",
+                                                text = stringResource(
+                                                    R.string.itin_weather_layover_forecast,
+                                                    layoverTarget.arrivalTimeDisplay,
+                                                    layoverTarget.nextDepartureTimeDisplay,
+                                                    layoverWeather.precipProbability
+                                                ),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                                             )
@@ -2765,6 +2995,24 @@ private fun RouteOverviewScreen(
                             }
                         }
                     }
+                }
+            }
+
+            val showAlightingConnections = graph != null &&
+                model.legs.isNotEmpty() &&
+                AlightingConnectionsResolver.shouldShowForItinerary(
+                    isArchived = isArchived,
+                    arrivalEpochMs = model.arrivalEpochMs,
+                    activeDelayMinutes = activeDelayMinutes
+                )
+            if (showAlightingConnections) {
+                item(key = "alighting_connections_section") {
+                    AlightingConnectionsCard(
+                        model = model,
+                        graph = graph!!,
+                        activeDelayMinutes = activeDelayMinutes,
+                        isOneUi = isOneUi
+                    )
                 }
             }
         }
@@ -2793,7 +3041,7 @@ private fun RouteOverviewScreen(
                             ) {
                                 Icon(
                                     Icons.Default.NotificationsActive,
-                                    contentDescription = "Živá notifikácia aktívna – ťuknutím zrušíš",
+                                    contentDescription = stringResource(R.string.cd_nowbar_active_tap_cancel),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -2806,7 +3054,7 @@ private fun RouteOverviewScreen(
                             ) {
                                 Icon(
                                     Icons.Outlined.Notifications,
-                                    contentDescription = "Pripnúť do Now Bar",
+                                    contentDescription = stringResource(R.string.cd_nowbar_pin),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -2817,7 +3065,7 @@ private fun RouteOverviewScreen(
                         onClick = onOpenFullSchedule,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("ROZPIS CESTY", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.itin_full_schedule_btn), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -2871,7 +3119,9 @@ private fun RouteOverviewScreen(
                     ) {
                         Icon(
                             imageVector = if (isPinnedToNowBar) Icons.Default.NotificationsActive else Icons.Outlined.Notifications,
-                            contentDescription = if (isPinnedToNowBar) "Živá notifikácia aktívna – ťuknutím zrušíš" else "Pripnúť do Now Bar",
+                            contentDescription = stringResource(
+                                if (isPinnedToNowBar) R.string.cd_nowbar_active_tap_cancel else R.string.cd_nowbar_pin
+                            ),
                             tint = if (isPinnedToNowBar) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.80f),
                             modifier = Modifier.size(22.dp)
                         )
@@ -2902,7 +3152,7 @@ private fun RouteOverviewScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "ROZPIS CESTY",
+                        text = stringResource(R.string.itin_full_schedule_btn),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -2917,9 +3167,203 @@ private fun RouteOverviewScreen(
 }
 
 @Composable
+private fun AlightingConnectionsCard(
+    model: ItineraryModel,
+    graph: GtfsGraph,
+    activeDelayMinutes: Int,
+    isOneUi: Boolean
+) {
+    var selectedTargetLegIdx by remember(model) {
+        mutableIntStateOf(model.legs.lastIndex.coerceAtLeast(0))
+    }
+    val safeLegIdx = selectedTargetLegIdx.coerceIn(0, model.legs.lastIndex)
+    val targetLeg = model.legs[safeLegIdx]
+    val result = remember(graph, safeLegIdx, targetLeg, model.tripDate, activeDelayMinutes) {
+        AlightingConnectionsResolver.resolve(
+            graph = graph,
+            stationName = targetLeg.toName,
+            tripDate = model.tripDate,
+            arrivalTimeDisplay = targetLeg.arrTime,
+            arrivingTrainCodes = setOf(targetLeg.trainCode),
+            activeDelayMinutes = activeDelayMinutes
+        )
+    } ?: return
+
+    val cardBody: @Composable ColumnScope.() -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Default.TransferWithinAStation,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.itin_alighting_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    val subtitle = if (result.delayMinutes > 0) {
+                        stringResource(
+                            R.string.itin_alighting_subtitle_delay,
+                            result.stationName,
+                            result.delayMinutes,
+                            result.effectiveArrivalDisplay
+                        )
+                    } else {
+                        stringResource(
+                            R.string.itin_alighting_subtitle_ontime,
+                            result.stationName,
+                            result.baseArrivalDisplay
+                        )
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (result.delayMinutes > 0) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+            }
+
+            if (model.legs.size > 1) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    model.legs.forEachIndexed { idx, leg ->
+                        item(key = "alight_target_$idx") {
+                            val isDest = idx == model.legs.lastIndex
+                            val chipLabel = stringResource(
+                                if (isDest) R.string.itin_alighting_chip_dest else R.string.itin_alighting_chip_transfer,
+                                leg.toName
+                            )
+                            val selected = idx == safeLegIdx
+                            if (isOneUi) {
+                                OneUiChipPill(
+                                    label = chipLabel,
+                                    selected = selected,
+                                    onClick = { selectedTargetLegIdx = idx }
+                                )
+                            } else {
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { selectedTargetLegIdx = idx },
+                                    label = { Text(chipLabel, maxLines = 1, softWrap = false) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (result.connections.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.itin_alighting_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    result.connections.forEachIndexed { idx, item ->
+                        if (idx > 0) {
+                            if (isOneUi) {
+                                OneUiInsetDivider()
+                            } else {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(7.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ) {
+                                Text(
+                                    text = item.trainLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "→ ${item.headsign}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (item.agencyName.isNotBlank()) {
+                                    Text(
+                                        text = item.agencyName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = if (item.isNextDay) {
+                                        stringResource(R.string.itin_alighting_next_day, item.depTimeDisplay)
+                                    } else {
+                                        item.depTimeDisplay
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = stringResource(R.string.itin_alighting_wait_in, item.waitMinutes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (isOneUi) {
+        OneUiFocusBlock(content = cardBody)
+    } else {
+        OutlinedCard(
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                content = cardBody
+            )
+        }
+    }
+}
+
+@Composable
 private fun OverviewLegCard(
     leg: ItineraryLegModel,
     showPerLegAlarmActions: Boolean = false,
+    showStationNavigationButtons: Boolean = true,
     departureAlarm: ScheduledTripAlarm? = null,
     arrivalAlarm: ScheduledTripAlarm? = null,
     onConfigureDeparture: () -> Unit = {},
@@ -2927,6 +3371,12 @@ private fun OverviewLegCard(
 ) {
     val context = LocalContext.current
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
+    val boardStop = remember(leg.allStops) {
+        leg.allStops.firstOrNull { it.isBoardStop } ?: leg.allStops.firstOrNull()
+    }
+    val alightStop = remember(leg.allStops) {
+        leg.allStops.lastOrNull { it.isAlightStop } ?: leg.allStops.lastOrNull()
+    }
     val legBody: @Composable ColumnScope.() -> Unit = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -3000,6 +3450,27 @@ private fun OverviewLegCard(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
                 )
+                if (showStationNavigationButtons && boardStop != null && StationNavigationHelper.hasValidCoordinates(boardStop.lat, boardStop.lon)) {
+                    IconButton(
+                        onClick = {
+                            StationNavigationHelper.openStationNavigation(
+                                context = context,
+                                stationName = boardStop.name.ifBlank { leg.fromName },
+                                lat = boardStop.lat,
+                                lon = boardStop.lon
+                            )
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Directions,
+                            contentDescription = stringResource(R.string.itin_nav_station_cd, leg.fromName),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
                 Text(
                     text = leg.depTime,
                     style = MaterialTheme.typography.bodyLarge,
@@ -3027,7 +3498,11 @@ private fun OverviewLegCard(
                     modifier = Modifier.weight(1f)
                 )
                 leg.durationMinutes?.let { mins ->
-                    val dur = if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "$mins min"
+                    val dur = if (mins >= 60) {
+                        stringResource(R.string.search_duration_hm, mins / 60, mins % 60)
+                    } else {
+                        stringResource(R.string.search_duration_m, mins)
+                    }
                     Text(
                         text = dur,
                         style = MaterialTheme.typography.bodySmall,
@@ -3053,6 +3528,27 @@ private fun OverviewLegCard(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f)
                 )
+                if (showStationNavigationButtons && alightStop != null && StationNavigationHelper.hasValidCoordinates(alightStop.lat, alightStop.lon)) {
+                    IconButton(
+                        onClick = {
+                            StationNavigationHelper.openStationNavigation(
+                                context = context,
+                                stationName = alightStop.name.ifBlank { leg.toName },
+                                lat = alightStop.lat,
+                                lon = alightStop.lon
+                            )
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Directions,
+                            contentDescription = stringResource(R.string.itin_nav_station_cd, leg.toName),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
                 Text(
                     text = leg.arrTime,
                     style = MaterialTheme.typography.bodyLarge,
@@ -3073,12 +3569,12 @@ private fun OverviewLegCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val depLabel = departureAlarm?.let {
-                        "Odchod ${TripAlarmLogic.formatClockTime(it.triggerAtMillis)}"
-                    } ?: "Odchod"
+                        stringResource(R.string.itin_leg_dep_at, TripAlarmLogic.formatClockTime(it.triggerAtMillis))
+                    } ?: stringResource(R.string.itin_leg_dep_btn)
                     val depIcon = if (departureAlarm != null) Icons.Default.NotificationsActive else Icons.Outlined.Notifications
                     val arrLabel = arrivalAlarm?.let {
-                        "Výstup ${TripAlarmLogic.formatClockTime(it.triggerAtMillis)}"
-                    } ?: "Výstup"
+                        stringResource(R.string.itin_leg_arr_at, TripAlarmLogic.formatClockTime(it.triggerAtMillis))
+                    } ?: stringResource(R.string.itin_leg_arr_btn)
                     val arrIcon = if (arrivalAlarm != null) Icons.Default.AlarmOn else Icons.Default.Alarm
 
                     if (isOneUi) {
@@ -3151,7 +3647,7 @@ private fun FullScheduleScreen(
         val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (!hasPerm) {
-            Toast.makeText(context, "Povoľ polohu cez tlačidlo GPS na hlavnej obrazovke.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.itin_gps_permission_toast), Toast.LENGTH_SHORT).show()
             trackGps = false
             return@DisposableEffect onDispose {}
         }
@@ -3211,12 +3707,13 @@ private fun FullScheduleScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        val gpsLabel = stringResource(if (trackGps) R.string.itin_gps_on else R.string.itin_gps_off)
                         if (LocalAppUiStyle.current == AppUiStyle.ONE_UI) {
                             OneUiChipPill(
                                 selected = trackGps,
                                 onClick = { trackGps = !trackGps },
                                 leadingIcon = Icons.Default.MyLocation,
-                                label = if (trackGps) "GPS zapnuté" else "Kde som? (GPS)"
+                                label = gpsLabel
                             )
                         } else {
                             FilterChip(
@@ -3226,18 +3723,25 @@ private fun FullScheduleScreen(
                                     Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
                                 },
                                 label = {
-                                    Text(if (trackGps) "GPS zapnuté" else "Kde som? (GPS)")
+                                    Text(gpsLabel)
                                 }
                             )
                         }
                         if (trackGps) {
                             val telemetry = if (nearestInfo != null) {
                                 val (stName, distM, spd) = nearestInfo
-                                val distStr = if (distM >= 1000) String.format(Locale.forLanguageTag("sk-SK"), "%.1f km", distM / 1000.0) else "$distM m"
-                                val spdStr = spd?.let { "$it km/h • " }.orEmpty()
+                                val distStr = if (distM >= 1000) {
+                                    stringResource(
+                                        R.string.itin_gps_km,
+                                        String.format(Locale.getDefault(), "%.1f", distM / 1000.0)
+                                    )
+                                } else {
+                                    stringResource(R.string.itin_gps_m, distM)
+                                }
+                                val spdStr = spd?.let { stringResource(R.string.itin_gps_kmh_prefix, it) }.orEmpty()
                                 "$spdStr$stName ($distStr)"
                             } else {
-                                "Hľadám satelity…"
+                                stringResource(R.string.itin_gps_searching)
                             }
                             Text(
                                 text = telemetry,
@@ -3256,6 +3760,7 @@ private fun FullScheduleScreen(
                 item(key = "sched_leg_$idx") {
                     FullTrainTimelineCard(
                         leg = leg,
+                        tripDate = model.tripDate,
                         disruptions = disruptions,
                         isWatched = leg.trainCode.trim().uppercase() in watchedTrainCodes,
                         onWatchCommuterLeg = onWatchCommuterLeg
@@ -3279,7 +3784,7 @@ private fun FullScheduleScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = formatTransferWaitText(wait, leg.toName, compact = true),
+                                text = formatTransferWaitText(context, wait, leg.toName, compact = true),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
@@ -3341,7 +3846,7 @@ private fun FullScheduleScreen(
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Späť",
+                            contentDescription = stringResource(R.string.cd_back),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(22.dp)
                         )
@@ -3420,12 +3925,12 @@ private fun FullScheduleScreen(
                         IconButton(onClick = onBack) {
                             Icon(
                                 Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Späť",
+                                contentDescription = stringResource(R.string.cd_back),
                                 tint = MaterialTheme.colorScheme.onPrimary
                             )
                         }
                         Text(
-                            text = "Rozpis cesty",
+                            text = stringResource(R.string.itin_full_schedule_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -3461,17 +3966,23 @@ private fun FullScheduleScreen(
 @Composable
 private fun FullTrainTimelineCard(
     leg: ItineraryLegModel,
+    tripDate: LocalDate = LocalDate.now(),
     disruptions: List<TrainDisruption> = emptyList(),
     isWatched: Boolean = false,
     onWatchCommuterLeg: ((ItineraryLegModel) -> Unit)? = null
 ) {
-    val overlay = remember(leg, disruptions) {
+    val context = LocalContext.current
+    val overlay = remember(leg, tripDate, disruptions, context) {
         val activeIndices = leg.allStops.indices.filter { leg.allStops[it].isActiveSegment }.toSet()
         DisruptionTimelineAnalyzer.analyzeLeg(
             legTrainCode = leg.trainCode,
             stopNames = leg.allStops.map { it.name },
             activeStopIndices = activeIndices,
-            allDisruptions = disruptions
+            allDisruptions = disruptions,
+            tripDate = tripDate,
+            depTime = leg.depTime,
+            arrTime = leg.arrTime,
+            context = context
         )
     }
 
@@ -3498,7 +4009,11 @@ private fun FullTrainTimelineCard(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     leg.durationMinutes?.let { m ->
-                        val d = if (m >= 60) "${m / 60}h ${m % 60}m" else "$m min"
+                        val d = if (m >= 60) {
+                            stringResource(R.string.search_duration_hm, m / 60, m % 60)
+                        } else {
+                            stringResource(R.string.search_duration_m, m)
+                        }
                         Text(d, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (onWatchCommuterLeg != null && leg.trainCode.isNotBlank()) {
@@ -3508,7 +4023,9 @@ private fun FullTrainTimelineCard(
                         ) {
                             Icon(
                                 imageVector = if (isWatched) Icons.Default.NotificationsActive else Icons.Outlined.Notifications,
-                                contentDescription = if (isWatched) "Sledovaný pravidelný vlak" else "Pridať medzi pravidelné vlaky",
+                                contentDescription = stringResource(
+                                    if (isWatched) R.string.itin_watch_commuter_active_cd else R.string.itin_watch_commuter_add_cd
+                                ),
                                 tint = if (isWatched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -3547,7 +4064,7 @@ private fun FullTrainTimelineCard(
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = "Bezbariérový",
+                                    text = stringResource(R.string.itin_wheelchair_accessible),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -3575,6 +4092,11 @@ private fun FullTrainTimelineCard(
                         MaterialTheme.colorScheme.tertiaryContainer,
                         MaterialTheme.colorScheme.onTertiaryContainer,
                         Icons.Default.SwapHoriz
+                    )
+                    StopSegmentDisruptionKind.PLANNED_INFO -> Triple(
+                        MaterialTheme.colorScheme.secondaryContainer,
+                        MaterialTheme.colorScheme.onSecondaryContainer,
+                        Icons.Default.Info
                     )
                     else -> Triple(
                         MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f),
@@ -3609,7 +4131,7 @@ private fun FullTrainTimelineCard(
                                     color = alertFg
                                 )
                             }
-                            val ts = formatDisruptionTimestampSk(topDisruption.publishedEpochMs)
+                            val ts = formatPlannedClosureWindow(context, topDisruption)
                             if (ts.isNotBlank()) {
                                 Text(
                                     text = ts,
@@ -3619,7 +4141,7 @@ private fun FullTrainTimelineCard(
                             }
                         }
                         Text(
-                            text = topDisruption.text,
+                            text = formatDisruptionBodyForDisplay(topDisruption, includeSectionPrefix = true),
                             style = MaterialTheme.typography.bodySmall,
                             color = alertFg
                         )
@@ -3763,7 +4285,7 @@ private fun FullTrainTimelineCard(
                                 color = MaterialTheme.colorScheme.secondaryContainer
                             ) {
                                 Text(
-                                    text = "Hraničný bod SR",
+                                    text = stringResource(R.string.itin_border_point_tag),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -3779,7 +4301,7 @@ private fun FullTrainTimelineCard(
                                 color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 Text(
-                                    text = "Za hranicami",
+                                    text = stringResource(R.string.itin_beyond_border_tag),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3795,7 +4317,7 @@ private fun FullTrainTimelineCard(
                                 color = nadColor.copy(alpha = 0.18f)
                             ) {
                                 Text(
-                                    text = "NAD",
+                                    text = stringResource(R.string.itin_nad_tag),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF9A3412),
@@ -3851,7 +4373,7 @@ private fun FullTrainTimelineCard(
                         modifier = Modifier.padding(vertical = 8.dp)
                     ) {
                         Text(
-                            text = "Cieľová stanica vlaku",
+                            text = stringResource(R.string.itin_train_final_dest),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3942,7 +4464,7 @@ private fun OfflineRouteMapCanvas(
     Box(modifier = modifier.background(seaBg)) {
         if (allPoints.size < 2 && regions.isEmpty()) {
             Text(
-                text = "GPS trasa nie je dostupná",
+                text = stringResource(R.string.itin_gps_map_unavailable),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.Center)
@@ -4241,7 +4763,9 @@ private fun OfflineRouteMapCanvas(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = if (showFullSlovakia) "Detail trasy" else "Celé Slovensko",
+                    text = stringResource(
+                        if (showFullSlovakia) R.string.itin_map_route_detail else R.string.itin_map_full_sk
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -4251,23 +4775,24 @@ private fun OfflineRouteMapCanvas(
 }
 
 private fun formatTransferWaitText(
+    context: Context,
     waitMinutes: Int?,
     transferStation: String,
     compact: Boolean
 ): String {
     if (waitMinutes == null) {
-        return if (transferStation.isNotBlank()) "Prestup ($transferStation)" else "Prestup"
+        return if (transferStation.isNotBlank()) {
+            context.getString(R.string.itin_transfer_named, transferStation)
+        } else {
+            context.getString(R.string.itin_transfer_plain)
+        }
     }
     if (waitMinutes >= 60) {
-        val hm = "${waitMinutes / 60}h ${waitMinutes % 60}m"
-        return if (compact) hm else "Prestup / zastávka $hm"
+        val hm = context.getString(R.string.search_duration_hm, waitMinutes / 60, waitMinutes % 60)
+        return if (compact) hm else context.getString(R.string.itin_transfer_layover_hm, hm)
     }
-    val unit = when (waitMinutes) {
-        1 -> "1 minúta"
-        in 2..4 -> "$waitMinutes minúty"
-        else -> "$waitMinutes minút"
-    }
-    return if (compact) unit else "Prestup $unit"
+    val unit = context.resources.getQuantityString(R.plurals.itin_transfer_wait_minutes, waitMinutes, waitMinutes)
+    return if (compact) unit else context.getString(R.string.itin_transfer_wait_full, unit)
 }
 
 private fun WeatherCondition.toIcon() = when (this) {
@@ -4290,7 +4815,7 @@ private fun HeroRailwayBanner(
     Box(modifier = modifier) {
         Image(
             painter = painterResource(banner.drawableRes),
-            contentDescription = banner.title,
+            contentDescription = stringResource(banner.titleRes),
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )

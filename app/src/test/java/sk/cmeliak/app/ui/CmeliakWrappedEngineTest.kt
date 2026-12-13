@@ -615,4 +615,61 @@ class CmeliakWrappedEngineTest {
         assertTrue(WrappedPosterLogic.contrastRatio(lightSpec.secondaryTextArgb, lightSpec.startArgb) >= 5.0)
         assertTrue(WrappedPosterLogic.contrastRatio(lightSpec.secondaryTextArgb, lightSpec.endArgb) >= 5.0)
     }
+
+    @Test
+    fun computesEnglishLabelsCountriesAndClassesWhenWrappedStringsEnPassed() {
+        val czechPolygon = CountryPolygon(
+            code = "CZ",
+            name = "Česko",
+            rings = listOf(
+                listOf(17.5 to 49.6, 19.0 to 49.6, 19.0 to 50.2, 17.5 to 50.2, 17.5 to 49.6)
+            )
+        )
+        val t1 = sampleTicket(
+            id = "en1",
+            depMs = epoch(2026, 4, 10, 8, 0),
+            arrMs = epoch(2026, 4, 10, 10, 0),
+            origin = "Žilina",
+            dest = "Ostrava hl.n.",
+            km = 180,
+            legs = listOf(
+                frozenLeg(
+                    "Ex 142", "", "Žilina", "Ostrava hl.n.",
+                    "08:00", "10:00", 120,
+                    agencyName = "ČD",
+                    fromLat = 49.22, fromLon = 18.74,
+                    toLat = 49.85, toLon = 18.27
+                )
+            ),
+            carrierId = "cd",
+            travelClass = "1. trieda"
+        )
+        val t2 = sampleTicket(
+            id = "en2",
+            depMs = epoch(2026, 4, 17, 14, 0),
+            arrMs = epoch(2026, 4, 17, 15, 0),
+            origin = "Zvolen",
+            dest = "Banská Bystrica",
+            km = 22,
+            legs = listOf(frozenLeg("R 936", "", "Zvolen", "Banská Bystrica", "14:00", "15:00", 60)),
+            carrierId = "zssk",
+            travelClass = "2. trieda"
+        )
+
+        val stats = CmeliakWrappedEngine.compute(
+            tickets = listOf(t1, t2),
+            tripGroups = emptyList(),
+            graph = null,
+            period = WrappedPeriod.GVD_2025_2026,
+            neighborCountries = listOf(czechPolygon),
+            strings = WrappedStrings.EN
+        )
+
+        assertEquals(listOf("Slovakia", "Czechia"), stats.visitedCountries)
+        assertEquals("Friday", stats.busiestWeekday?.fullLabel)
+        assertEquals("Fri", stats.busiestWeekday?.shortLabel)
+        assertEquals("April 2026", stats.busiestMonth?.fullLabel)
+        assertTrue(stats.travelClassBreakdown.any { it.label == "1st class" && it.count == 1 })
+        assertTrue(stats.travelClassBreakdown.any { it.label == "2nd class" && it.count == 1 })
+    }
 }

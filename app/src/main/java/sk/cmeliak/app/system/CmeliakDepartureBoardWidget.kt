@@ -55,7 +55,7 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
                     ?: graph.stops.firstOrNull()
 
                 if (stop != null) {
-                    views.setTextViewText(R.id.widget_board_title, "Odchody • ${stop.name}")
+                    views.setTextViewText(R.id.widget_board_title, context.getString(R.string.widget_board_title_station, stop.name))
                     val deps = router.getStationDepartures(
                         stopIndex = stop.index,
                         date = LocalDate.now(),
@@ -81,7 +81,7 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
                             views.setTextViewText(routeIds[i], "$train → ${dep.headsign}")
                             views.setTextViewText(timeIds[i], formatGtfsTime(dep.departureSec))
                         } else {
-                            views.setTextViewText(routeIds[i], if (i == 0) "Dnes už nejde ďalší vlak" else "")
+                            views.setTextViewText(routeIds[i], if (i == 0) context.getString(R.string.widget_board_no_more_today) else "")
                             views.setTextViewText(timeIds[i], "")
                         }
                     }

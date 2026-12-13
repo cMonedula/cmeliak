@@ -71,12 +71,12 @@ class CmeliakFavoriteRouteWidget : AppWidgetProvider() {
                         val trains = j.legs.filterIsInstance<JourneyLeg.TrainLeg>().joinToString(", ") { it.trainLabel }
                         "${formatGtfsTime(j.depSec)} → ${formatGtfsTime(j.arrSec)}  •  $trains"
                     }
-                    views.setTextViewText(R.id.widget_fav_row1, rows.getOrElse(0) { "Dnes už nejde ďalší spoj" })
+                    views.setTextViewText(R.id.widget_fav_row1, rows.getOrElse(0) { context.getString(R.string.widget_route_no_more_today) })
                     views.setTextViewText(R.id.widget_fav_row2, rows.getOrElse(1) { "" })
                     views.setTextViewText(R.id.widget_fav_row3, rows.getOrElse(2) { "" })
                 } else {
-                    views.setTextViewText(R.id.widget_fav_title, "Obľúbená trasa")
-                    views.setTextViewText(R.id.widget_fav_row1, "Ulož si obľúbenú trasu v appke Čmeliak")
+                    views.setTextViewText(R.id.widget_fav_title, context.getString(R.string.widget_route_title_default))
+                    views.setTextViewText(R.id.widget_fav_row1, context.getString(R.string.widget_route_empty_hint))
                     views.setTextViewText(R.id.widget_fav_row2, "")
                     views.setTextViewText(R.id.widget_fav_row3, "")
                 }

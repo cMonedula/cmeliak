@@ -27,7 +27,30 @@ object SlovakDateFormat {
     fun formatDateTime(dateTime: LocalDateTime): String = dateTime.format(DATE_TIME_FMT)
 
     fun formatWeekdayDate(date: LocalDate): String =
-        date.format(WEEKDAY_DATE_FMT).replaceFirstChar { it.uppercase(SK_LOCALE) }
+        formatWeekdayDate(date, SK_LOCALE)
+
+    fun formatWeekdayDate(date: LocalDate, locale: Locale): String {
+        val pattern = if (locale.language.equals("sk", ignoreCase = true) || locale.language.equals("cs", ignoreCase = true)) {
+            "EEEE d. M. yyyy"
+        } else {
+            "EEEE, d MMM yyyy"
+        }
+        val fmt = if (pattern == "EEEE d. M. yyyy" && locale == SK_LOCALE) {
+            WEEKDAY_DATE_FMT
+        } else {
+            DateTimeFormatter.ofPattern(pattern, locale)
+        }
+        return date.format(fmt).replaceFirstChar { it.uppercase(locale) }
+    }
+
+    fun formatShortWeekdayDayMonth(date: LocalDate, locale: Locale = Locale.getDefault()): String {
+        val pattern = if (locale.language.equals("sk", ignoreCase = true) || locale.language.equals("cs", ignoreCase = true)) {
+            "EEE d. M."
+        } else {
+            "EEE, d MMM"
+        }
+        return date.format(DateTimeFormatter.ofPattern(pattern, locale))
+    }
 
     fun normalizeDisplayDateTime(raw: String): String {
         val trimmed = raw.trim()

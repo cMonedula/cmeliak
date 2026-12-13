@@ -27,9 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import sk.cmeliak.app.R
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
 import sk.cmeliak.app.ui.theme.OneUiDialogWindowBlur
@@ -47,7 +49,7 @@ fun ZsskDiscountPickerDialog(
 ) {
     val grouped = ZsskDiscountPreference.grouped(options)
     ScrollablePickerDialogShell(
-        title = "Zľava ZSSK",
+        title = stringResource(R.string.picker_zssk_discount_title),
         onDismiss = onDismiss
     ) {
         if (unsetLabel != null) {
@@ -60,10 +62,10 @@ fun ZsskDiscountPickerDialog(
             }
         }
         grouped.forEach { (group, groupOptions) ->
-            group.headerSk?.let { header ->
+            group.headerRes?.let { headerRes ->
                 item(key = "header_${group.name}") {
                     Text(
-                        text = header,
+                        text = stringResource(headerRes),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -73,7 +75,7 @@ fun ZsskDiscountPickerDialog(
             }
             items(groupOptions, key = { it.id }) { disc ->
                 PickerOptionRow(
-                    label = disc.labelSk,
+                    label = stringResource(disc.labelRes),
                     isSelected = selected == disc,
                     onClick = { onSelect(disc) }
                 )
@@ -89,12 +91,12 @@ fun ZsskAgeCategoryPickerDialog(
     onDismiss: () -> Unit
 ) {
     ScrollablePickerDialogShell(
-        title = "Veková kategória",
+        title = stringResource(R.string.picker_zssk_age_title),
         onDismiss = onDismiss
     ) {
         items(ZsskAgeCategory.entries, key = { it.id }) { cat ->
             PickerOptionRow(
-                label = cat.labelSk,
+                label = stringResource(cat.labelRes),
                 isSelected = selected == cat,
                 onClick = { onSelect(cat) }
             )
@@ -135,7 +137,7 @@ private fun ScrollablePickerDialogShell(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Zavrieť")
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.common_close))
                     }
                 }
                 if (isOneUi) {

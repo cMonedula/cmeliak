@@ -32,7 +32,8 @@ object AppShortcutsManager {
     fun buildShortcutSpecs(
         tickets: List<StoredTicket>,
         quickRoutes: List<Pair<Stop, Stop>>,
-        nowMs: Long = System.currentTimeMillis()
+        nowMs: Long = System.currentTimeMillis(),
+        nextTicketLabel: String = "Najbližší lístok"
     ): List<AppShortcutSpec> {
         val out = ArrayList<AppShortcutSpec>(3)
         val nextTicket = tickets
@@ -43,8 +44,8 @@ object AppShortcutsManager {
             out.add(
                 AppShortcutSpec(
                     id = "cmeliak_next_ticket",
-                    shortLabel = "Najbližší lístok",
-                    longLabel = nextTicket.title.take(40).ifBlank { "Najbližší lístok" },
+                    shortLabel = nextTicketLabel,
+                    longLabel = nextTicket.title.take(40).ifBlank { nextTicketLabel },
                     kind = ShortcutKind.NEXT_TICKET
                 )
             )
@@ -75,7 +76,12 @@ object AppShortcutsManager {
         nowMs: Long = System.currentTimeMillis()
     ) {
         val mgr = context.getSystemService(ShortcutManager::class.java) ?: return
-        val specs = buildShortcutSpecs(tickets, quickRoutes, nowMs)
+        val specs = buildShortcutSpecs(
+            tickets = tickets,
+            quickRoutes = quickRoutes,
+            nowMs = nowMs,
+            nextTicketLabel = context.getString(R.string.shortcut_next_ticket)
+        )
         val shortcuts = specs.map { spec ->
             val launchIntent = when (spec.kind) {
                 ShortcutKind.NEXT_TICKET -> Intent(context, MainActivity::class.java).apply {

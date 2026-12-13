@@ -1,22 +1,26 @@
 package sk.cmeliak.app.gtfs
 
+import androidx.annotation.StringRes
+import sk.cmeliak.app.R as AppR
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 enum class TrainCategory(
+    @StringRes val titleRes: Int,
     val titleSk: String,
-    val codeLabel: String
+    val codeLabel: String,
+    @StringRes val codeLabelRes: Int? = null
 ) {
-    OS("Osobný vlak", "Os"),
-    R("Rýchlik", "R / Zr"),
-    RR("Regionálny rýchlik", "RR / RRR"),
-    REX("Regionálny expres", "REX"),
-    EX("Expres", "Ex"),
-    IC("InterCity", "IC"),
-    SC("SuperCity", "SC"),
-    EC("EuroCity", "EC"),
-    EN("EuroNight", "EN"),
-    OTHER("Ostatné (RJ, LE, rj, rjx)", "Ostatné");
+    OS(AppR.string.train_cat_os, "Osobný vlak", "Os"),
+    R(AppR.string.train_cat_r, "Rýchlik", "R / Zr"),
+    RR(AppR.string.train_cat_rr, "Regionálny rýchlik", "RR / RRR"),
+    REX(AppR.string.train_cat_rex, "Regionálny expres", "REX"),
+    EX(AppR.string.train_cat_ex, "Expres", "Ex"),
+    IC(AppR.string.train_cat_ic, "InterCity", "IC"),
+    SC(AppR.string.train_cat_sc, "SuperCity", "SC"),
+    EC(AppR.string.train_cat_ec, "EuroCity", "EC"),
+    EN(AppR.string.train_cat_en, "EuroNight", "EN"),
+    OTHER(AppR.string.train_cat_other, "Ostatné (RJ, LE, rj, rjx)", "Ostatné", AppR.string.train_cat_other_code);
 
     companion object {
         fun fromTrip(trip: TripInfo): TrainCategory {

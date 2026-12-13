@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -57,6 +59,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import sk.cmeliak.app.R
 import sk.cmeliak.app.geo.RailTrackGraph
 import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.*
@@ -68,7 +71,8 @@ import sk.cmeliak.app.trip.DisruptionMatcher
 import sk.cmeliak.app.trip.LiveTripTimeline
 import sk.cmeliak.app.trip.MissedConnectionAlert
 import sk.cmeliak.app.trip.TrainDisruption
-import sk.cmeliak.app.trip.formatDisruptionTimestampSk
+import sk.cmeliak.app.trip.formatDisruptionBodyForDisplay
+import sk.cmeliak.app.trip.formatPlannedClosureWindow
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
 import sk.cmeliak.app.ui.theme.OneUiChipPill
@@ -188,7 +192,7 @@ fun SearchScreen(
                             .height(116.dp)
                     )
                     Text(
-                        "Načítavam grafikon ŽSR…",
+                        stringResource(R.string.search_loading_gtfs),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -201,11 +205,14 @@ fun SearchScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val searchCardContent: @Composable ColumnScope.() -> Unit = {
                     Column(modifier = Modifier.padding(if (isOneUi) 16.dp else 14.dp)) {
+                        val selectStationLabel = stringResource(R.string.search_select_station)
+                        val swapCd = stringResource(R.string.cd_swap_stations)
+                        val gpsStopCd = stringResource(R.string.cd_nearest_station_gps)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 StopSelectorRow(
-                                    label = "Odkiaľ",
-                                    stopName = uiState.origin?.name ?: "Vybrať stanicu",
+                                    label = stringResource(R.string.search_from_label),
+                                    stopName = uiState.origin?.name ?: selectStationLabel,
                                     icon = Icons.Default.TripOrigin,
                                     iconTint = MaterialTheme.colorScheme.primary,
                                     onClick = { pickTarget = StopPickTarget.ORIGIN },
@@ -218,7 +225,7 @@ fun SearchScreen(
                                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                                     }
                                     StopSelectorRow(
-                                        label = "Cez (VIA)",
+                                        label = stringResource(R.string.search_via_label),
                                         stopName = uiState.viaStop.name,
                                         icon = Icons.AutoMirrored.Filled.AltRoute,
                                         iconTint = MaterialTheme.colorScheme.secondary,
@@ -232,8 +239,8 @@ fun SearchScreen(
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                                 }
                                 StopSelectorRow(
-                                    label = "Kam",
-                                    stopName = uiState.destination?.name ?: "Vybrať stanicu",
+                                    label = stringResource(R.string.search_to_label),
+                                    stopName = uiState.destination?.name ?: selectStationLabel,
                                     icon = Icons.Default.Place,
                                     iconTint = MaterialTheme.colorScheme.tertiary,
                                     onClick = { pickTarget = StopPickTarget.DESTINATION },
@@ -266,7 +273,7 @@ fun SearchScreen(
                                     ) {
                                         Icon(
                                             Icons.Default.SwapVert,
-                                            contentDescription = "Vymeniť stanice Odkiaľ a Kam",
+                                            contentDescription = swapCd,
                                             tint = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.size(20.dp)
                                         )
@@ -289,19 +296,19 @@ fun SearchScreen(
                                     ) {
                                         Icon(
                                             Icons.Default.MyLocation,
-                                            contentDescription = "Vybrať najbližšiu stanicu podľa GPS",
+                                            contentDescription = gpsStopCd,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 } else {
                                     FilledTonalIconButton(onClick = onSwapStops) {
-                                        Icon(Icons.Default.SwapVert, contentDescription = "Vymeniť stanice Odkiaľ a Kam")
+                                        Icon(Icons.Default.SwapVert, contentDescription = swapCd)
                                     }
                                     IconButton(onClick = onFindNearestStop) {
                                         Icon(
                                             Icons.Default.MyLocation,
-                                            contentDescription = "Vybrať najbližšiu stanicu podľa GPS",
+                                            contentDescription = gpsStopCd,
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                     }
@@ -312,7 +319,12 @@ fun SearchScreen(
                         Spacer(Modifier.height(10.dp))
 
                         // Single-row compact segmented Date & Time controls
-                        val dateFmt = SlovakDateFormat.SHORT_WEEKDAY_DAY_MONTH_FMT
+                        val selectedDateStr = SlovakDateFormat.formatShortWeekdayDayMonth(uiState.selectedDate, Locale.getDefault())
+                        val selectedTimeStr = formatGtfsTime(uiState.departureSec)
+                        val selectedDateCd = stringResource(R.string.cd_selected_date_tap, selectedDateStr)
+                        val shiftTimeEarlierCd = stringResource(R.string.cd_shift_time_minus_1h)
+                        val selectedTimeCd = stringResource(R.string.cd_selected_time_tap, selectedTimeStr)
+                        val shiftTimeLaterCd = stringResource(R.string.cd_shift_time_plus_1h)
                         val pillShape = CircleShape
                         val pillBg = MaterialTheme.colorScheme.surfaceContainerHigh
                         val pillBorder = if (isOneUi) null else BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
@@ -343,7 +355,7 @@ fun SearchScreen(
                                     ) {
                                         Icon(
                                             Icons.Default.ChevronLeft,
-                                            contentDescription = "Predchádzajúci deň",
+                                            contentDescription = stringResource(R.string.cd_prev_day),
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -353,12 +365,12 @@ fun SearchScreen(
                                             .fillMaxHeight()
                                             .clickable(role = Role.Button) { pickingDateForReturn = false }
                                             .semantics {
-                                                contentDescription = "Zvolený dátum ${uiState.selectedDate.format(dateFmt)}. Ťuknutím otvoríš kalendár"
+                                                contentDescription = selectedDateCd
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = uiState.selectedDate.format(dateFmt),
+                                            text = selectedDateStr,
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -374,7 +386,7 @@ fun SearchScreen(
                                     ) {
                                         Icon(
                                             Icons.Default.ChevronRight,
-                                            contentDescription = "Nasledujúci deň",
+                                            contentDescription = stringResource(R.string.cd_next_day),
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -398,7 +410,7 @@ fun SearchScreen(
                                             .fillMaxHeight()
                                             .clickable(role = Role.Button) { onShiftTimeMinutes(-60) }
                                             .padding(horizontal = 8.dp)
-                                            .semantics { contentDescription = "Posunúť čas o hodinu skôr" },
+                                            .semantics { contentDescription = shiftTimeEarlierCd },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -421,12 +433,12 @@ fun SearchScreen(
                                             .fillMaxHeight()
                                             .clickable(role = Role.Button) { pickingTimeForReturn = false }
                                             .semantics {
-                                                contentDescription = "Zvolený čas ${formatGtfsTime(uiState.departureSec)}. Ťuknutím nastavíš presný čas"
+                                                contentDescription = selectedTimeCd
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = formatGtfsTime(uiState.departureSec),
+                                            text = selectedTimeStr,
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -444,7 +456,7 @@ fun SearchScreen(
                                             .fillMaxHeight()
                                             .clickable(role = Role.Button) { onShiftTimeMinutes(60) }
                                             .padding(horizontal = 8.dp)
-                                            .semantics { contentDescription = "Posunúť čas o hodinu neskôr" },
+                                            .semantics { contentDescription = shiftTimeLaterCd },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -460,6 +472,7 @@ fun SearchScreen(
                         }
 
                         if (uiState.returnTripEnabled) {
+                            val returnDateStr = SlovakDateFormat.formatShortWeekdayDayMonth(uiState.returnDate, Locale.getDefault())
                             Spacer(Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -467,13 +480,13 @@ fun SearchScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "Návrat:",
+                                    text = stringResource(R.string.search_return_prefix),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 if (isOneUi) {
                                     OneUiChipPill(
-                                        label = uiState.returnDate.format(dateFmt),
+                                        label = returnDateStr,
                                         onClick = { pickingDateForReturn = true }
                                     )
                                     OneUiChipPill(
@@ -484,7 +497,7 @@ fun SearchScreen(
                                 } else {
                                     AssistChip(
                                         onClick = { pickingDateForReturn = true },
-                                        label = { Text(uiState.returnDate.format(dateFmt)) }
+                                        label = { Text(returnDateStr) }
                                     )
                                     AssistChip(
                                         onClick = { pickingTimeForReturn = true },
@@ -496,20 +509,27 @@ fun SearchScreen(
                                     onClick = { onSetReturnTripEnabled(false) },
                                     modifier = Modifier.size(32.dp)
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Zrušiť spiatočnú cestu", modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.cd_cancel_return_trip), modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
 
                         Spacer(Modifier.height(6.dp))
 
-                        // Clean primary filter bar with Rozšírené možnosti entry point
+                        // Clean primary filter bar with Advanced options entry point
+                        val timeDirectionLabel = if (uiState.searchByArrival) {
+                            stringResource(R.string.search_arr_by)
+                        } else {
+                            stringResource(R.string.search_dep_at)
+                        }
+                        val discountShortLabel = stringResource(uiState.discountProfile.shortLabelRes)
+                        val discountFullLabel = stringResource(uiState.discountProfile.fullLabelRes)
                         if (isOneUi) {
                             OneUiOutlinedPillBar(modifier = Modifier.fillMaxWidth()) {
                                 OneUiOutlinedPillItem(
                                     selected = uiState.searchByArrival,
                                     onClick = onToggleSearchByArrival,
-                                    label = if (uiState.searchByArrival) "Príchod do" else "Odchod od"
+                                    label = timeDirectionLabel
                                 )
                                 OneUiOutlinedPillItem(
                                     selected = uiState.viaStop != null,
@@ -517,30 +537,51 @@ fun SearchScreen(
                                         if (uiState.viaStop != null) onSelectViaStop(null) else pickTarget = StopPickTarget.VIA
                                     },
                                     icon = Icons.AutoMirrored.Filled.AltRoute,
-                                    label = uiState.viaStop?.let { "Cez: ${it.name}" } ?: "Cez"
+                                    label = uiState.viaStop?.let { stringResource(R.string.search_via_chip_set, it.name) }
+                                        ?: stringResource(R.string.search_via_chip_unset)
                                 )
                                 OneUiOutlinedPillItem(
                                     selected = uiState.discountProfile != ZsskDiscountProfile.STANDARD,
                                     onClick = onCycleDiscountProfile,
                                     icon = Icons.Default.Euro,
-                                    label = uiState.discountProfile.shortLabel
+                                    label = discountShortLabel
                                 )
                                 OneUiOutlinedPillItem(
                                     selected = activeAdvancedCount > 0,
                                     onClick = { showAdvancedSheet = true },
                                     icon = Icons.Default.Tune,
-                                    label = if (activeAdvancedCount > 0) "Rozšírené ($activeAdvancedCount)" else "Rozšírené"
+                                    label = if (activeAdvancedCount > 0) {
+                                        stringResource(R.string.search_advanced_count, activeAdvancedCount)
+                                    } else {
+                                        stringResource(R.string.search_advanced_short)
+                                    }
                                 )
                                 if (uiState.origin != null) {
                                     OneUiOutlinedPillItem(
                                         selected = false,
                                         onClick = { departureBoardStop = uiState.origin },
                                         icon = Icons.Default.DepartureBoard,
-                                        label = "Tabuľa"
+                                        label = stringResource(R.string.search_board_short)
                                     )
                                 }
                             }
                         } else {
+                            val searchByStateDesc = if (uiState.searchByArrival) {
+                                stringResource(R.string.search_by_arrival_state)
+                            } else {
+                                stringResource(R.string.search_by_departure_state)
+                            }
+                            val viaStateDesc = if (uiState.viaStop != null) {
+                                stringResource(R.string.search_via_state_set, uiState.viaStop.name)
+                            } else {
+                                stringResource(R.string.search_via_state_unset)
+                            }
+                            val discountStateDesc = stringResource(R.string.search_discount_state, discountFullLabel)
+                            val advancedStateDesc = if (activeAdvancedCount > 0) {
+                                stringResource(R.string.search_advanced_state_count, activeAdvancedCount)
+                            } else {
+                                stringResource(R.string.search_advanced_state_default)
+                            }
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -549,9 +590,9 @@ fun SearchScreen(
                                     FilterChip(
                                         selected = uiState.searchByArrival,
                                         onClick = onToggleSearchByArrival,
-                                        label = { Text(if (uiState.searchByArrival) "Príchod do" else "Odchod od") },
+                                        label = { Text(timeDirectionLabel) },
                                         modifier = Modifier.semantics {
-                                            stateDescription = if (uiState.searchByArrival) "Vyhľadávanie podľa času príchodu" else "Vyhľadávanie podľa času odchodu"
+                                            stateDescription = searchByStateDesc
                                         }
                                     )
                                 }
@@ -565,10 +606,13 @@ fun SearchScreen(
                                             Icon(Icons.AutoMirrored.Filled.AltRoute, contentDescription = null, modifier = Modifier.size(16.dp))
                                         },
                                         label = {
-                                            Text(uiState.viaStop?.let { "Cez: ${it.name}" } ?: "Cez (VIA)")
+                                            Text(
+                                                uiState.viaStop?.let { stringResource(R.string.search_via_chip_set, it.name) }
+                                                    ?: stringResource(R.string.search_via_label)
+                                            )
                                         },
                                         modifier = Modifier.semantics {
-                                            stateDescription = if (uiState.viaStop != null) "Nastavená prestupná stanica ${uiState.viaStop.name}" else "Bez prestupnej stanice"
+                                            stateDescription = viaStateDesc
                                         }
                                     )
                                 }
@@ -579,9 +623,9 @@ fun SearchScreen(
                                         leadingIcon = {
                                             Icon(Icons.Default.Euro, contentDescription = null, modifier = Modifier.size(16.dp))
                                         },
-                                        label = { Text(uiState.discountProfile.shortLabel) },
+                                        label = { Text(discountShortLabel) },
                                         modifier = Modifier.semantics {
-                                            stateDescription = "Zľava pre odhad ceny: ${uiState.discountProfile.fullLabel}"
+                                            stateDescription = discountStateDesc
                                         }
                                     )
                                 }
@@ -595,14 +639,14 @@ fun SearchScreen(
                                         label = {
                                             Text(
                                                 if (activeAdvancedCount > 0) {
-                                                    "Rozšírené ($activeAdvancedCount)"
+                                                    stringResource(R.string.search_advanced_count, activeAdvancedCount)
                                                 } else {
-                                                    "Rozšírené možnosti"
+                                                    stringResource(R.string.search_advanced_long)
                                                 }
                                             )
                                         },
                                         modifier = Modifier.semantics {
-                                            stateDescription = if (activeAdvancedCount > 0) "Aktívne rozšírené filtre: $activeAdvancedCount" else "Štandardné vyhľadávanie"
+                                            stateDescription = advancedStateDesc
                                         }
                                     )
                                 }
@@ -617,7 +661,7 @@ fun SearchScreen(
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             },
-                                            label = { Text("Tabuľa odchodov") }
+                                            label = { Text(stringResource(R.string.search_board_long)) }
                                         )
                                     }
                                 }
@@ -643,12 +687,18 @@ fun SearchScreen(
                     if (uiState.quickRoutes.isEmpty()) editingFavorites = false
                 }
                 if (uiState.quickRoutes.isNotEmpty() || canSaveCurrentRoute) {
+                    val removeFavShortCd = stringResource(R.string.cd_remove_fav_route)
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         items(uiState.quickRoutes, key = { "${it.first.id}_${it.second.id}" }) { pair ->
                             val isCurrent = uiState.origin?.id == pair.first.id && uiState.destination?.id == pair.second.id
+                            val favItemCd = if (editingFavorites) {
+                                stringResource(R.string.cd_remove_fav_route_named, pair.first.name, pair.second.name)
+                            } else {
+                                stringResource(R.string.cd_fav_route_named, pair.first.name, pair.second.name)
+                            }
                             if (isOneUi) {
                                 OneUiChipPill(
                                     selected = isCurrent,
@@ -663,11 +713,7 @@ fun SearchScreen(
                                     label = "${pair.first.name} → ${pair.second.name}",
                                     trailingIcon = if (editingFavorites) Icons.Default.Close else null,
                                     modifier = Modifier.semantics {
-                                        contentDescription = if (editingFavorites) {
-                                            "Odstrániť obľúbenú trasu z ${pair.first.name} do ${pair.second.name}"
-                                        } else {
-                                            "Obľúbená trasa z ${pair.first.name} do ${pair.second.name}"
-                                        }
+                                        contentDescription = favItemCd
                                     }
                                 )
                             } else {
@@ -683,43 +729,45 @@ fun SearchScreen(
                                     },
                                     label = { Text("${pair.first.name} → ${pair.second.name}") },
                                     trailingIcon = if (editingFavorites) {
-                                        { Icon(Icons.Default.Close, contentDescription = "Odstrániť obľúbenú trasu", modifier = Modifier.size(16.dp)) }
+                                        { Icon(Icons.Default.Close, contentDescription = removeFavShortCd, modifier = Modifier.size(16.dp)) }
                                     } else null,
                                     modifier = Modifier.semantics {
-                                        contentDescription = if (editingFavorites) {
-                                            "Odstrániť obľúbenú trasu z ${pair.first.name} do ${pair.second.name}"
-                                        } else {
-                                            "Obľúbená trasa z ${pair.first.name} do ${pair.second.name}"
-                                        }
+                                        contentDescription = favItemCd
                                     }
                                 )
                             }
                         }
                         if (canSaveCurrentRoute) {
                             item {
+                                val saveRouteLabel = stringResource(R.string.search_save_route)
                                 if (isOneUi) {
                                     OneUiChipPill(
                                         onClick = onAddCurrentToFavorites,
                                         leadingIcon = Icons.Default.StarBorder,
-                                        label = "Uložiť trasu"
+                                        label = saveRouteLabel
                                     )
                                 } else {
                                     AssistChip(
                                         onClick = onAddCurrentToFavorites,
                                         leadingIcon = { Icon(Icons.Default.StarBorder, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                                        label = { Text("Uložiť trasu") }
+                                        label = { Text(saveRouteLabel) }
                                     )
                                 }
                             }
                         }
                         if (uiState.quickRoutes.isNotEmpty()) {
                             item {
+                                val toggleFavLabel = if (editingFavorites) {
+                                    stringResource(R.string.common_done)
+                                } else {
+                                    stringResource(R.string.common_edit)
+                                }
                                 if (isOneUi) {
                                     OneUiChipPill(
                                         selected = editingFavorites,
                                         onClick = { editingFavorites = !editingFavorites },
                                         leadingIcon = if (editingFavorites) Icons.Default.Check else Icons.Default.Edit,
-                                        label = if (editingFavorites) "Hotovo" else "Upraviť"
+                                        label = toggleFavLabel
                                     )
                                 } else {
                                     AssistChip(
@@ -731,7 +779,7 @@ fun SearchScreen(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         },
-                                        label = { Text(if (editingFavorites) "Hotovo" else "Upraviť") }
+                                        label = { Text(toggleFavLabel) }
                                     )
                                 }
                             }
@@ -762,9 +810,9 @@ fun SearchScreen(
                                     val trainTag = uiState.nowBarDelayTrainLabel?.let { " • $it" }.orEmpty()
                                     Text(
                                         text = if (uiState.nowBarDelayMinutes > 0) {
-                                            "Pripnuté v Now Bar$trainTag (+${uiState.nowBarDelayMinutes} min)"
+                                            stringResource(R.string.search_pinned_nowbar_delay, trainTag, uiState.nowBarDelayMinutes)
                                         } else {
-                                            "Pripnuté v Now Bar$trainTag"
+                                            stringResource(R.string.search_pinned_nowbar, trainTag)
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold
@@ -776,25 +824,44 @@ fun SearchScreen(
                                 }
                                 if (isOneUi) {
                                     OneUiPillButton(
-                                        text = "Zrušiť",
+                                        text = stringResource(R.string.common_cancel),
                                         compact = true,
                                         outlined = true,
                                         onClick = onStopNowBar
                                     )
                                 } else {
                                     TextButton(onClick = onStopNowBar) {
-                                        Text("Zrušiť")
+                                        Text(stringResource(R.string.common_cancel))
                                     }
                                 }
                             }
                             if (uiState.canAdjustNowBarDelay) {
+                                val manualDelayCd = pluralStringResource(
+                                    R.plurals.cd_delay_manual_input,
+                                    uiState.nowBarDelayMinutes,
+                                    uiState.nowBarDelayMinutes
+                                )
+                                val dec10Cd = stringResource(R.string.cd_delay_dec_10)
+                                val dec5Cd = stringResource(R.string.cd_delay_dec_5)
+                                val dec1Cd = stringResource(R.string.cd_delay_dec_1)
+                                val inc1Cd = stringResource(R.string.cd_delay_inc_1)
+                                val inc5Cd = stringResource(R.string.cd_delay_inc_5)
+                                val inc10Cd = stringResource(R.string.cd_delay_inc_10)
+                                val resetDelayCd = stringResource(R.string.cd_delay_reset)
+                                val delayLabelText = if (uiState.nowBarDelayMinutes > 0) {
+                                    "+${uiState.nowBarDelayMinutes} min"
+                                } else {
+                                    stringResource(R.string.search_delay_enter_min)
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = uiState.nowBarDelayTrainLabel?.let { "Meškanie ($it):" } ?: "Meškanie spoja:",
+                                        text = uiState.nowBarDelayTrainLabel?.let {
+                                            stringResource(R.string.search_delay_train_prefix, it)
+                                        } ?: stringResource(R.string.search_delay_generic_prefix),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                                     )
@@ -803,9 +870,9 @@ fun SearchScreen(
                                             selected = uiState.nowBarDelayMinutes > 0,
                                             onClick = { showCustomDelayDialog = true },
                                             leadingIcon = Icons.Default.Edit,
-                                            label = if (uiState.nowBarDelayMinutes > 0) "+${uiState.nowBarDelayMinutes} min" else "Zadať min.",
+                                            label = delayLabelText,
                                             modifier = Modifier.semantics {
-                                                contentDescription = "Ručne zadať presné meškanie v minútach. Aktuálne ${uiState.nowBarDelayMinutes} minút."
+                                                contentDescription = manualDelayCd
                                             }
                                         )
                                     } else {
@@ -820,12 +887,12 @@ fun SearchScreen(
                                             },
                                             label = {
                                                 Text(
-                                                    text = if (uiState.nowBarDelayMinutes > 0) "+${uiState.nowBarDelayMinutes} min" else "Zadať min.",
+                                                    text = delayLabelText,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             },
                                             modifier = Modifier.semantics {
-                                                contentDescription = "Ručne zadať presné meškanie v minútach. Aktuálne ${uiState.nowBarDelayMinutes} minút."
+                                                contentDescription = manualDelayCd
                                             }
                                         )
                                     }
@@ -840,40 +907,40 @@ fun SearchScreen(
                                             onClick = { onShiftNowBarDelay(-10) },
                                             enabled = canDec,
                                             label = "-10m",
-                                            modifier = Modifier.semantics { contentDescription = "Znížiť meškanie o 10 minút" }
+                                            modifier = Modifier.semantics { contentDescription = dec10Cd }
                                         )
                                         OneUiChipPill(
                                             onClick = { onShiftNowBarDelay(-5) },
                                             enabled = canDec,
                                             label = "-5m",
-                                            modifier = Modifier.semantics { contentDescription = "Znížiť meškanie o 5 minút" }
+                                            modifier = Modifier.semantics { contentDescription = dec5Cd }
                                         )
                                         OneUiChipPill(
                                             onClick = { onShiftNowBarDelay(-1) },
                                             enabled = canDec,
                                             label = "-1m",
-                                            modifier = Modifier.semantics { contentDescription = "Znížiť meškanie o 1 minútu" }
+                                            modifier = Modifier.semantics { contentDescription = dec1Cd }
                                         )
                                         OneUiChipPill(
                                             onClick = { onShiftNowBarDelay(1) },
                                             label = "+1m",
-                                            modifier = Modifier.semantics { contentDescription = "Pridať 1 minútu meškania" }
+                                            modifier = Modifier.semantics { contentDescription = inc1Cd }
                                         )
                                         OneUiChipPill(
                                             onClick = { onShiftNowBarDelay(5) },
                                             label = "+5m",
-                                            modifier = Modifier.semantics { contentDescription = "Pridať 5 minút meškania" }
+                                            modifier = Modifier.semantics { contentDescription = inc5Cd }
                                         )
                                         OneUiChipPill(
                                             onClick = { onShiftNowBarDelay(10) },
                                             label = "+10m",
-                                            modifier = Modifier.semantics { contentDescription = "Pridať 10 minút meškania" }
+                                            modifier = Modifier.semantics { contentDescription = inc10Cd }
                                         )
                                         if (canDec) {
                                             OneUiChipPill(
                                                 onClick = onResetNowBarDelay,
                                                 label = "0m",
-                                                modifier = Modifier.semantics { contentDescription = "Vynulovať meškanie" }
+                                                modifier = Modifier.semantics { contentDescription = resetDelayCd }
                                             )
                                         }
                                     } else {
@@ -881,40 +948,40 @@ fun SearchScreen(
                                             onClick = { onShiftNowBarDelay(-10) },
                                             enabled = canDec,
                                             label = { Text("-10m") },
-                                            modifier = Modifier.semantics { contentDescription = "Znížiť meškanie o 10 minút" }
+                                            modifier = Modifier.semantics { contentDescription = dec10Cd }
                                         )
                                         AssistChip(
                                             onClick = { onShiftNowBarDelay(-5) },
                                             enabled = canDec,
                                             label = { Text("-5m") },
-                                            modifier = Modifier.semantics { contentDescription = "Znížiť meškanie o 5 minút" }
+                                            modifier = Modifier.semantics { contentDescription = dec5Cd }
                                         )
                                         AssistChip(
                                             onClick = { onShiftNowBarDelay(-1) },
                                             enabled = canDec,
                                             label = { Text("-1m") },
-                                            modifier = Modifier.semantics { contentDescription = "Znížiť meškanie o 1 minútu" }
+                                            modifier = Modifier.semantics { contentDescription = dec1Cd }
                                         )
                                         AssistChip(
                                             onClick = { onShiftNowBarDelay(1) },
                                             label = { Text("+1m") },
-                                            modifier = Modifier.semantics { contentDescription = "Pridať 1 minútu meškania" }
+                                            modifier = Modifier.semantics { contentDescription = inc1Cd }
                                         )
                                         AssistChip(
                                             onClick = { onShiftNowBarDelay(5) },
                                             label = { Text("+5m") },
-                                            modifier = Modifier.semantics { contentDescription = "Pridať 5 minút meškania" }
+                                            modifier = Modifier.semantics { contentDescription = inc5Cd }
                                         )
                                         AssistChip(
                                             onClick = { onShiftNowBarDelay(10) },
                                             label = { Text("+10m") },
-                                            modifier = Modifier.semantics { contentDescription = "Pridať 10 minút meškania" }
+                                            modifier = Modifier.semantics { contentDescription = inc10Cd }
                                         )
                                         if (canDec) {
                                             AssistChip(
                                                 onClick = onResetNowBarDelay,
                                                 label = { Text("0m") },
-                                                modifier = Modifier.semantics { contentDescription = "Vynulovať meškanie" }
+                                                modifier = Modifier.semantics { contentDescription = resetDelayCd }
                                             )
                                         }
                                     }
@@ -931,19 +998,19 @@ fun SearchScreen(
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            text = "Stíhaš prípoj ${alert.missedTrainLabel}?",
+                                            text = stringResource(R.string.search_missed_conn_title, alert.missedTrainLabel),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onErrorContainer
                                         )
                                         Text(
-                                            text = "Meškanie sa prekrýva s prestupom v ${alert.hubStationName}. Informuj sa u vlakvedúceho/sprievodcu, alebo si rovno vyber iný.",
+                                            text = stringResource(R.string.search_missed_conn_body, alert.hubStationName),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onErrorContainer
                                         )
                                         if (isOneUi) {
                                             OneUiPillButton(
-                                                text = "Vybrať iný prípoj",
+                                                text = stringResource(R.string.search_missed_conn_cta),
                                                 icon = Icons.Default.Search,
                                                 primary = true,
                                                 compact = true,
@@ -956,7 +1023,7 @@ fun SearchScreen(
                                             ) {
                                                 Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("Vybrať iný prípoj")
+                                                Text(stringResource(R.string.search_missed_conn_cta))
                                             }
                                         }
                                     }
@@ -1015,136 +1082,45 @@ fun SearchScreen(
                         item {
                             if (isOneUi) {
                                 OneUiFocusBlock {
+                                Text(
+                                    stringResource(R.string.search_empty_tablet_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    stringResource(R.string.search_empty_tablet_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(24.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     Text(
-                                        "Vyber stanice vľavo",
+                                        stringResource(R.string.search_empty_tablet_title),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        "Výsledky vyhľadávania, odhad ceny ZSSK a rozpis spojov sa zobrazia priamo v tomto paneli.",
+                                        stringResource(R.string.search_empty_tablet_desc),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                            } else {
-                                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                                    Column(
-                                        modifier = Modifier.padding(24.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            "Vyber stanice vľavo",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            "Výsledky vyhľadávania, odhad ceny ZSSK a rozpis spojov sa zobrazia priamo v tomto paneli.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        item { SearchResultsHeaderRow(res = activeRes, largeFont = largeFont) }
-                        if (uiState.commuterTrains.isNotEmpty() && uiState.disruptions.isNotEmpty()) {
-                            val commuterAlerts = uiState.commuterTrains.mapNotNull { sub ->
-                                CommuterTrainHelper.matchingDisruptions(sub, uiState.disruptions).firstOrNull()?.let { sub to it }
-                            }
-                            if (commuterAlerts.isNotEmpty()) {
-                                item(key = "commuter_alert_wide") {
-                                    CommuterDisruptionAlertBanner(
-                                        alerts = commuterAlerts,
-                                        isOneUi = isOneUi,
-                                        onClick = onOpenDisruptionsSheet
-                                    )
-                                }
-                            }
-                        }
-                        val isRetView = uiState.returnTripEnabled && viewingReturnResults
-                        val activeRefDate = if (isRetView) uiState.returnDate else uiState.selectedDate
-                        if (activeRes.journeys.isEmpty()) {
-                            if (activeRes.hasLaterConnectionsNextDay) {
-                                item(key = "next_day_later_wide") {
-                                    NextDayLaterConnectionsCard(
-                                        nextDate = activeRes.nextLaterDate!!,
-                                        nextDepSec = activeRes.nextLaterDepSec!!,
-                                        isOneUi = isOneUi,
-                                        onLoadLater = { onLoadLaterConnections(isRetView) }
-                                    )
-                                }
-                            } else {
-                                item { EmptySearchResultsCard(uiState.feedInfoText) }
-                            }
-                        } else {
-                            item(key = "load_earlier_wide") {
-                                PaginationEdgeButton(
-                                    label = "Načítať skoršie spoje",
-                                    isEarlier = true,
-                                    isOneUi = isOneUi,
-                                    onClick = { onLoadEarlierConnections(isRetView) }
-                                )
-                            }
-                            items(activeRes.journeys) { journey ->
-                                JourneyCard(
-                                    journey = journey,
-                                    referenceDate = activeRefDate,
-                                    discountProfile = uiState.discountProfile,
-                                    disruptions = uiState.disruptions,
-                                    railNetworkReady = uiState.railNetworkReady,
-                                    isPinnedToNowBar = uiState.activeTripSnapshot?.matchesTripKey(journeyMatchKey(journey)) == true,
-                                    onPinToNowBar = { onPinJourneyToNowBar(journey) },
-                                    onOpenItinerary = { onOpenJourneyItinerary(journey) },
-                                    onBuyInWebShop = { onBuyJourneyInWebShop(journey) },
-                                    onSearchReturn = { onSearchReturnForJourney(journey) }
-                                )
-                            }
-                            item(key = "load_later_wide") {
-                                PaginationEdgeButton(
-                                    label = "Načítať neskoršie spoje",
-                                    isEarlier = false,
-                                    isOneUi = isOneUi,
-                                    onClick = { onLoadLaterConnections(isRetView) }
-                                )
                             }
                         }
                     }
-                }
-            }
-        } else {
-            LazyColumn(
-                state = listState,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = listContentPadding,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                item { searchControlsBlock() }
-
-                val activeRes = if (uiState.returnTripEnabled && viewingReturnResults) {
-                    uiState.lastReturnSearchResult
                 } else {
-                    uiState.lastSearchResult
-                }
-                if (uiState.returnTripEnabled && uiState.lastSearchResult != null) {
-                    item {
-                        ReturnResultsDirectionTabs(
-                            outboundCount = uiState.lastSearchResult.journeys.size,
-                            returnCount = uiState.lastReturnSearchResult?.journeys?.size ?: 0,
-                            viewingReturn = viewingReturnResults,
-                            onSelectReturn = { viewingReturnResults = it }
-                        )
-                    }
-                }
-
-                activeRes?.let { res ->
-                    item { SearchResultsHeaderRow(res = res, largeFont = largeFont) }
+                    item { SearchResultsHeaderRow(res = activeRes, largeFont = largeFont) }
                     if (uiState.commuterTrains.isNotEmpty() && uiState.disruptions.isNotEmpty()) {
                         val commuterAlerts = uiState.commuterTrains.mapNotNull { sub ->
                             CommuterTrainHelper.matchingDisruptions(sub, uiState.disruptions).firstOrNull()?.let { sub to it }
                         }
                         if (commuterAlerts.isNotEmpty()) {
-                            item(key = "commuter_alert_compact") {
+                            item(key = "commuter_alert_wide") {
                                 CommuterDisruptionAlertBanner(
                                     alerts = commuterAlerts,
                                     isOneUi = isOneUi,
@@ -1153,15 +1129,14 @@ fun SearchScreen(
                             }
                         }
                     }
-
                     val isRetView = uiState.returnTripEnabled && viewingReturnResults
                     val activeRefDate = if (isRetView) uiState.returnDate else uiState.selectedDate
-                    if (res.journeys.isEmpty()) {
-                        if (res.hasLaterConnectionsNextDay) {
-                            item(key = "next_day_later_compact") {
+                    if (activeRes.journeys.isEmpty()) {
+                        if (activeRes.hasLaterConnectionsNextDay) {
+                            item(key = "next_day_later_wide") {
                                 NextDayLaterConnectionsCard(
-                                    nextDate = res.nextLaterDate!!,
-                                    nextDepSec = res.nextLaterDepSec!!,
+                                    nextDate = activeRes.nextLaterDate!!,
+                                    nextDepSec = activeRes.nextLaterDepSec!!,
                                     isOneUi = isOneUi,
                                     onLoadLater = { onLoadLaterConnections(isRetView) }
                                 )
@@ -1170,15 +1145,15 @@ fun SearchScreen(
                             item { EmptySearchResultsCard(uiState.feedInfoText) }
                         }
                     } else {
-                        item(key = "load_earlier_compact") {
+                        item(key = "load_earlier_wide") {
                             PaginationEdgeButton(
-                                label = "Načítať skoršie spoje",
+                                label = stringResource(R.string.search_load_earlier),
                                 isEarlier = true,
                                 isOneUi = isOneUi,
                                 onClick = { onLoadEarlierConnections(isRetView) }
                             )
                         }
-                        items(res.journeys) { journey ->
+                        items(activeRes.journeys) { journey ->
                             JourneyCard(
                                 journey = journey,
                                 referenceDate = activeRefDate,
@@ -1192,9 +1167,9 @@ fun SearchScreen(
                                 onSearchReturn = { onSearchReturnForJourney(journey) }
                             )
                         }
-                        item(key = "load_later_compact") {
+                        item(key = "load_later_wide") {
                             PaginationEdgeButton(
-                                label = "Načítať neskoršie spoje",
+                                label = stringResource(R.string.search_load_later),
                                 isEarlier = false,
                                 isOneUi = isOneUi,
                                 onClick = { onLoadLaterConnections(isRetView) }
@@ -1204,148 +1179,245 @@ fun SearchScreen(
                 }
             }
         }
-    }
+    } else {
+        LazyColumn(
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = listContentPadding,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            item { searchControlsBlock() }
 
-    pickTarget?.let { target ->
-        val pickerTitle = when (target) {
-            StopPickTarget.ORIGIN -> "Odkiaľ cestuješ?"
-            StopPickTarget.VIA -> "Cez ktorú stanicu (VIA)?"
-            StopPickTarget.DESTINATION -> "Kam cestuješ?"
-        }
-        StopPickerSheet(
-            title = pickerTitle,
-            recentStops = uiState.recentStops,
-            onClearRecentStops = onClearRecentStops,
-            searchStops = searchStops,
-            onPickNearestStop = {
-                onFindNearestStopForTarget(
-                    target == StopPickTarget.ORIGIN,
-                    target == StopPickTarget.VIA
-                )
-                pickTarget = null
-            },
-            onSelect = { stop ->
-                when (target) {
-                    StopPickTarget.ORIGIN -> onSelectOrigin(stop)
-                    StopPickTarget.VIA -> onSelectViaStop(stop)
-                    StopPickTarget.DESTINATION -> onSelectDestination(stop)
-                }
-                pickTarget = null
-            },
-            onDismiss = { pickTarget = null }
-        )
-    }
-
-    pickingDateForReturn?.let { isReturn ->
-        val currentLocal = if (isReturn) uiState.returnDate else uiState.selectedDate
-        val initialMillis = currentLocal.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        val dateState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
-            onDismissRequest = { pickingDateForReturn = null },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val ms = dateState.selectedDateMillis
-                        if (ms != null) {
-                            val chosen = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-                            if (isReturn) onSelectReturnDate(chosen) else onSelectDate(chosen)
-                        }
-                        pickingDateForReturn = null
-                    }
-                ) {
-                    Text("Použiť")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pickingDateForReturn = null }) {
-                    Text("Zrušiť")
+            val activeRes = if (uiState.returnTripEnabled && viewingReturnResults) {
+                uiState.lastReturnSearchResult
+            } else {
+                uiState.lastSearchResult
+            }
+            if (uiState.returnTripEnabled && uiState.lastSearchResult != null) {
+                item {
+                    ReturnResultsDirectionTabs(
+                        outboundCount = uiState.lastSearchResult.journeys.size,
+                        returnCount = uiState.lastReturnSearchResult?.journeys?.size ?: 0,
+                        viewingReturn = viewingReturnResults,
+                        onSelectReturn = { viewingReturnResults = it }
+                    )
                 }
             }
-        ) {
-            DatePicker(state = dateState)
-        }
-    }
 
-    pickingTimeForReturn?.let { isReturn ->
-        val baseSec = if (isReturn) uiState.returnDepartureSec else uiState.departureSec
-        val timeState = rememberTimePickerState(
-            initialHour = (baseSec / 3600).coerceIn(0, 23),
-            initialMinute = ((baseSec % 3600) / 60).coerceIn(0, 59),
-            is24Hour = true
-        )
-        AlertDialog(
-            onDismissRequest = { pickingTimeForReturn = null },
-            shape = if (isOneUi) RoundedCornerShape(26.dp) else AlertDialogDefaults.shape,
-            title = { Text(if (isReturn) "Čas návratu" else "Čas cesty") },
-            text = { TimePicker(state = timeState) },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (isOneUi) {
-                        if (!isReturn) {
-                            OneUiPillButton(
-                                text = "Teraz",
-                                compact = true,
-                                onClick = {
-                                    onResetNow()
-                                    pickingTimeForReturn = null
-                                }
+            activeRes?.let { res ->
+                item { SearchResultsHeaderRow(res = res, largeFont = largeFont) }
+                if (uiState.commuterTrains.isNotEmpty() && uiState.disruptions.isNotEmpty()) {
+                    val commuterAlerts = uiState.commuterTrains.mapNotNull { sub ->
+                        CommuterTrainHelper.matchingDisruptions(sub, uiState.disruptions).firstOrNull()?.let { sub to it }
+                    }
+                    if (commuterAlerts.isNotEmpty()) {
+                        item(key = "commuter_alert_compact") {
+                            CommuterDisruptionAlertBanner(
+                                alerts = commuterAlerts,
+                                isOneUi = isOneUi,
+                                onClick = onOpenDisruptionsSheet
                             )
                         }
+                    }
+                }
+
+                val isRetView = uiState.returnTripEnabled && viewingReturnResults
+                val activeRefDate = if (isRetView) uiState.returnDate else uiState.selectedDate
+                if (res.journeys.isEmpty()) {
+                    if (res.hasLaterConnectionsNextDay) {
+                        item(key = "next_day_later_compact") {
+                            NextDayLaterConnectionsCard(
+                                nextDate = res.nextLaterDate!!,
+                                nextDepSec = res.nextLaterDepSec!!,
+                                isOneUi = isOneUi,
+                                onLoadLater = { onLoadLaterConnections(isRetView) }
+                            )
+                        }
+                    } else {
+                        item { EmptySearchResultsCard(uiState.feedInfoText) }
+                    }
+                } else {
+                    item(key = "load_earlier_compact") {
+                        PaginationEdgeButton(
+                            label = stringResource(R.string.search_load_earlier),
+                            isEarlier = true,
+                            isOneUi = isOneUi,
+                            onClick = { onLoadEarlierConnections(isRetView) }
+                        )
+                    }
+                    items(res.journeys) { journey ->
+                        JourneyCard(
+                            journey = journey,
+                            referenceDate = activeRefDate,
+                            discountProfile = uiState.discountProfile,
+                            disruptions = uiState.disruptions,
+                            railNetworkReady = uiState.railNetworkReady,
+                            isPinnedToNowBar = uiState.activeTripSnapshot?.matchesTripKey(journeyMatchKey(journey)) == true,
+                            onPinToNowBar = { onPinJourneyToNowBar(journey) },
+                            onOpenItinerary = { onOpenJourneyItinerary(journey) },
+                            onBuyInWebShop = { onBuyJourneyInWebShop(journey) },
+                            onSearchReturn = { onSearchReturnForJourney(journey) }
+                        )
+                    }
+                    item(key = "load_later_compact") {
+                        PaginationEdgeButton(
+                            label = stringResource(R.string.search_load_later),
+                            isEarlier = false,
+                            isOneUi = isOneUi,
+                            onClick = { onLoadLaterConnections(isRetView) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+pickTarget?.let { target ->
+    val pickerTitle = when (target) {
+        StopPickTarget.ORIGIN -> stringResource(R.string.search_pick_origin_title)
+        StopPickTarget.VIA -> stringResource(R.string.search_pick_via_title)
+        StopPickTarget.DESTINATION -> stringResource(R.string.search_pick_dest_title)
+    }
+    StopPickerSheet(
+        title = pickerTitle,
+        recentStops = uiState.recentStops,
+        onClearRecentStops = onClearRecentStops,
+        searchStops = searchStops,
+        onPickNearestStop = {
+            onFindNearestStopForTarget(
+                target == StopPickTarget.ORIGIN,
+                target == StopPickTarget.VIA
+            )
+            pickTarget = null
+        },
+        onSelect = { stop ->
+            when (target) {
+                StopPickTarget.ORIGIN -> onSelectOrigin(stop)
+                StopPickTarget.VIA -> onSelectViaStop(stop)
+                StopPickTarget.DESTINATION -> onSelectDestination(stop)
+            }
+            pickTarget = null
+        },
+        onDismiss = { pickTarget = null }
+    )
+}
+
+pickingDateForReturn?.let { isReturn ->
+    val currentLocal = if (isReturn) uiState.returnDate else uiState.selectedDate
+    val initialMillis = currentLocal.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val dateState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+    DatePickerDialog(
+        onDismissRequest = { pickingDateForReturn = null },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val ms = dateState.selectedDateMillis
+                    if (ms != null) {
+                        val chosen = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                        if (isReturn) onSelectReturnDate(chosen) else onSelectDate(chosen)
+                    }
+                    pickingDateForReturn = null
+                }
+            ) {
+                Text(stringResource(R.string.common_apply))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { pickingDateForReturn = null }) {
+                Text(stringResource(R.string.common_cancel))
+            }
+        }
+    ) {
+        DatePicker(state = dateState)
+    }
+}
+
+pickingTimeForReturn?.let { isReturn ->
+    val baseSec = if (isReturn) uiState.returnDepartureSec else uiState.departureSec
+    val timeState = rememberTimePickerState(
+        initialHour = (baseSec / 3600).coerceIn(0, 23),
+        initialMinute = ((baseSec % 3600) / 60).coerceIn(0, 59),
+        is24Hour = true
+    )
+    AlertDialog(
+        onDismissRequest = { pickingTimeForReturn = null },
+        shape = if (isOneUi) RoundedCornerShape(26.dp) else AlertDialogDefaults.shape,
+        title = {
+            Text(
+                if (isReturn) stringResource(R.string.search_time_picker_return)
+                else stringResource(R.string.search_time_picker_outbound)
+            )
+        },
+        text = { TimePicker(state = timeState) },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isOneUi) {
+                    if (!isReturn) {
                         OneUiPillButton(
-                            text = "Použiť",
-                            primary = true,
+                            text = stringResource(R.string.common_now),
                             compact = true,
                             onClick = {
-                                if (isReturn) {
-                                    onSelectReturnTimeMinutes(timeState.hour, timeState.minute)
-                                } else {
-                                    onSelectTimeMinutes(timeState.hour, timeState.minute)
-                                }
+                                onResetNow()
                                 pickingTimeForReturn = null
                             }
                         )
-                    } else {
-                        if (!isReturn) {
-                            TextButton(
-                                onClick = {
-                                    onResetNow()
-                                    pickingTimeForReturn = null
-                                }
-                            ) {
-                                Text("Teraz")
+                    }
+                    OneUiPillButton(
+                        text = stringResource(R.string.common_apply),
+                        primary = true,
+                        compact = true,
+                        onClick = {
+                            if (isReturn) {
+                                onSelectReturnTimeMinutes(timeState.hour, timeState.minute)
+                            } else {
+                                onSelectTimeMinutes(timeState.hour, timeState.minute)
                             }
+                            pickingTimeForReturn = null
                         }
-                        Button(
+                    )
+                } else {
+                    if (!isReturn) {
+                        TextButton(
                             onClick = {
-                                if (isReturn) {
-                                    onSelectReturnTimeMinutes(timeState.hour, timeState.minute)
-                                } else {
-                                    onSelectTimeMinutes(timeState.hour, timeState.minute)
-                                }
+                                onResetNow()
                                 pickingTimeForReturn = null
                             }
                         ) {
-                            Text("Použiť")
+                            Text(stringResource(R.string.common_now))
                         }
                     }
-                }
-            },
-            dismissButton = {
-                if (isOneUi) {
-                    OneUiPillButton(
-                        text = "Zrušiť",
-                        outlined = true,
-                        compact = true,
-                        onClick = { pickingTimeForReturn = null }
-                    )
-                } else {
-                    TextButton(onClick = { pickingTimeForReturn = null }) {
-                        Text("Zrušiť")
+                    Button(
+                        onClick = {
+                            if (isReturn) {
+                                onSelectReturnTimeMinutes(timeState.hour, timeState.minute)
+                            } else {
+                                onSelectTimeMinutes(timeState.hour, timeState.minute)
+                            }
+                            pickingTimeForReturn = null
+                        }
+                    ) {
+                        Text(stringResource(R.string.common_apply))
                     }
                 }
             }
-        )
-    }
+        },
+        dismissButton = {
+            if (isOneUi) {
+                OneUiPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    outlined = true,
+                    compact = true,
+                    onClick = { pickingTimeForReturn = null }
+                )
+            } else {
+                TextButton(onClick = { pickingTimeForReturn = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        }
+    )
+}
 
     if (showAdvancedSheet) {
         AdvancedSearchOptionsSheet(
@@ -1392,20 +1464,20 @@ fun SearchScreen(
         AlertDialog(
             onDismissRequest = { showCustomDelayDialog = false },
             shape = if (isOneUi) RoundedCornerShape(26.dp) else AlertDialogDefaults.shape,
-            title = { Text("Meškanie spoja$trainSuffix") },
+            title = { Text(stringResource(R.string.search_custom_delay_title, trainSuffix)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Zadaj presný počet minút (0–${LiveTripTimeline.MAX_DELAY_MINUTES}). Meškanie platí len pre aktuálny spoj a po príchode do cieľovej stanice sa automaticky vynuluje.",
+                        text = stringResource(R.string.search_custom_delay_desc, LiveTripTimeline.MAX_DELAY_MINUTES),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = draft,
                         onValueChange = { raw -> draft = raw.filter { it.isDigit() }.take(3) },
-                        label = { Text("Meškanie") },
-                        placeholder = { Text("napr. 14") },
-                        suffix = { Text("min") },
+                        label = { Text(stringResource(R.string.search_custom_delay_label)) },
+                        placeholder = { Text(stringResource(R.string.search_custom_delay_hint)) },
+                        suffix = { Text(stringResource(R.string.unit_min)) },
                         singleLine = true,
                         shape = if (isOneUi) RoundedCornerShape(16.dp) else OutlinedTextFieldDefaults.shape,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1416,7 +1488,7 @@ fun SearchScreen(
             confirmButton = {
                 if (isOneUi) {
                     OneUiPillButton(
-                        text = "Nastaviť",
+                        text = stringResource(R.string.common_set),
                         primary = true,
                         compact = true,
                         onClick = {
@@ -1433,21 +1505,21 @@ fun SearchScreen(
                             showCustomDelayDialog = false
                         }
                     ) {
-                        Text("Nastaviť")
+                        Text(stringResource(R.string.common_set))
                     }
                 }
             },
             dismissButton = {
                 if (isOneUi) {
                     OneUiPillButton(
-                        text = "Zrušiť",
+                        text = stringResource(R.string.common_cancel),
                         outlined = true,
                         compact = true,
                         onClick = { showCustomDelayDialog = false }
                     )
                 } else {
                     TextButton(onClick = { showCustomDelayDialog = false }) {
-                        Text("Zrušiť")
+                        Text(stringResource(R.string.common_cancel))
                     }
                 }
             }
@@ -1458,8 +1530,8 @@ fun SearchScreen(
 @Composable
 private fun SearchResultsHeaderRow(res: SearchResult, largeFont: Boolean) {
     val telemetry = String.format(
-        Locale.forLanguageTag("sk-SK"),
-        "%.2f ms • %,d úsekov • offline",
+        Locale.getDefault(),
+        stringResource(R.string.search_telemetry),
         res.searchTimeMs,
         res.scannedConnections
     )
@@ -1484,7 +1556,7 @@ private fun SearchResultsHeaderRow(res: SearchResult, largeFont: Boolean) {
     if (largeFont) {
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "Nájdené spoje (${res.journeys.size})",
+                text = stringResource(R.string.search_results_found, res.journeys.size),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -1497,7 +1569,7 @@ private fun SearchResultsHeaderRow(res: SearchResult, largeFont: Boolean) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Nájdené spoje (${res.journeys.size})",
+                text = stringResource(R.string.search_results_found, res.journeys.size),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -1513,8 +1585,9 @@ private fun NextDayLaterConnectionsCard(
     isOneUi: Boolean,
     onLoadLater: () -> Unit
 ) {
-    val nextDateLabel = nextDate.format(SlovakDateFormat.SHORT_WEEKDAY_DAY_MONTH_FMT)
-    val infoText = "Dnes už spoje nejazdia. Najbližší spoj ide $nextDateLabel o ${formatGtfsTime(nextDepSec)}."
+    val nextDateLabel = SlovakDateFormat.formatShortWeekdayDayMonth(nextDate, Locale.getDefault())
+    val infoText = stringResource(R.string.search_no_more_today, nextDateLabel, formatGtfsTime(nextDepSec))
+    val loadLaterLabel = stringResource(R.string.search_load_later)
     if (isOneUi) {
         OneUiFocusBlock {
             Text(
@@ -1523,7 +1596,7 @@ private fun NextDayLaterConnectionsCard(
                 fontWeight = FontWeight.Medium
             )
             PaginationEdgeButton(
-                label = "Načítať neskoršie spoje",
+                label = loadLaterLabel,
                 isEarlier = false,
                 isOneUi = true,
                 onClick = onLoadLater
@@ -1541,7 +1614,7 @@ private fun NextDayLaterConnectionsCard(
                     fontWeight = FontWeight.Medium
                 )
                 PaginationEdgeButton(
-                    label = "Načítať neskoršie spoje",
+                    label = loadLaterLabel,
                     isEarlier = false,
                     isOneUi = false,
                     onClick = onLoadLater
@@ -1557,12 +1630,12 @@ private fun EmptySearchResultsCard(feedInfoText: String) {
     if (isOneUi) {
         OneUiFocusBlock {
             Text(
-                "Pre zvolený čas a dátum sa nenašlo žiadne spojenie.",
+                stringResource(R.string.search_empty_results_title),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium
             )
             Text(
-                "Skús posunúť čas na skoršiu hodinu (-1h), zrušiť filter VIA alebo skontroluj platnosť GVD ($feedInfoText).",
+                stringResource(R.string.search_empty_results_hint, feedInfoText),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1571,13 +1644,13 @@ private fun EmptySearchResultsCard(feedInfoText: String) {
         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
-                    "Pre zvolený čas a dátum sa nenašlo žiadne spojenie.",
+                    stringResource(R.string.search_empty_results_title),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Skús posunúť čas na skoršiu hodinu (-1h), zrušiť filter VIA alebo skontroluj platnosť GVD ($feedInfoText).",
+                    stringResource(R.string.search_empty_results_hint, feedInfoText),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1620,12 +1693,12 @@ private fun StationDepartureBoardSheet(
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Tabuľa odchodov • ${stop.name}",
+                        text = stringResource(R.string.search_board_title, stop.name),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Najbližších ${departures.size} vlakov • 100 % offline",
+                        text = pluralStringResource(R.plurals.search_board_subtitle, departures.size, departures.size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1633,7 +1706,7 @@ private fun StationDepartureBoardSheet(
                 IconButton(onClick = onOpenStationInfo) {
                     Icon(
                         Icons.Default.Info,
-                        contentDescription = "Detail a vybavenie stanice ${stop.name}",
+                        contentDescription = stringResource(R.string.cd_station_info, stop.name),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -1646,7 +1719,7 @@ private fun StationDepartureBoardSheet(
                     item {
                         if (isOneUi) {
                             OneUiPillButton(
-                                text = "Živá tabuľa ŽSR",
+                                text = stringResource(R.string.search_live_board_zsr_short),
                                 icon = Icons.Default.Tv,
                                 compact = true,
                                 onClick = { ZsrLiveBoardLauncher.openLiveBoard(context) }
@@ -1658,14 +1731,15 @@ private fun StationDepartureBoardSheet(
                             ) {
                                 Icon(Icons.Default.Tv, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Živá tabuľa ŽSR (nástupištia)")
+                                Text(stringResource(R.string.search_live_board_zsr_long))
                             }
                         }
                     }
                     item {
+                        val mapLabel = stringResource(R.string.search_live_train_map)
                         if (isOneUi) {
                             OneUiPillButton(
-                                text = "Mapa vlakov",
+                                text = mapLabel,
                                 icon = Icons.Default.Map,
                                 outlined = true,
                                 compact = true,
@@ -1678,7 +1752,7 @@ private fun StationDepartureBoardSheet(
                             ) {
                                 Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Mapa vlakov")
+                                Text(mapLabel)
                             }
                         }
                     }
@@ -1687,7 +1761,7 @@ private fun StationDepartureBoardSheet(
             if (isOneUi) OneUiInsetDivider() else HorizontalDivider()
             if (departures.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Pre zvolený čas už zo stanice nejde žiadny ďalší vlak.")
+                    Text(stringResource(R.string.search_board_empty))
                 }
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -1700,7 +1774,7 @@ private fun StationDepartureBoardSheet(
                         val fgColor = Color(carrier.brandFgArgb)
                         val borderStroke = carrier.brandBorderArgb?.let { BorderStroke(1.dp, Color(it)) }
                         val depTimeStr = formatGtfsTime(dep.departureSec)
-                        val rowA11y = "Odchod $depTimeStr, vlak $trainText (${carrier.shortLabel}) smer ${dep.headsign}" +
+                        val rowA11y = stringResource(R.string.search_board_row_a11y, depTimeStr, trainText, carrier.shortLabel, dep.headsign) +
                             (dep.continuationNote?.let { ", $it" } ?: "")
                         ListItem(
                             leadingContent = {
@@ -2234,6 +2308,7 @@ private fun StopSelectorRow(
     onOpenInfo: (() -> Unit)? = null,
     onClear: (() -> Unit)? = null
 ) {
+    val stopRowCd = stringResource(R.string.search_stop_row_a11y, label, stopName)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2241,7 +2316,7 @@ private fun StopSelectorRow(
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
-                contentDescription = "$label: $stopName. Ťuknutím vyberieš stanicu."
+                contentDescription = stopRowCd
             }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2264,7 +2339,7 @@ private fun StopSelectorRow(
             ) {
                 Icon(
                     Icons.Default.Close,
-                    contentDescription = "Zrušiť stanicu $label",
+                    contentDescription = stringResource(R.string.cd_clear_stop, label),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -2276,7 +2351,7 @@ private fun StopSelectorRow(
             ) {
                 Icon(
                     Icons.Default.Info,
-                    contentDescription = "Detail stanice $stopName",
+                    contentDescription = stringResource(R.string.cd_stop_info, stopName),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -2322,26 +2397,48 @@ private fun JourneyCard(
     val tariff = remember(journey, discountProfile, railTrackGraph) {
         ZsskTariffCalculator.estimateForJourney(journey, discountProfile, railTrackGraph)
     }
+    val context = LocalContext.current
     val durH = journey.durationMinutes / 60
     val durM = journey.durationMinutes % 60
-    val durStr = if (durH > 0) "${durH}h ${durM}m" else "${durM} min"
+    val durStr = if (durH > 0) {
+        stringResource(R.string.search_duration_hm, durH, durM)
+    } else {
+        stringResource(R.string.search_duration_m, durM)
+    }
     val depStr = formatGtfsTime(journey.depSec)
     val arrStr = formatGtfsTime(journey.arrSec)
     val trainSummaryA11y = remember(journey) {
         journey.legs.filterIsInstance<JourneyLeg.TrainLeg>().joinToString(", ") { it.trainLabel }
     }
-    val transfersA11y = when (journey.transfersCount) {
-        0 -> "priamy spoj"
-        1 -> "1 prestup"
-        else -> "${journey.transfersCount} prestupy"
+    val transfersA11y = if (journey.transfersCount == 0) {
+        stringResource(R.string.search_direct_a11y)
+    } else {
+        pluralStringResource(R.plurals.search_transfers_a11y, journey.transfersCount, journey.transfersCount)
     }
+    val tariffChipText = tariff.formatChipText(context)
+    val tariffA11yText = tariff.formatAccessibleDescription(context)
     val cardA11ySummary = buildString {
-        append("Odchod $depStr z ${journey.origin.name}, príchod $arrStr do ${journey.destination.name}, ")
-        append("trvanie $durStr, $transfersA11y, ")
-        if (trainSummaryA11y.isNotBlank()) append("vlaky $trainSummaryA11y, ")
-        append(tariff.formatAccessibleDescription())
-        if (journey.isWheelchairAccessible) append(", bezbariérový spoj")
-        if (matchedDisruptions.isNotEmpty()) append(". Pozor, hlásená mimoriadnosť na trati")
+        append(context.getString(R.string.search_card_a11y, depStr, journey.origin.name, arrStr, journey.destination.name, durStr, transfersA11y))
+        append(", ")
+        if (trainSummaryA11y.isNotBlank()) {
+            append(context.getString(R.string.search_card_a11y_trains, trainSummaryA11y))
+            append(", ")
+        }
+        append(tariffA11yText)
+        if (journey.isWheelchairAccessible) {
+            append(", ")
+            append(context.getString(R.string.search_card_a11y_wheelchair))
+        }
+        if (matchedDisruptions.isNotEmpty()) {
+            append(". ")
+            append(context.getString(R.string.search_card_a11y_disruption))
+        }
+    }
+    val cardStateDesc = if (expanded) stringResource(R.string.cd_state_expanded) else stringResource(R.string.cd_state_collapsed)
+    val durationTransfersChip = if (journey.transfersCount == 0) {
+        stringResource(R.string.search_duration_direct, durStr)
+    } else {
+        pluralStringResource(R.plurals.search_duration_transfers, journey.transfersCount, durStr, journey.transfersCount)
     }
 
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
@@ -2352,12 +2449,12 @@ private fun JourneyCard(
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) {
                         contentDescription = cardA11ySummary
-                        stateDescription = if (expanded) "Rozbalené" else "Zbalené"
+                        stateDescription = cardStateDesc
                     }
             ) {
                 val showNextDayDateBadge = referenceDate != null && journey.date != referenceDate
                 val nextDayDateBadgeLabel = if (showNextDayDateBadge) {
-                    journey.date.format(SlovakDateFormat.SHORT_WEEKDAY_DAY_MONTH_FMT)
+                    SlovakDateFormat.formatShortWeekdayDayMonth(journey.date, Locale.getDefault())
                 } else ""
                 if (showNextDayDateBadge) {
                     Surface(
@@ -2390,7 +2487,7 @@ private fun JourneyCard(
                             color = MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Text(
-                                text = if (journey.transfersCount == 0) "$durStr • priamy" else "$durStr • ${journey.transfersCount}× prestup",
+                                text = durationTransfersChip,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 softWrap = false,
@@ -2416,7 +2513,7 @@ private fun JourneyCard(
                             color = MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Text(
-                                text = if (journey.transfersCount == 0) "$durStr • priamy" else "$durStr • ${journey.transfersCount}× prestup",
+                                text = durationTransfersChip,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 softWrap = false,
@@ -2463,8 +2560,9 @@ private fun JourneyCard(
                                                 contentDescription = null,
                                                 modifier = Modifier.size(14.dp)
                                             )
+                                            Spacer(Modifier.width(3.dp))
                                             Text(
-                                                " ${leg.distanceMeters}m",
+                                                stringResource(R.string.search_walk_chip, leg.distanceMeters),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 maxLines = 1,
                                                 softWrap = false
@@ -2480,7 +2578,7 @@ private fun JourneyCard(
                         color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f)
                     ) {
                         Text(
-                            text = tariff.formatChipText(),
+                            text = tariffChipText,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -2496,7 +2594,7 @@ private fun JourneyCard(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Accessible,
-                                contentDescription = "Bezbariérový spoj",
+                                contentDescription = stringResource(R.string.cd_wheelchair_accessible),
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier
                                     .padding(horizontal = 6.dp, vertical = 3.dp)
@@ -2525,9 +2623,9 @@ private fun JourneyCard(
                                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.2f)
                                 )
                             }
-                            val timestamp = formatDisruptionTimestampSk(alert.publishedEpochMs)
+                            val timestamp = formatPlannedClosureWindow(context, alert)
                             val badgeText = buildString {
-                                append(alert.shortBadge())
+                                append(alert.shortBadge(context))
                                 if (!expanded && matchedDisruptions.size > 1) {
                                     append(" (+${matchedDisruptions.size - 1})")
                                 }
@@ -2575,7 +2673,7 @@ private fun JourneyCard(
                                 if (expanded) {
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = alert.text,
+                                        text = formatDisruptionBodyForDisplay(alert, includeSectionPrefix = true),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onErrorContainer
                                     )
@@ -2608,7 +2706,7 @@ private fun JourneyCard(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
-                                        text = "Čakanie na prestup: $waitMin min v stanici ${leg.fromStop.name}",
+                                        text = stringResource(R.string.search_transfer_wait, waitMin, leg.fromStop.name),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.secondary
                                     )
@@ -2621,10 +2719,15 @@ private fun JourneyCard(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     TrainBadge(leg)
                                     Spacer(Modifier.width(8.dp))
+                                    val dirText = stringResource(
+                                        R.string.search_train_direction,
+                                        leg.trip.headsign.ifBlank { leg.toStop.name },
+                                        leg.trip.route.agencyName
+                                    )
                                     Text(
                                         text = buildString {
                                             if (leg.trip.route.longName.isNotBlank()) append("${leg.trip.route.longName} • ")
-                                            append("smer ${leg.trip.headsign.ifBlank { leg.toStop.name }} (${leg.trip.route.agencyName})")
+                                            append(dirText)
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2667,7 +2770,12 @@ private fun JourneyCard(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
-                                        text = "Peší presun ${leg.fromStop.name} → ${leg.toStop.name} (${leg.distanceMeters} m)",
+                                        text = stringResource(
+                                            R.string.search_walk_leg_desc,
+                                            leg.fromStop.name,
+                                            leg.toStop.name,
+                                            leg.distanceMeters
+                                        ),
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
@@ -2676,7 +2784,6 @@ private fun JourneyCard(
                         Spacer(Modifier.height(8.dp))
                     }
 
-                    val context = LocalContext.current
                     val trainCarriers = remember(journey) {
                         journey.legs.filterIsInstance<JourneyLeg.TrainLeg>()
                             .map { Carrier.detect(it.trip.route, it.trainLabel, it.trip.headsign) }
@@ -2685,6 +2792,14 @@ private fun JourneyCard(
                     val hasZssk = trainCarriers.contains(Carrier.ZSSK)
                     val externalCarriers = trainCarriers.filter { !it.usesBuiltInWebShop }
 
+                    val pinNowBarCd = if (isPinnedToNowBar) {
+                        stringResource(R.string.cd_nowbar_active_tap_cancel)
+                    } else {
+                        stringResource(R.string.cd_nowbar_pin_trip)
+                    }
+                    val returnBtnLabel = stringResource(R.string.search_action_return)
+                    val itineraryBtnLabel = stringResource(R.string.search_action_itinerary)
+                    val buyBtnLabel = stringResource(R.string.search_action_buy)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -2715,11 +2830,7 @@ private fun JourneyCard(
                             ) {
                                 Icon(
                                     if (isPinnedToNowBar) Icons.Default.NotificationsActive else Icons.Outlined.Notifications,
-                                    contentDescription = if (isPinnedToNowBar) {
-                                        "Živá notifikácia aktívna – ťuknutím zrušíš"
-                                    } else {
-                                        "Pripnúť spoj do Now Bar"
-                                    },
+                                    contentDescription = pinNowBarCd,
                                     tint = if (isPinnedToNowBar) {
                                         MaterialTheme.colorScheme.onPrimary
                                     } else {
@@ -2729,14 +2840,14 @@ private fun JourneyCard(
                                 )
                             }
                             OneUiPillButton(
-                                text = "Spiatočné",
+                                text = returnBtnLabel,
                                 icon = Icons.Default.SwapHoriz,
                                 outlined = true,
                                 compact = true,
                                 onClick = onSearchReturn
                             )
                             OneUiPillButton(
-                                text = "Rozpis",
+                                text = itineraryBtnLabel,
                                 icon = Icons.Default.Map,
                                 outlined = true,
                                 compact = true,
@@ -2744,7 +2855,7 @@ private fun JourneyCard(
                             )
                             if (hasZssk) {
                                 OneUiPillButton(
-                                    text = "Kúpiť",
+                                    text = buyBtnLabel,
                                     icon = Icons.Default.ShoppingCart,
                                     primary = true,
                                     compact = true,
@@ -2772,7 +2883,7 @@ private fun JourneyCard(
                                 ) {
                                     Icon(
                                         Icons.Default.NotificationsActive,
-                                        contentDescription = "Živá notifikácia aktívna – ťuknutím zrušíš",
+                                        contentDescription = pinNowBarCd,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -2783,7 +2894,7 @@ private fun JourneyCard(
                                 ) {
                                     Icon(
                                         Icons.Outlined.Notifications,
-                                        contentDescription = "Pripnúť spoj do Now Bar",
+                                        contentDescription = pinNowBarCd,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -2795,7 +2906,7 @@ private fun JourneyCard(
                             ) {
                                 Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Spiatočné", maxLines = 1, softWrap = false)
+                                Text(returnBtnLabel, maxLines = 1, softWrap = false)
                             }
                             OutlinedButton(
                                 onClick = onOpenItinerary,
@@ -2803,7 +2914,7 @@ private fun JourneyCard(
                             ) {
                                 Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Rozpis", maxLines = 1, softWrap = false)
+                                Text(itineraryBtnLabel, maxLines = 1, softWrap = false)
                             }
                             if (hasZssk) {
                                 Button(
@@ -2812,7 +2923,7 @@ private fun JourneyCard(
                                 ) {
                                     Icon(Icons.Default.ShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Kúpiť", maxLines = 1, softWrap = false)
+                                    Text(buyBtnLabel, maxLines = 1, softWrap = false)
                                 }
                             } else if (externalCarriers.isNotEmpty()) {
                                 val primaryCarrier = externalCarriers.first()
@@ -2948,8 +3059,11 @@ private fun CommuterDisruptionAlertBanner(
     isOneUi: Boolean,
     onClick: () -> Unit
 ) {
+    val context = LocalContext.current
     val first = alerts.first()
-    val extra = if (alerts.size > 1) " (+${alerts.size - 1} ďalšie)" else ""
+    val extra = if (alerts.size > 1) {
+        pluralStringResource(R.plurals.search_commuter_extra, alerts.size - 1, alerts.size - 1)
+    } else ""
     Surface(
         onClick = onClick,
         shape = if (isOneUi) RoundedCornerShape(22.dp) else MaterialTheme.shapes.medium,
@@ -2971,7 +3085,12 @@ private fun CommuterDisruptionAlertBanner(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Pravidelný vlak ${first.first.trainCode}: ${first.second.shortBadge()}$extra",
+                    text = stringResource(
+                        R.string.search_commuter_banner,
+                        first.first.trainCode,
+                        first.second.shortBadge(context),
+                        extra
+                    ),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onErrorContainer
@@ -3027,18 +3146,19 @@ private fun StopPickerSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Zadaj názov stanice (aj bez dĺžňov a mäkčeňov)…") },
+                placeholder = { Text(stringResource(R.string.search_stop_picker_hint)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
                 shape = if (isOneUi) RoundedCornerShape(16.dp) else OutlinedTextFieldDefaults.shape,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
+            val nearestStopLabel = stringResource(R.string.search_use_nearest_gps)
             if (isOneUi) {
                 OneUiChipPill(
                     onClick = onPickNearestStop,
                     leadingIcon = Icons.Default.MyLocation,
-                    label = "Použiť najbližšiu stanicu (GPS)"
+                    label = nearestStopLabel
                 )
             } else {
                 AssistChip(
@@ -3046,7 +3166,7 @@ private fun StopPickerSheet(
                     leadingIcon = {
                         Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
                     },
-                    label = { Text("Použiť najbližšiu stanicu (GPS)") }
+                    label = { Text(nearestStopLabel) }
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -3061,7 +3181,7 @@ private fun StopPickerSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Nedávne stanice",
+                                text = stringResource(R.string.search_recent_stations),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -3070,7 +3190,7 @@ private fun StopPickerSheet(
                                 onClick = onClearRecentStops,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) {
-                                Text("Vymazať", style = MaterialTheme.typography.labelSmall)
+                                Text(stringResource(R.string.common_delete), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -3096,7 +3216,7 @@ private fun StopPickerSheet(
                     if (hubResults.isNotEmpty()) {
                         item(key = "hub_stops_hdr") {
                             Text(
-                                text = "Hlavné uzly",
+                                text = stringResource(R.string.search_major_hubs),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3141,13 +3261,13 @@ private fun ReturnResultsDirectionTabs(
             OneUiOutlinedPillItem(
                 selected = !viewingReturn,
                 onClick = { onSelectReturn(false) },
-                label = "Cesta tam ($outboundCount)",
+                label = stringResource(R.string.search_tab_outbound, outboundCount),
                 modifier = Modifier.weight(1f)
             )
             OneUiOutlinedPillItem(
                 selected = viewingReturn,
                 onClick = { onSelectReturn(true) },
-                label = "Spiatočná ($returnCount)",
+                label = stringResource(R.string.search_tab_return_short, returnCount),
                 modifier = Modifier.weight(1f)
             )
         }
@@ -3159,13 +3279,13 @@ private fun ReturnResultsDirectionTabs(
             FilterChip(
                 selected = !viewingReturn,
                 onClick = { onSelectReturn(false) },
-                label = { Text("Cesta tam ($outboundCount)") },
+                label = { Text(stringResource(R.string.search_tab_outbound, outboundCount)) },
                 modifier = Modifier.weight(1f)
             )
             FilterChip(
                 selected = viewingReturn,
                 onClick = { onSelectReturn(true) },
-                label = { Text("Spiatočná cesta ($returnCount)") },
+                label = { Text(stringResource(R.string.search_tab_return_long, returnCount)) },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -3198,26 +3318,26 @@ private fun AdvancedSearchOptionsSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                "Rozšírené možnosti vyhľadávania",
+                stringResource(R.string.adv_search_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
 
             // Return trip & transfer section
             Text(
-                "Prestupy a trasa",
+                stringResource(R.string.adv_section_transfers),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold
             )
             SwitchSettingRow(
-                title = "Spiatočná cesta",
-                subtitle = "Vyhľadať zároveň aj spoje naspäť",
+                title = stringResource(R.string.adv_return_trip_title),
+                subtitle = stringResource(R.string.adv_return_trip_sub),
                 checked = returnTripEnabled,
                 onCheckedChange = onToggleReturnTrip
             )
             SwitchSettingRow(
-                title = "Iba priame spojenie",
+                title = stringResource(R.string.adv_direct_only_title),
                 checked = filters.effectiveDirectOnly,
                 onCheckedChange = { direct ->
                     onUpdateFilters {
@@ -3228,7 +3348,7 @@ private fun AdvancedSearchOptionsSheet(
                     }
                 }
             )
-            Text("Maximálny počet prestupov", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.adv_max_transfers_label), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -3264,19 +3384,24 @@ private fun AdvancedSearchOptionsSheet(
                 }
             }
 
+            val minTransferLabel = stringResource(R.string.adv_time_minutes, filters.minTransferMinutes)
+            val maxTransferLabel = if (filters.maxTransferMinutes >= 60) {
+                stringResource(R.string.adv_time_hours, filters.maxTransferMinutes / 60)
+            } else {
+                stringResource(R.string.adv_time_minutes, filters.maxTransferMinutes)
+            }
             Text(
-                "Čas na prestup: od ${filters.minTransferMinutes} min do ${
-                    if (filters.maxTransferMinutes >= 60) "${filters.maxTransferMinutes / 60} hod" else "${filters.maxTransferMinutes} min"
-                }",
+                stringResource(R.string.adv_transfer_time_range, minTransferLabel, maxTransferLabel),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium
             )
-            Text("Minimálne čakanie", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.adv_min_wait_label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 SearchFilterOptions.MIN_TRANSFER_PRESETS.forEach { mins ->
+                    val presetLabel = stringResource(R.string.adv_time_minutes, mins)
                     if (isOneUi) {
                         OneUiChipPill(
                             selected = filters.minTransferMinutes == mins,
@@ -3288,7 +3413,7 @@ private fun AdvancedSearchOptionsSheet(
                                     )
                                 }
                             },
-                            label = "$mins min"
+                            label = presetLabel
                         )
                     } else {
                         FilterChip(
@@ -3301,18 +3426,22 @@ private fun AdvancedSearchOptionsSheet(
                                     )
                                 }
                             },
-                            label = { Text("$mins min") }
+                            label = { Text(presetLabel) }
                         )
                     }
                 }
             }
-            Text("Maximálne čakanie", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.adv_max_wait_label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 SearchFilterOptions.MAX_TRANSFER_PRESETS.forEach { mins ->
-                    val label = if (mins >= 60) "${mins / 60} hod" else "$mins min"
+                    val label = if (mins >= 60) {
+                        stringResource(R.string.adv_time_hours, mins / 60)
+                    } else {
+                        stringResource(R.string.adv_time_minutes, mins)
+                    }
                     if (isOneUi) {
                         OneUiChipPill(
                             selected = filters.maxTransferMinutes == mins,
@@ -3343,8 +3472,8 @@ private fun AdvancedSearchOptionsSheet(
                 }
             }
             SwitchSettingRow(
-                title = "Len z uvedených staníc",
-                subtitle = "Nepoužiť peší prechod pri štarte ani v cieli",
+                title = stringResource(R.string.adv_exact_stops_title),
+                subtitle = stringResource(R.string.adv_exact_stops_sub),
                 checked = filters.exactStopsOnly,
                 onCheckedChange = { exact -> onUpdateFilters { it.copy(exactStopsOnly = exact) } }
             )
@@ -3353,20 +3482,20 @@ private fun AdvancedSearchOptionsSheet(
 
             // Walking transfer section (200 m .. 1400 m in 200 m increments)
             Text(
-                "Peší prechod",
+                stringResource(R.string.adv_section_walking),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold
             )
             SwitchSettingRow(
-                title = "Povoliť peší prechod",
-                subtitle = "Medzi blízkymi stanicami (napr. Zvolen os.st. ↔ Zvolen mesto)",
+                title = stringResource(R.string.adv_allow_walk_title),
+                subtitle = stringResource(R.string.adv_allow_walk_sub),
                 checked = filters.allowWalkTransfers,
                 onCheckedChange = { allow -> onUpdateFilters { it.copy(allowWalkTransfers = allow) } }
             )
             if (filters.allowWalkTransfers) {
                 Text(
-                    "Max. pešia vzdialenosť: ${filters.maxWalkMeters} m",
+                    stringResource(R.string.adv_max_walk_distance, filters.maxWalkMeters),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )
@@ -3397,14 +3526,14 @@ private fun AdvancedSearchOptionsSheet(
 
             // Accessibility section
             Text(
-                "Služby vo vlaku",
+                stringResource(R.string.adv_section_services),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold
             )
             SwitchSettingRow(
-                title = "Preprava osôb na vozíku",
-                subtitle = "Len bezbariérové spoje podľa dát ŽSR",
+                title = stringResource(R.string.adv_wheelchair_title),
+                subtitle = stringResource(R.string.adv_wheelchair_sub),
                 checked = filters.wheelchairOnly,
                 onCheckedChange = { wc -> onUpdateFilters { it.copy(wheelchairOnly = wc) } }
             )
@@ -3419,7 +3548,7 @@ private fun AdvancedSearchOptionsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    "Typy spojov",
+                    stringResource(R.string.adv_section_train_types),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -3433,7 +3562,7 @@ private fun AdvancedSearchOptionsSheet(
                         }
                     }
                 ) {
-                    Text(if (allSelected) "Zrušiť výber" else "Označiť všetko")
+                    Text(if (allSelected) stringResource(R.string.common_deselect_all) else stringResource(R.string.common_select_all))
                 }
             }
             FlowRow(
@@ -3442,6 +3571,9 @@ private fun AdvancedSearchOptionsSheet(
             ) {
                 TrainCategory.entries.forEach { cat ->
                     val checked = cat in filters.allowedCategories
+                    val catTitle = stringResource(cat.titleRes)
+                    val catCode = cat.codeLabelRes?.let { stringResource(it) } ?: cat.codeLabel
+                    val catChipLabel = "$catTitle ($catCode)"
                     if (isOneUi) {
                         OneUiChipPill(
                             selected = checked,
@@ -3452,7 +3584,7 @@ private fun AdvancedSearchOptionsSheet(
                                 }
                             },
                             leadingIcon = if (checked) Icons.Default.Check else null,
-                            label = "${cat.titleSk} (${cat.codeLabel})"
+                            label = catChipLabel
                         )
                     } else {
                         FilterChip(
@@ -3466,7 +3598,7 @@ private fun AdvancedSearchOptionsSheet(
                             leadingIcon = if (checked) {
                                 { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                             } else null,
-                            label = { Text("${cat.titleSk} (${cat.codeLabel})") }
+                            label = { Text(catChipLabel) }
                         )
                     }
                 }
@@ -3478,14 +3610,16 @@ private fun AdvancedSearchOptionsSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val resetLabel = stringResource(R.string.adv_reset_defaults)
+                val doneLabel = stringResource(R.string.common_done)
                 if (isOneUi) {
                     OneUiPillButton(
-                        text = "Obnoviť predvolené",
+                        text = resetLabel,
                         onClick = onResetDefaults,
                         modifier = Modifier.weight(1f)
                     )
                     OneUiPillButton(
-                        text = "Hotovo",
+                        text = doneLabel,
                         primary = true,
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f)
@@ -3495,13 +3629,13 @@ private fun AdvancedSearchOptionsSheet(
                         onClick = onResetDefaults,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Obnoviť predvolené", maxLines = 1)
+                        Text(resetLabel, maxLines = 1)
                     }
                     Button(
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Hotovo")
+                        Text(doneLabel)
                     }
                 }
             }

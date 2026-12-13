@@ -3,6 +3,7 @@ package sk.cmeliak.app.tickets
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsGraph
 import sk.cmeliak.app.gtfs.StationNameMatcher
 import sk.cmeliak.app.gtfs.formatGtfsTime
@@ -126,7 +127,11 @@ object RouteOverrideEngine {
      * Detects whether merged tickets have overlapping stops, duplicate segments, or overlapping
      * travel time windows so we can prompt the user to choose which stops/legs apply.
      */
-    fun detectOverlap(tickets: List<StoredTicket>, graph: GtfsGraph?): TicketOverlapInfo? {
+    fun detectOverlap(
+        tickets: List<StoredTicket>,
+        graph: GtfsGraph?,
+        context: Context? = null
+    ): TicketOverlapInfo? {
         if (tickets.size < 2) return null
         val model = ItineraryBuilder.fromTickets(tickets, graph)
         val legs = model.legs
@@ -144,14 +149,23 @@ object RouteOverrideEngine {
                         .take(2)
                         .joinToString(" – ")
                     return TicketOverlapInfo(
-                        reason = "Spoje ${legs[i].trainCode} a ${legs[j].trainCode} sa prekrývajú na úseku ($sample)."
+                        reason = context?.getString(
+                            R.string.override_overlap_legs,
+                            legs[i].trainCode,
+                            legs[j].trainCode,
+                            sample
+                        ) ?: "Spoje ${legs[i].trainCode} a ${legs[j].trainCode} sa prekrývajú na úseku ($sample)."
                     )
                 }
                 if (normalizeSk(legs[i].fromName) == normalizeSk(legs[j].fromName) &&
                     normalizeSk(legs[i].toName) == normalizeSk(legs[j].toName)
                 ) {
                     return TicketOverlapInfo(
-                        reason = "Lístky obsahujú rovnakú trasu ${legs[i].fromName} → ${legs[i].toName}."
+                        reason = context?.getString(
+                            R.string.override_overlap_duplicate_route,
+                            legs[i].fromName,
+                            legs[i].toName
+                        ) ?: "Lístky obsahujú rovnakú trasu ${legs[i].fromName} → ${legs[i].toName}."
                     )
                 }
             }
@@ -166,7 +180,13 @@ object RouteOverrideEngine {
                 val depSec = parseGtfsTimeToSec(b.depTime)
                 if (arrSec > depSec && (arrSec - depSec) < 12 * 3600) {
                     return TicketOverlapInfo(
-                        reason = "Čas príchodu ${a.trainCode} (${a.arrTime}) sa prekrýva s odchodom ${b.trainCode} (${b.depTime})."
+                        reason = context?.getString(
+                            R.string.override_overlap_time,
+                            a.trainCode,
+                            a.arrTime,
+                            b.trainCode,
+                            b.depTime
+                        ) ?: "Čas príchodu ${a.trainCode} (${a.arrTime}) sa prekrýva s odchodom ${b.trainCode} (${b.depTime})."
                     )
                 }
             }
@@ -182,7 +202,8 @@ object RouteOverrideEngine {
     fun applyOverrides(
         baseModel: ItineraryModel,
         override: TripRouteOverride?,
-        graph: GtfsGraph?
+        graph: GtfsGraph?,
+        context: Context? = null
     ): ItineraryModel {
         if (override == null || !override.hasAnyCustomizations()) return baseModel
         val byIndex = override.legOverrides.associateBy { it.legIndex }
@@ -194,7 +215,7 @@ object RouteOverrideEngine {
 
             // 1. Replacement train (if user swapped this leg for another GTFS train)
             var leg = if (ov?.replacementTrainCode != null) {
-                buildReplacementLeg(baseLeg, ov, graph)
+                buildReplacementLeg(baseLeg, ov, graph, context)
             } else {
                 baseLeg
             }
@@ -233,9 +254,16 @@ object RouteOverrideEngine {
             (parseGtfsTimeToSec(lastLeg.arrTime) / 3600).coerceIn(0, 23)
         } else baseModel.arrivalHour
 
+        val summaryLeft = if (transfers == 0) {
+            context?.getString(R.string.override_summary_direct) ?: "Upravená trasa • priamy"
+        } else {
+            val tStr = context?.resources?.getQuantityString(R.plurals.common_transfer_count, transfers, transfers)
+                ?: "$transfers× prestup"
+            context?.getString(R.string.override_summary_transfers, tStr) ?: "Upravená trasa • $tStr"
+        }
         return baseModel.copy(
             routeTitle = "${firstLeg.fromName} – ${lastLeg.toName}",
-            summaryLeft = if (transfers == 0) "Upravená trasa • priamy" else "Upravená trasa • $transfers× prestup",
+            summaryLeft = summaryLeft,
             summaryRight = if (firstLeg.depTime.isNotBlank() && lastLeg.arrTime.isNotBlank()) {
                 "${firstLeg.depTime} → ${lastLeg.arrTime}"
             } else firstLeg.depTime,
@@ -252,7 +280,8 @@ object RouteOverrideEngine {
     private fun buildReplacementLeg(
         baseLeg: ItineraryLegModel,
         ov: LegRouteOverride,
-        graph: GtfsGraph?
+        graph: GtfsGraph?,
+        context: Context? = null
     ): ItineraryLegModel {
         val code = ov.replacementTrainCode ?: return baseLeg
         val fromName = ov.replacementFromName ?: baseLeg.fromName
@@ -288,7 +317,8 @@ object RouteOverrideEngine {
                 depTime = formatGtfsTime(depSec),
                 arrTime = formatGtfsTime(arrSec),
                 durationMinutes = durMin,
-                subtitleInfo = "Náhradný spoj (lístok nezmenený)",
+                subtitleInfo = context?.getString(R.string.override_replacement_subtitle)
+                    ?: "Náhradný spoj (lístok nezmenený)",
                 finalTerminal = fullStops.last().stop.name,
                 allStops = stopPoints,
                 carrier = carrier

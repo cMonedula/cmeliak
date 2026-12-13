@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import androidx.annotation.StringRes
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
@@ -15,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.gtfs.normalizeSk
 import sk.cmeliak.app.security.BoundedIo
@@ -34,12 +36,13 @@ import java.util.zip.Inflater
 
 enum class RailCardBarcodeFormat(
     val id: String,
+    @StringRes val labelRes: Int,
     val labelSk: String
 ) {
-    CODE_128("code128", "Čiarový kód (Code 128)"),
-    QR_CODE("qr", "QR kód"),
-    IMPORTED_AZTEC("imported_aztec", "Originálny Aztec (import)"),
-    NONE("none", "Iba číslo");
+    CODE_128("code128", R.string.card_barcode_code128, "Čiarový kód (Code 128)"),
+    QR_CODE("qr", R.string.card_barcode_qr, "QR kód"),
+    IMPORTED_AZTEC("imported_aztec", R.string.card_barcode_imported_aztec, "Originálny Aztec (import)"),
+    NONE("none", R.string.card_barcode_none, "Iba číslo");
 
     companion object {
         fun fromId(id: String?): RailCardBarcodeFormat = when (id) {
@@ -51,35 +54,43 @@ enum class RailCardBarcodeFormat(
 
 enum class RailCardType(
     val id: String,
+    @StringRes val labelRes: Int,
     val labelSk: String,
     val defaultCodeFormat: RailCardBarcodeFormat,
+    @StringRes val noteRes: Int? = null,
     val requiresPhysicalCardNote: String? = null
 ) {
     ZSSK_FREE_100(
         id = "free_100",
+        labelRes = R.string.card_type_free_100,
         labelSk = "Preukaz 100 % ZSSK",
         defaultCodeFormat = RailCardBarcodeFormat.IMPORTED_AZTEC,
-        requiresPhysicalCardNote = "Ak máš zľavu nahratú na čipe ISIC/BČK, pri kontrole potrebuješ okrem sprievodnej kartičky ZSSK aj fyzický ISIC/BČK kvôli čítaniu NFC čipu čítačkou POPka/Zebra."
+        noteRes = R.string.card_type_free_100_note,
+        requiresPhysicalCardNote = "Ak máš zľavu nahratú na čipe ISIC alebo BČK, pri kontrole potrebuješ okrem sprievodnej kartičky ZSSK aj fyzický ISIC alebo BČK pre čítanie NFC čipu čítačkou POPka/Zebra."
     ),
     ZSSK_ACCOUNT(
         id = "zssk_account",
+        labelRes = R.string.card_type_zssk_account,
         labelSk = "ZSSK konto (pokladňa)",
         defaultCodeFormat = RailCardBarcodeFormat.CODE_128
     ),
     REGIOJET_CREDIT(
         id = "regiojet_credit",
+        labelRes = R.string.card_type_rj_credit,
         labelSk = "RegioJet Kreditový lístok",
         defaultCodeFormat = RailCardBarcodeFormat.QR_CODE
     ),
-    ZSSK_KLASIK("klasik", "KLASIK / MAXI KLASIK", RailCardBarcodeFormat.IMPORTED_AZTEC),
-    ZSSK_JUNIOR("junior", "JUNIOR RAILPLUS", RailCardBarcodeFormat.IMPORTED_AZTEC),
+    ZSSK_KLASIK("klasik", R.string.card_type_klasik, "KLASIK / MAXI KLASIK", RailCardBarcodeFormat.IMPORTED_AZTEC),
+    ZSSK_JUNIOR("junior", R.string.card_type_junior, "JUNIOR RAILPLUS", RailCardBarcodeFormat.IMPORTED_AZTEC),
     TZP(
         id = "tzp",
+        labelRes = R.string.card_type_tzp,
         labelSk = "Preukaz ŤZP / ŤZP-S",
         defaultCodeFormat = RailCardBarcodeFormat.NONE,
-        requiresPhysicalCardNote = "Pri kontrole je potrebné predložiť fyzický preukaz ŤZP / ŤZP-S."
+        noteRes = R.string.card_type_tzp_note,
+        requiresPhysicalCardNote = "Pri kontrole treba predložiť fyzický preukaz ŤZP alebo ŤZP-S."
     ),
-    OTHER("other", "Iný preukaz", RailCardBarcodeFormat.QR_CODE);
+    OTHER("other", R.string.card_type_other, "Iný preukaz", RailCardBarcodeFormat.QR_CODE);
 
     companion object {
         fun fromId(id: String?): RailCardType =
@@ -106,6 +117,8 @@ data class StoredRailCard(
             importedAztecBitsBase64.length <= SecurityValidators.MAX_QR_BASE64_LENGTH
 
     fun displayTitle(): String = label.trim().ifBlank { type.labelSk }
+
+    fun displayTitle(context: Context): String = label.trim().ifBlank { context.getString(type.labelRes) }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -270,18 +283,43 @@ data class RailCardExpiryInfo(
         RailCardExpiryState.VALID -> formattedDateSk()
     }
 
+    fun shortLabel(context: Context): String = when (state) {
+        RailCardExpiryState.EXPIRED -> context.getString(R.string.card_expiry_short_expired)
+        RailCardExpiryState.EXPIRING_SOON -> if (daysRemaining == 0L) {
+            context.getString(R.string.card_expiry_short_today)
+        } else {
+            context.getString(R.string.card_expiry_short_days, daysRemaining.toInt())
+        }
+        RailCardExpiryState.VALID -> formattedDateSk()
+    }
+
     fun bannerLabelSk(cardTitle: String): String {
         val dateStr = formattedDateSk()
         return when (state) {
             RailCardExpiryState.EXPIRED ->
-                "Platnosť preukazu $cardTitle skončila ($dateStr)."
+                "Platnosť preukazu $cardTitle sa skončila ($dateStr)."
             RailCardExpiryState.EXPIRING_SOON -> when (daysRemaining) {
-                0L -> "Preukazu $cardTitle dnes ($dateStr) končí platnosť."
-                1L -> "Preukazu $cardTitle zajtra ($dateStr) končí platnosť."
-                else -> "Preukazu $cardTitle končí platnosť o $daysRemaining dní ($dateStr)."
+                0L -> "Preukazu $cardTitle sa dnes ($dateStr) končí platnosť."
+                1L -> "Preukazu $cardTitle sa zajtra ($dateStr) končí platnosť."
+                else -> "Preukazu $cardTitle sa končí platnosť o $daysRemaining dní ($dateStr)."
             }
             RailCardExpiryState.VALID ->
                 "Preukaz $cardTitle platí do $dateStr."
+        }
+    }
+
+    fun bannerLabel(context: Context, cardTitle: String): String {
+        val dateStr = formattedDateSk()
+        return when (state) {
+            RailCardExpiryState.EXPIRED ->
+                context.getString(R.string.card_expiry_banner_expired, cardTitle, dateStr)
+            RailCardExpiryState.EXPIRING_SOON -> when (daysRemaining) {
+                0L -> context.getString(R.string.card_expiry_banner_today, cardTitle, dateStr)
+                1L -> context.getString(R.string.card_expiry_banner_tomorrow, cardTitle, dateStr)
+                else -> context.getString(R.string.card_expiry_banner_days, cardTitle, daysRemaining.toInt(), dateStr)
+            }
+            RailCardExpiryState.VALID ->
+                context.getString(R.string.card_expiry_banner_valid, cardTitle, dateStr)
         }
     }
 

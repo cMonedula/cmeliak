@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.annotation.StringRes
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -70,6 +71,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -112,7 +115,7 @@ import sk.cmeliak.app.trip.LiveTripTimeline
 import sk.cmeliak.app.trip.SmartDelayPrefs
 import sk.cmeliak.app.trip.TripAlarmReceiver
 import sk.cmeliak.app.trip.ZsskLauncher
-import sk.cmeliak.app.trip.formatDisruptionTimestampSk
+import sk.cmeliak.app.trip.formatDisruptionTimestamp
 import sk.cmeliak.app.ui.ActiveAlarmsSheet
 import sk.cmeliak.app.ui.DisruptionSettingsSheet
 import sk.cmeliak.app.ui.DisruptionsFeedSheet
@@ -163,10 +166,10 @@ import sk.cmeliak.app.webview.ZsskTicketPreferences
 import sk.cmeliak.app.webview.ZsskTravelClassPreference
 import sk.cmeliak.app.webview.ZsskWebShopScreen
 
-private enum class CmeliakTab(val title: String) {
-    SEARCH("Spoje"),
-    TICKETS("Lístky"),
-    WEBSHOP("E-shop")
+private enum class CmeliakTab(@StringRes val titleRes: Int) {
+    SEARCH(R.string.tab_search),
+    TICKETS(R.string.tab_tickets),
+    WEBSHOP(R.string.tab_webshop)
 }
 
 private data class PendingDelayAdjustment(
@@ -490,7 +493,7 @@ private fun CmeliakRoot(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = currentTab.title,
+                                text = stringResource(currentTab.titleRes),
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -554,14 +557,14 @@ private fun CmeliakRoot(
                                         ) {
                                             Icon(
                                                 Icons.Default.Campaign,
-                                                contentDescription = "Mimoriadnosti na trati",
+                                                contentDescription = stringResource(R.string.cd_disruptions),
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     } else {
                                         Icon(
                                             Icons.Default.Campaign,
-                                            contentDescription = "Mimoriadnosti na trati",
+                                            contentDescription = stringResource(R.string.cd_disruptions),
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -600,14 +603,14 @@ private fun CmeliakRoot(
                                         ) {
                                             Icon(
                                                 alarmIcon,
-                                                contentDescription = "Aktívne budíky a upozornenia",
+                                                contentDescription = stringResource(R.string.cd_active_alarms),
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     } else {
                                         Icon(
                                             alarmIcon,
-                                            contentDescription = "Aktívne budíky a upozornenia",
+                                            contentDescription = stringResource(R.string.cd_active_alarms),
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -635,7 +638,7 @@ private fun CmeliakRoot(
                                 ) {
                                     Icon(
                                         Icons.Default.BarChart,
-                                        contentDescription = "Železničný denník a štatistiky",
+                                        contentDescription = stringResource(R.string.cd_rail_journal),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -662,7 +665,7 @@ private fun CmeliakRoot(
                                 ) {
                                     Icon(
                                         Icons.Default.Tune,
-                                        contentDescription = "Nastavenia, vzhľad a ZSSK konto",
+                                        contentDescription = stringResource(R.string.cd_settings),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -683,7 +686,7 @@ private fun CmeliakRoot(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = "ZSSK",
+                                        text = stringResource(R.string.header_zssk_button),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -710,13 +713,13 @@ private fun CmeliakRoot(
                                 BadgedBox(badge = { Badge { Text(badgeText) } }) {
                                     Icon(
                                         Icons.Default.Campaign,
-                                        contentDescription = "Mimoriadnosti na trati"
+                                        contentDescription = stringResource(R.string.cd_disruptions)
                                     )
                                 }
                             } else {
                                 Icon(
                                     Icons.Default.Campaign,
-                                    contentDescription = "Mimoriadnosti na trati"
+                                    contentDescription = stringResource(R.string.cd_disruptions)
                                 )
                             }
                         }
@@ -729,26 +732,26 @@ private fun CmeliakRoot(
                                 BadgedBox(badge = { Badge { Text(alarmsBadgeText) } }) {
                                     Icon(
                                         alarmIcon,
-                                        contentDescription = "Aktívne budíky a upozornenia"
+                                        contentDescription = stringResource(R.string.cd_active_alarms)
                                     )
                                 }
                             } else {
                                 Icon(
                                     alarmIcon,
-                                    contentDescription = "Aktívne budíky a upozornenia"
+                                    contentDescription = stringResource(R.string.cd_active_alarms)
                                 )
                             }
                         }
                         IconButton(onClick = { showStatsSheet = true }) {
                             Icon(
                                 Icons.Default.BarChart,
-                                contentDescription = "Železničný denník a štatistiky"
+                                contentDescription = stringResource(R.string.cd_rail_journal)
                             )
                         }
                         IconButton(onClick = { showSettingsSheet = true }) {
                             Icon(
                                 Icons.Default.Tune,
-                                contentDescription = "Nastavenia, vzhľad a ZSSK konto"
+                                contentDescription = stringResource(R.string.cd_settings)
                             )
                         }
                         if (uiState.showHeaderZsskButton) {
@@ -763,7 +766,7 @@ private fun CmeliakRoot(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text("ZSSK")
+                                Text(stringResource(R.string.header_zssk_button))
                             }
                         }
                     }
@@ -803,7 +806,7 @@ private fun CmeliakRoot(
                         selected = currentTab == CmeliakTab.SEARCH,
                         onClick = { currentTab = CmeliakTab.SEARCH },
                         icon = { Icon(Icons.Default.Train, contentDescription = null) },
-                        label = { Text(CmeliakTab.SEARCH.title) }
+                        label = { Text(stringResource(CmeliakTab.SEARCH.titleRes)) }
                     )
                     NavigationBarItem(
                         selected = currentTab == CmeliakTab.TICKETS,
@@ -819,14 +822,14 @@ private fun CmeliakRoot(
                                 Icon(Icons.Default.ConfirmationNumber, contentDescription = null)
                             }
                         },
-                        label = { Text(CmeliakTab.TICKETS.title) }
+                        label = { Text(stringResource(CmeliakTab.TICKETS.titleRes)) }
                     )
                     if (uiState.showWebShopTab) {
                         NavigationBarItem(
                             selected = currentTab == CmeliakTab.WEBSHOP,
                             onClick = { currentTab = CmeliakTab.WEBSHOP },
                             icon = { Icon(Icons.Default.ShoppingCart, contentDescription = null) },
-                            label = { Text(CmeliakTab.WEBSHOP.title) }
+                            label = { Text(stringResource(CmeliakTab.WEBSHOP.titleRes)) }
                         )
                     }
                 }
@@ -936,7 +939,7 @@ private fun CmeliakRoot(
                         }
                     },
                     onOpenJourneyItinerary = { journey ->
-                        val model = ItineraryBuilder.fromJourney(journey, viewModel.getLoadedGraph())
+                        val model = ItineraryBuilder.fromJourney(journey, viewModel.getLoadedGraph(), context)
                         activeItinerary = model to emptyList()
                     },
                     onOpenDepartureItinerary = { dep ->
@@ -953,7 +956,7 @@ private fun CmeliakRoot(
                             intermediateStops = fullStops.drop(depIdx + 1)
                         )
                         val synthJourney = Journey(date = uiState.selectedDate, legs = listOf(leg))
-                        activeItinerary = ItineraryBuilder.fromJourney(synthJourney, g) to emptyList()
+                        activeItinerary = ItineraryBuilder.fromJourney(synthJourney, g, context) to emptyList()
                     },
                     onAddCurrentToFavorites = viewModel::addCurrentRouteToFavorites,
                     onRemoveFavorite = viewModel::removeFavoriteRoute,
@@ -1070,6 +1073,8 @@ private fun CmeliakRoot(
         val attachedIds = attachedTickets.map { it.id }
         val isItineraryPinned = attachedIds.isNotEmpty() &&
             uiState.activeTripSnapshot?.matchesTickets(attachedIds) == true
+        val isItineraryArchived = attachedTickets.isNotEmpty() &&
+            attachedTickets.last().isExpired(System.currentTimeMillis())
         val watchedCodes = remember(uiState.commuterTrains) {
             uiState.commuterTrains.map { it.trainCode.trim().uppercase() }.toSet()
         }
@@ -1077,7 +1082,11 @@ private fun CmeliakRoot(
             model = model,
             showTicketButton = attachedTickets.isNotEmpty(),
             isPinnedToNowBar = isItineraryPinned,
+            isArchived = isItineraryArchived,
             showPerLegAlarmButtons = uiState.showPerLegAlarmButtons,
+            showStationNavigationButtons = uiState.showStationNavigationButtons,
+            graph = viewModel.getLoadedGraph(),
+            activeDelayMinutes = if (isItineraryPinned) uiState.nowBarDelayMinutes else 0,
             disruptions = uiState.disruptions,
             watchedTrainCodes = watchedCodes,
             onWatchCommuterLeg = { leg ->
@@ -1326,6 +1335,10 @@ private fun CmeliakRoot(
                 ensureNotificationPermission()
                 viewModel.pinCommuterTrainToNowBar(context, sub)
             },
+            onUpdateCommuterSchedule = { subId, daysMask, leadMinutes ->
+                if (leadMinutes != null) ensureNotificationPermission()
+                viewModel.updateCommuterTrainSchedule(subId, daysMask, leadMinutes)
+            },
             onRemoveCommuterTrain = viewModel::removeCommuterTrain,
             onRefresh = { viewModel.refreshDisruptions(force = true) },
             onOpenSettings = { showDisruptionSettingsSheet = true },
@@ -1350,7 +1363,11 @@ private fun CmeliakRoot(
             onSelectAppIcon = { option ->
                 if (option != selectedAppIcon && AppIconManager.selectIcon(context, option)) {
                     selectedAppIcon = option
-                    Toast.makeText(context, "Ikonka zmenená na ${option.title}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.settings_icon_changed_toast, context.getString(option.titleRes)),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             },
             autoPinNowBar = uiState.autoPinNowBar,
@@ -1401,6 +1418,8 @@ private fun CmeliakRoot(
             onToggleShowWebShopTab = viewModel::setShowWebShopTab,
             showPerLegAlarmButtons = uiState.showPerLegAlarmButtons,
             onToggleShowPerLegAlarmButtons = viewModel::setShowPerLegAlarmButtons,
+            showStationNavigationButtons = uiState.showStationNavigationButtons,
+            onToggleShowStationNavigationButtons = viewModel::setShowStationNavigationButtons,
             personalStatsEnabled = uiState.personalStatsEnabled,
             onTogglePersonalStats = viewModel::setPersonalStatsEnabled,
             activeWrappedPeriod = activeWrappedPeriod,
@@ -1462,16 +1481,16 @@ private fun CmeliakRoot(
 
     uiState.preAnnouncedDelayPrompt?.let { prompt ->
         if (pendingDelayAdjustment == null) {
-            val timestamp = formatDisruptionTimestampSk(prompt.disruption.publishedEpochMs)
+            val timestamp = formatDisruptionTimestamp(context, prompt.disruption.publishedEpochMs)
             AlertDialog(
                 onDismissRequest = { viewModel.dismissPreAnnouncedDelayPrompt(context) },
                 icon = { Icon(Icons.Default.WarningAmber, contentDescription = null) },
-                title = { Text("Predhlásené meškanie ${prompt.trainLabel}") },
+                title = { Text(stringResource(R.string.delay_prompt_title, prompt.trainLabel)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OneUiDialogWindowBlur(enabled = isOneUi)
                         Text(
-                            text = "Podľa mimoriadností má vlak predhlásené meškanie ~${prompt.delayMinutes} min.",
+                            text = stringResource(R.string.delay_prompt_body, prompt.delayMinutes),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1488,7 +1507,7 @@ private fun CmeliakRoot(
                             )
                         }
                         Text(
-                            text = "Chceš toto meškanie nastaviť do živej notifikácie?",
+                            text = stringResource(R.string.delay_prompt_question),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -1499,7 +1518,7 @@ private fun CmeliakRoot(
                             viewModel.setNowBarDelay(context, prompt.delayMinutes, prompt.segmentIndex)
                         }
                     ) {
-                        Text("Nastaviť +${prompt.delayMinutes} min")
+                        Text(stringResource(R.string.delay_prompt_confirm, prompt.delayMinutes))
                     }
                 },
                 dismissButton = {
@@ -1507,7 +1526,7 @@ private fun CmeliakRoot(
                         TextButton(
                             onClick = { viewModel.dismissPreAnnouncedDelayPrompt(context) }
                         ) {
-                            Text("Nie")
+                            Text(stringResource(R.string.common_no))
                         }
                         TextButton(
                             onClick = {
@@ -1526,7 +1545,7 @@ private fun CmeliakRoot(
                                 )
                             }
                         ) {
-                            Text("Upraviť")
+                            Text(stringResource(R.string.common_edit))
                         }
                     }
                 }
@@ -1605,11 +1624,11 @@ private fun GpsPermissionRequiredDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.MyLocation, contentDescription = null) },
-        title = { Text("Vyžaduje sa presná poloha (GPS)") },
+        title = { Text(stringResource(R.string.gps_dialog_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Automatická GPS kontrola meškania na zastávkach vyžaduje prístup k presnej polohe:",
+                    text = stringResource(R.string.gps_dialog_intro),
                     style = MaterialTheme.typography.bodySmall
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1624,13 +1643,13 @@ private fun GpsPermissionRequiredDialog(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Presná poloha (GPS)",
+                            text = stringResource(R.string.gps_dialog_precise_label),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
                         )
                     }
                     Text(
-                        text = "Približná poloha má odchýlku niekoľko kilometrov – Čmeliak by nedokázal spoľahlivo rozlíšiť, v ktorej zastávke sa vlak nachádza. GPS sa zobudí len jednorazovo v rámci aktívnej jazdy Now Bar.",
+                        text = stringResource(R.string.gps_dialog_precise_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1649,11 +1668,11 @@ private fun GpsPermissionRequiredDialog(
                         )
                     }
                 ) {
-                    Text("Povoliť presnú polohu")
+                    Text(stringResource(R.string.gps_dialog_allow))
                 }
             } else {
                 Button(onClick = onAllPermissionsGranted) {
-                    Text("Zapnúť kontrolu")
+                    Text(stringResource(R.string.gps_dialog_enable_check))
                 }
             }
         },
@@ -1661,11 +1680,11 @@ private fun GpsPermissionRequiredDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (!hasFine) {
                     TextButton(onClick = { openAppLocationSettings() }) {
-                        Text("Nastavenia appky")
+                        Text(stringResource(R.string.gps_dialog_app_settings))
                     }
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("Zrušiť")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         }
@@ -1726,20 +1745,20 @@ private fun ExactAlarmPermissionDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Alarm, contentDescription = null) },
-        title = { Text("Presné načasovanie GPS kontrol") },
+        title = { Text(stringResource(R.string.exact_alarm_dialog_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Keď máš telefón vo vrecku alebo zamknutý v režime spánku Doze, systém môže naplánovanú GPS kontrolu posunúť o 1 až 3 minúty. Kontrola sa potom spustí až vtedy, keď vlak už stanicu opustil.",
+                    text = stringResource(R.string.exact_alarm_dialog_body_1),
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    text = "Povolenie presných budíkov nezvýši počet meraní ani spotrebu batérie, iba zabezpečí kontrolu v presný čas príchodu a odchodu. Nastavenie je úplne voliteľné.",
+                    text = stringResource(R.string.exact_alarm_dialog_body_2),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Postup: ťukni na „Otvoriť nastavenia budíkov“, nájdi Čmeliaka v zozname Budíky a pripomienky a prepni prepínač do polohy zapnuté. Po návrate späť sa funkcia aktivuje automaticky.",
+                    text = stringResource(R.string.exact_alarm_dialog_steps),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -1748,17 +1767,17 @@ private fun ExactAlarmPermissionDialog(
         confirmButton = {
             if (hasExactAlarm) {
                 Button(onClick = onPermissionGranted) {
-                    Text("Zapnúť presné načasovanie")
+                    Text(stringResource(R.string.exact_alarm_dialog_enable))
                 }
             } else {
                 Button(onClick = { openExactAlarmSettings() }) {
-                    Text("Otvoriť nastavenia budíkov")
+                    Text(stringResource(R.string.exact_alarm_dialog_open_settings))
                 }
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Zrušiť")
+                Text(stringResource(R.string.common_cancel))
             }
         }
     )
@@ -1791,9 +1810,9 @@ private fun AdjustDelaySheet(
         ) {
             Text(
                 text = if (pending.confidencePercent > 0) {
-                    "Overené meškanie (istota ${pending.confidencePercent} %)"
+                    stringResource(R.string.adjust_delay_verified_title, pending.confidencePercent)
                 } else {
-                    "Nastaviť meškanie z mimoriadnosti"
+                    stringResource(R.string.adjust_delay_disruption_title)
                 },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
@@ -1812,8 +1831,8 @@ private fun AdjustDelaySheet(
                     textInput = digits
                     minutes = digits.toIntOrNull()?.coerceIn(0, LiveTripTimeline.MAX_DELAY_MINUTES) ?: 0
                 },
-                label = { Text("Meškanie v minútach (0–${LiveTripTimeline.MAX_DELAY_MINUTES})") },
-                suffix = { Text("min") },
+                label = { Text(stringResource(R.string.adjust_delay_input_label, LiveTripTimeline.MAX_DELAY_MINUTES)) },
+                suffix = { Text(stringResource(R.string.unit_min)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
@@ -1838,13 +1857,16 @@ private fun AdjustDelaySheet(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Ignorovať")
+                    Text(stringResource(R.string.adjust_delay_ignore))
                 }
                 Button(
                     onClick = { onApply(minutes) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (minutes == 0) "Zapísať 0m" else "Zapísať +${minutes}m")
+                    Text(
+                        if (minutes == 0) stringResource(R.string.adjust_delay_save_zero)
+                        else stringResource(R.string.adjust_delay_save_plus, minutes)
+                    )
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -2001,7 +2023,7 @@ private fun OneUiFloatingPillNavBar(
                             }
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = tab.title,
+                                text = stringResource(tab.titleRes),
                                 fontSize = 10.sp,
                                 lineHeight = 12.sp,
                                 fontWeight = if (isTabSelected) FontWeight.SemiBold else FontWeight.Medium,
@@ -2080,7 +2102,11 @@ private fun OneUiFloatingPillNavBar(
                                     )
                                     Icon(
                                         if (isMergeMode) Icons.Default.Close else Icons.AutoMirrored.Filled.MergeType,
-                                        contentDescription = if (isMergeMode) "Zrušiť zlučovanie" else "Zlúčiť lístky do trasy",
+                                        contentDescription = if (isMergeMode) {
+                                            stringResource(R.string.cd_merge_cancel)
+                                        } else {
+                                            stringResource(R.string.cd_merge_tickets)
+                                        },
                                         tint = if (isMergeMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(22.dp)
                                     )
@@ -2120,7 +2146,7 @@ private fun OneUiFloatingPillNavBar(
                                     )
                                     Icon(
                                         Icons.Default.Add,
-                                        contentDescription = "Pridať PDF alebo obrázok lístka",
+                                        contentDescription = stringResource(R.string.cd_add_ticket),
                                         tint = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(22.dp)
                                     )
@@ -2144,7 +2170,7 @@ private fun OneUiFloatingPillNavBar(
                             ) {
                                 Icon(
                                     Icons.Default.Add,
-                                    contentDescription = "Pridať PDF alebo obrázok lístka",
+                                    contentDescription = stringResource(R.string.cd_add_ticket),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.size(25.dp)
                                 )
@@ -2188,6 +2214,8 @@ private fun SettingsAndTestSheet(
     onToggleShowWebShopTab: (Boolean) -> Unit,
     showPerLegAlarmButtons: Boolean,
     onToggleShowPerLegAlarmButtons: (Boolean) -> Unit,
+    showStationNavigationButtons: Boolean,
+    onToggleShowStationNavigationButtons: (Boolean) -> Unit,
     personalStatsEnabled: Boolean,
     onTogglePersonalStats: (Boolean) -> Unit,
     activeWrappedPeriod: WrappedPeriod?,
@@ -2264,15 +2292,15 @@ private fun SettingsAndTestSheet(
     }
     val promotedStatusSubtitle = when {
         !promotedStatus.apiSupported ->
-            "Vyžaduje Android 16 (One UI 8+). Na staršom systéme sa zobrazí trvalé oznámenie."
+            stringResource(R.string.settings_promoted_unsupported)
         promotedStatus.canPostPromoted && promotedStatus.hasPromotableStructure != false ->
-            "Povolené v systéme • štruktúra oznámenia v poriadku"
+            stringResource(R.string.settings_promoted_ok)
         promotedStatus.canPostPromoted ->
-            "Povolené v systéme • ťuknutím otvoríš nastavenia"
+            stringResource(R.string.settings_promoted_tap)
         promotedStatus.hasPromotableStructure == true ->
-            "Blokované systémom (štruktúra OK) • otvor nastavenia alebo povoľ v Možnostiach vývojára"
+            stringResource(R.string.settings_promoted_blocked_struct_ok)
         else ->
-            "Blokované systémom • ťuknutím otvoríš nastavenia dynamických oznámení"
+            stringResource(R.string.settings_promoted_blocked)
     }
     val promotedOk = promotedStatus.canPostPromoted && promotedStatus.hasPromotableStructure != false
 
@@ -2293,11 +2321,12 @@ private fun SettingsAndTestSheet(
     }
     val selectedCalendarApp = CalendarExporter.selectPreferredCalendarApp(availableCalendarApps, preferredCalendarPkg)
     val preferredCalendarSubtitle = when {
-        availableCalendarApps.isEmpty() -> "V zariadení sa nenašiel kalendár"
-        selectedCalendarApp == null -> "Vždy sa opýtať"
+        availableCalendarApps.isEmpty() -> stringResource(R.string.settings_calendar_none)
+        selectedCalendarApp == null -> stringResource(R.string.settings_calendar_always_ask)
         else -> CalendarExporter.formatCalendarOptionLabel(
             selectedCalendarApp,
-            (calendarLabelCounts[selectedCalendarApp.label.lowercase()] ?: 0) > 1
+            (calendarLabelCounts[selectedCalendarApp.label.lowercase()] ?: 0) > 1,
+            sheetContext
         )
     }
     val calendarDropdownMenu: @Composable () -> Unit = {
@@ -2307,7 +2336,7 @@ private fun SettingsAndTestSheet(
             modifier = Modifier.heightIn(max = 360.dp)
         ) {
             DropdownMenuItem(
-                text = { Text("Vždy sa opýtať") },
+                text = { Text(stringResource(R.string.settings_calendar_always_ask)) },
                 trailingIcon = {
                     if (selectedCalendarApp == null) {
                         Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -2323,7 +2352,8 @@ private fun SettingsAndTestSheet(
                 val isSelected = selectedCalendarApp?.packageName == app.packageName
                 val optionLabel = CalendarExporter.formatCalendarOptionLabel(
                     app,
-                    (calendarLabelCounts[app.label.lowercase()] ?: 0) > 1
+                    (calendarLabelCounts[app.label.lowercase()] ?: 0) > 1,
+                    sheetContext
                 )
                 DropdownMenuItem(
                     text = { Text(optionLabel) },
@@ -2352,7 +2382,7 @@ private fun SettingsAndTestSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                "Vzhľad aplikácie a widgetov",
+                stringResource(R.string.settings_appearance_heading),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -2426,7 +2456,7 @@ private fun SettingsAndTestSheet(
             }
 
             if (isOneUi) {
-                OneUiFocusBlock(header = "Ikonka aplikácie") {
+                OneUiFocusBlock(header = stringResource(R.string.settings_app_icon_heading)) {
                     AppIconPickerSection(
                         selectedIcon = selectedAppIcon,
                         onSelectIcon = { option ->
@@ -2437,32 +2467,39 @@ private fun SettingsAndTestSheet(
                         }
                     )
                 }
-                OneUiSettingsGroup(header = "Rozhranie") {
+                OneUiSettingsGroup(header = stringResource(R.string.settings_interface_heading)) {
                     OneUiSwitchRow(
-                        title = "Tlačidlo ZSSK v hlavičke",
-                        subtitle = "Rýchly preklik do aplikácie Ideme vlakom v hornej lište",
+                        title = stringResource(R.string.settings_header_zssk_title),
+                        subtitle = stringResource(R.string.settings_header_zssk_sub),
                         checked = showHeaderZsskButton,
                         onCheckedChange = onToggleShowHeaderZsskButton
                     )
                     OneUiInsetDivider()
                     OneUiSwitchRow(
-                        title = "Karta E-shop",
-                        subtitle = "Vstavaný ZSSK e-shop v dolnej lište",
+                        title = stringResource(R.string.settings_eshop_tab_title),
+                        subtitle = stringResource(R.string.settings_eshop_tab_sub),
                         checked = showWebShopTab,
                         onCheckedChange = onToggleShowWebShopTab
                     )
                     OneUiInsetDivider()
                     OneUiSwitchRow(
-                        title = "Tlačidlá budíkov na kartách úsekov",
-                        subtitle = "Zobrazí tlačidlá Odchod a Výstup pri každom vlaku v rozpise cesty",
+                        title = stringResource(R.string.settings_leg_alarms_title),
+                        subtitle = stringResource(R.string.settings_leg_alarms_sub),
                         checked = showPerLegAlarmButtons,
                         onCheckedChange = onToggleShowPerLegAlarmButtons
+                    )
+                    OneUiInsetDivider()
+                    OneUiSwitchRow(
+                        title = stringResource(R.string.settings_station_nav_title),
+                        subtitle = stringResource(R.string.settings_station_nav_sub),
+                        checked = showStationNavigationButtons,
+                        onCheckedChange = onToggleShowStationNavigationButtons
                     )
                 }
             } else {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
                 Text(
-                    "Ikonka aplikácie",
+                    stringResource(R.string.settings_app_icon_heading),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -2483,11 +2520,11 @@ private fun SettingsAndTestSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Tlačidlo ZSSK v hlavičke",
+                            stringResource(R.string.settings_header_zssk_title),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Zobrazí rýchly preklik do aplikácie Ideme vlakom v hornej lište.",
+                            stringResource(R.string.settings_header_zssk_sub),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2504,11 +2541,11 @@ private fun SettingsAndTestSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Karta E-shop",
+                            stringResource(R.string.settings_eshop_tab_title),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Vstavaný ZSSK e-shop v dolnej lište.",
+                            stringResource(R.string.settings_eshop_tab_sub),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2525,11 +2562,11 @@ private fun SettingsAndTestSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Tlačidlá budíkov na kartách úsekov",
+                            stringResource(R.string.settings_leg_alarms_title),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Zobrazí tlačidlá Odchod a Výstup pri každom vlaku v rozpise cesty.",
+                            stringResource(R.string.settings_leg_alarms_sub),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -2539,6 +2576,27 @@ private fun SettingsAndTestSheet(
                         onCheckedChange = onToggleShowPerLegAlarmButtons
                     )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.settings_station_nav_title),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            stringResource(R.string.settings_station_nav_sub),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = showStationNavigationButtons,
+                        onCheckedChange = onToggleShowStationNavigationButtons
+                    )
+                }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
             }
 
@@ -2546,7 +2604,7 @@ private fun SettingsAndTestSheet(
                 val fieldShape = if (isOneUi) RoundedCornerShape(16.dp) else OutlinedTextFieldDefaults.shape
                 if (!isOneUi) {
                     Text(
-                        "ZSSK konto (šifrované v Android Keystore)",
+                        stringResource(R.string.settings_zssk_account_header_full),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -2554,7 +2612,7 @@ private fun SettingsAndTestSheet(
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = { Text("E-mail / prihlasovacie meno") },
+                    label = { Text(stringResource(R.string.settings_zssk_email_label)) },
                     singleLine = true,
                     shape = fieldShape,
                     modifier = Modifier.fillMaxWidth()
@@ -2562,7 +2620,7 @@ private fun SettingsAndTestSheet(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("Heslo do ZSSK") },
+                    label = { Text(stringResource(R.string.settings_zssk_password_label)) },
                     singleLine = true,
                     shape = fieldShape,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
@@ -2570,7 +2628,7 @@ private fun SettingsAndTestSheet(
                         IconButton(onClick = { showPassword = !showPassword }) {
                             Icon(
                                 if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = "Zobraziť heslo"
+                                contentDescription = stringResource(R.string.cd_show_password)
                             )
                         }
                     },
@@ -2594,7 +2652,7 @@ private fun SettingsAndTestSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Prihlásiť pri otvorení e-shopu (1× za reláciu, nezasahuje do lístka)",
+                            text = stringResource(R.string.settings_zssk_autologin_full),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
@@ -2608,7 +2666,7 @@ private fun SettingsAndTestSheet(
                     ) {
                         if (accountStatus.isConfigured) {
                             OneUiPillButton(
-                                text = "Vymazať",
+                                text = stringResource(R.string.common_delete),
                                 onClick = {
                                     email = ""
                                     password = ""
@@ -2618,7 +2676,7 @@ private fun SettingsAndTestSheet(
                             )
                         }
                         OneUiPillButton(
-                            text = "Uložiť konto",
+                            text = stringResource(R.string.settings_zssk_save_account),
                             onClick = {
                                 onSaveCredentials(email, password, autoLogin)
                                 onDismiss()
@@ -2633,7 +2691,7 @@ private fun SettingsAndTestSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Prihlásiť pri otvorení e-shopu (1× za reláciu)", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.settings_zssk_autologin_short), style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = autoLogin, onCheckedChange = { autoLogin = it })
                     }
                     Row(
@@ -2648,7 +2706,7 @@ private fun SettingsAndTestSheet(
                                     onClearCredentials()
                                 }
                             ) {
-                                Text("Vymazať", color = MaterialTheme.colorScheme.error)
+                                Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
                             }
                         }
                         Button(
@@ -2658,7 +2716,7 @@ private fun SettingsAndTestSheet(
                             },
                             enabled = email.isNotBlank() && password.isNotBlank()
                         ) {
-                            Text("Uložiť konto")
+                            Text(stringResource(R.string.settings_zssk_save_account))
                         }
                     }
                 }
@@ -2666,7 +2724,7 @@ private fun SettingsAndTestSheet(
                 if (isOneUi) OneUiInsetDivider() else HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
-                    text = "Predvoľby lístka pre e-shop",
+                    text = stringResource(R.string.settings_zssk_ticket_prefs_heading),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -2688,7 +2746,7 @@ private fun SettingsAndTestSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Automaticky predvoliť cestujúceho a triedu",
+                            text = stringResource(R.string.settings_zssk_autoprefill_label),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f)
                         )
@@ -2702,7 +2760,7 @@ private fun SettingsAndTestSheet(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Automaticky predvoliť cestujúceho a triedu",
+                            text = stringResource(R.string.settings_zssk_autoprefill_label),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.weight(1f)
                         )
@@ -2722,7 +2780,7 @@ private fun SettingsAndTestSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Vek: ${zsskTicketPrefs.ageCategory.labelSk}",
+                        text = stringResource(R.string.settings_zssk_age_button, stringResource(zsskTicketPrefs.ageCategory.labelRes)),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -2757,7 +2815,7 @@ private fun SettingsAndTestSheet(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Zľava: ${zsskTicketPrefs.discountPreference.labelSk}",
+                        text = stringResource(R.string.settings_zssk_discount_button, stringResource(zsskTicketPrefs.discountPreference.labelRes)),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -2779,9 +2837,9 @@ private fun SettingsAndTestSheet(
                     )
                 }
 
-                zsskTicketPrefs.discountPreference.requiresPhysicalNfcOrCardNote?.let { note ->
+                zsskTicketPrefs.discountPreference.noteRes?.let { noteRes ->
                     Text(
-                        text = note,
+                        text = stringResource(noteRes),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2798,7 +2856,7 @@ private fun SettingsAndTestSheet(
                             onClick = {
                                 onUpdateZsskTicketPrefs(zsskTicketPrefs.copy(travelClass = cls))
                             },
-                            label = { Text(cls.labelSk) }
+                            label = { Text(stringResource(cls.labelRes)) }
                         )
                     }
                     ZsskSeatReservationPreference.entries.forEach { seat ->
@@ -2807,18 +2865,18 @@ private fun SettingsAndTestSheet(
                             onClick = {
                                 onUpdateZsskTicketPrefs(zsskTicketPrefs.copy(seatReservation = seat))
                             },
-                            label = { Text(seat.labelSk) }
+                            label = { Text(stringResource(seat.labelRes)) }
                         )
                     }
                 }
             }
             if (isOneUi) {
-                OneUiFocusBlock(header = "ZSSK konto (šifrované v Keystore)", content = zsskSection)
+                OneUiFocusBlock(header = stringResource(R.string.settings_zssk_account_header_short), content = zsskSection)
 
-                OneUiSettingsGroup(header = "Dáta a zdroje") {
+                OneUiSettingsGroup(header = stringResource(R.string.settings_data_sources_header)) {
                     OneUiSettingsRow(
-                        title = "Zdroje mimoriadností (RSS / JSON)",
-                        subtitle = "ZSSK, ČD, ostatní dopravcovia a vlastný hook ($activeDisruptionSourcesCount aktívne)",
+                        title = stringResource(R.string.settings_disruptions_title),
+                        subtitle = pluralStringResource(R.plurals.settings_disruptions_sub, activeDisruptionSourcesCount, activeDisruptionSourcesCount),
                         leadingIcon = Icons.Default.Campaign,
                         trailingContent = {
                             Icon(
@@ -2832,7 +2890,7 @@ private fun SettingsAndTestSheet(
                     OneUiInsetDivider()
                     Box(modifier = Modifier.fillMaxWidth()) {
                         OneUiSettingsRow(
-                            title = "Predvolený kalendár",
+                            title = stringResource(R.string.settings_default_calendar_title),
                             subtitle = preferredCalendarSubtitle,
                             leadingIcon = Icons.Default.CalendarMonth,
                             enabled = availableCalendarApps.isNotEmpty(),
@@ -2849,8 +2907,8 @@ private fun SettingsAndTestSheet(
                     }
                     OneUiInsetDivider()
                     OneUiSettingsRow(
-                        title = "Offline grafikon ŽSR (GTFS)",
-                        subtitle = feedInfoText.ifBlank { "Lokálny GTFS grafikon" },
+                        title = stringResource(R.string.settings_gtfs_sk_title),
+                        subtitle = feedInfoText.ifBlank { stringResource(R.string.settings_gtfs_sk_fallback) },
                         leadingIcon = Icons.Default.CloudDownload,
                         enabled = !isUpdatingGtfs,
                         trailingContent = {
@@ -2858,7 +2916,7 @@ private fun SettingsAndTestSheet(
                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             } else {
                                 Text(
-                                    text = "Aktualizovať",
+                                    text = stringResource(R.string.common_update),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
@@ -2869,11 +2927,11 @@ private fun SettingsAndTestSheet(
                     )
                     OneUiInsetDivider()
                     OneUiSwitchRow(
-                        title = "Český železničný grafikon (ČR)",
+                        title = stringResource(R.string.settings_gtfs_cz_title),
                         subtitle = if (isUpdatingCzechGtfs) {
-                            "Sťahujem a filtrujem české železnice (bez autobusov a MHD)…"
+                            stringResource(R.string.settings_gtfs_cz_downloading)
                         } else {
-                            czechFeedInfoText.ifBlank { "Vypnuté • zapnutím sa stiahne železničný grafikon ČR" }
+                            czechFeedInfoText.ifBlank { stringResource(R.string.settings_gtfs_cz_off_fallback) }
                         },
                         checked = czechRailEnabled,
                         enabled = !isUpdatingCzechGtfs,
@@ -2882,8 +2940,12 @@ private fun SettingsAndTestSheet(
                     if (czechRailEnabled) {
                         OneUiInsetDivider()
                         OneUiSettingsRow(
-                            title = "Aktualizovať český grafikon",
-                            subtitle = if (isUpdatingCzechGtfs) "Sťahujem…" else "Skontrolovať a pripraviť aktuálny/nový GVD ČR",
+                            title = stringResource(R.string.settings_gtfs_cz_update_title),
+                            subtitle = if (isUpdatingCzechGtfs) {
+                                stringResource(R.string.settings_gtfs_downloading_short)
+                            } else {
+                                stringResource(R.string.settings_gtfs_cz_update_sub)
+                            },
                             leadingIcon = Icons.Default.CloudDownload,
                             enabled = !isUpdatingCzechGtfs,
                             trailingContent = {
@@ -2891,7 +2953,7 @@ private fun SettingsAndTestSheet(
                                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                 } else {
                                     Text(
-                                        text = "Aktualizovať",
+                                        text = stringResource(R.string.common_update),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
@@ -2903,36 +2965,36 @@ private fun SettingsAndTestSheet(
                     }
                     OneUiInsetDivider()
                     OneUiSwitchRow(
-                        title = "Neaktualizovať grafikony na dátach",
-                        subtitle = "Grafikony sa samovoľne neaktualizujú na mobilných dátach; ručné tlačidlo Aktualizovať funguje vždy",
+                        title = stringResource(R.string.settings_gtfs_no_mobile_title),
+                        subtitle = stringResource(R.string.settings_gtfs_no_mobile_sub),
                         checked = blockAutoGtfsUpdateOnMobileData,
                         onCheckedChange = onToggleBlockAutoGtfsUpdateOnMobileData
                     )
                     OneUiInsetDivider()
                     OneUiSettingsRow(
-                        title = "Exportovať zálohu (JSON)",
-                        subtitle = "Nešifrovaný JSON s lístkami, Aztec kódmi a nastaveniami (bez ZSSK hesla)",
+                        title = stringResource(R.string.settings_backup_export_title),
+                        subtitle = stringResource(R.string.settings_backup_export_sub),
                         leadingIcon = Icons.Default.FileUpload,
                         onClick = onExportBackup
                     )
                     OneUiInsetDivider()
                     OneUiSettingsRow(
-                        title = "Obnoviť zo zálohy (JSON)",
+                        title = stringResource(R.string.settings_backup_import_title),
                         leadingIcon = Icons.Default.FileDownload,
                         onClick = onImportBackup
                     )
                     OneUiInsetDivider()
                     OneUiSettingsRow(
-                        title = "Vyčistiť cache e-shopu",
-                        subtitle = "Odstráni dočasné súbory prehliadača bez odhlásenia",
+                        title = stringResource(R.string.settings_clear_eshop_cache_title),
+                        subtitle = stringResource(R.string.settings_clear_eshop_cache_sub),
                         leadingIcon = Icons.Default.DeleteSweep,
                         onClick = onClearWebShopCache
                     )
                 }
 
-                OneUiSettingsGroup(header = "One UI 9 Now Bar & Live Updates") {
+                OneUiSettingsGroup(header = stringResource(R.string.settings_nowbar_header)) {
                     OneUiSettingsRow(
-                        title = "Stav dynamických oznámení",
+                        title = stringResource(R.string.settings_promoted_status_title),
                         subtitle = promotedStatusSubtitle,
                         leadingIcon = if (promotedOk) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
                         leadingTint = if (promotedOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
@@ -2940,11 +3002,11 @@ private fun SettingsAndTestSheet(
                     )
                     OneUiInsetDivider()
                     OneUiSettingsRow(
-                        title = "Optimalizácia batérie (pozadie)",
+                        title = stringResource(R.string.settings_battery_opt_title),
                         subtitle = if (reliabilityStatus.ignoringBatteryOptimizations) {
-                            "Bez obmedzení • notifikácie môžu bežať na pozadí"
+                            stringResource(R.string.settings_battery_opt_unrestricted)
                         } else {
-                            "Obmedzená batéria • systém môže uspať notifikácie"
+                            stringResource(R.string.settings_battery_opt_restricted)
                         },
                         leadingIcon = if (reliabilityStatus.ignoringBatteryOptimizations) Icons.Default.CheckCircle else Icons.Default.BatteryAlert,
                         leadingTint = if (reliabilityStatus.ignoringBatteryOptimizations) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
@@ -2952,8 +3014,8 @@ private fun SettingsAndTestSheet(
                     )
                     OneUiInsetDivider()
                     OneUiSwitchRow(
-                        title = "Režim systémového budíka (Xiaomi / Doze)",
-                        subtitle = "Výstupové budíky vždy používajú systémový budík; zapnutie ho použije aj pre pripomienky odchodu a auto-pripnutie",
+                        title = stringResource(R.string.settings_alarm_clock_mode_title),
+                        subtitle = stringResource(R.string.settings_alarm_clock_mode_sub),
                         checked = alarmClockModeEnabled,
                         onCheckedChange = { enabled ->
                             alarmClockModeEnabled = enabled
@@ -2965,78 +3027,78 @@ private fun SettingsAndTestSheet(
                     if (reliabilityStatus.isXiaomiFamily) {
                         OneUiInsetDivider()
                         OneUiSettingsRow(
-                            title = "Xiaomi: Automatické spustenie (Autostart)",
-                            subtitle = "Povolí obnovu budíkov po reštarte a zatvorení appky v MIUI / HyperOS",
+                            title = stringResource(R.string.settings_xiaomi_autostart_title),
+                            subtitle = stringResource(R.string.settings_xiaomi_autostart_sub),
                             leadingIcon = Icons.Default.Autorenew,
                             onClick = { BatteryReliabilityHelper.openXiaomiAutostartSettings(sheetContext) }
                         )
                         OneUiInsetDivider()
                         OneUiSettingsRow(
-                            title = "Xiaomi: Šetrič batérie MIUI / HyperOS",
-                            subtitle = "Nastav Čmeliaka na Bez obmedzení, aby proces nezaspal",
+                            title = stringResource(R.string.settings_xiaomi_battery_title),
+                            subtitle = stringResource(R.string.settings_xiaomi_battery_sub),
                             leadingIcon = Icons.Default.BatterySaver,
                             onClick = { BatteryReliabilityHelper.openXiaomiBatterySaverSettings(sheetContext) }
                         )
                     }
                     OneUiInsetDivider()
                     OneUiSwitchRow(
-                        title = "Auto-pripnutie lístka 15 min pred odchodom",
+                        title = stringResource(R.string.settings_autopin_title),
                         checked = autoPinNowBar,
                         onCheckedChange = onToggleAutoPinNowBar
                     )
                     OneUiInsetDivider()
                     OneUiSwitchRow(
-                        title = "GPS kontrola meškania na zastávkach",
+                        title = stringResource(R.string.settings_gps_delay_title),
                         subtitle = if (smartDelayAllowInPowerSave) {
-                            "Overuje polohu pri ohlásenom príchode aj odchode zo stanice"
+                            stringResource(R.string.settings_gps_delay_sub_powersave)
                         } else {
-                            "Overuje polohu pri ohlásenom príchode aj odchode mimo šetriča"
+                            stringResource(R.string.settings_gps_delay_sub_normal)
                         },
                         checked = smartDelayGpsEnabled,
                         onCheckedChange = onToggleSmartDelayGps
                     )
                     OneUiInsetDivider()
                     OneUiSwitchRow(
-                        title = "GPS kontrola aj počas šetriča batérie",
-                        subtitle = "Povolí GPS overovanie meškania aj pri zapnutom šetriči batérie",
+                        title = stringResource(R.string.settings_gps_powersave_title),
+                        subtitle = stringResource(R.string.settings_gps_powersave_sub),
                         checked = smartDelayAllowInPowerSave,
                         enabled = smartDelayGpsEnabled,
                         onCheckedChange = onToggleSmartDelayAllowInPowerSave
                     )
                     OneUiInsetDivider()
                     OneUiSwitchRow(
-                        title = "Presné načasovanie GPS kontrol (voliteľné)",
-                        subtitle = "Zabraňuje odloženiu GPS kontroly v režime spánku Doze",
+                        title = stringResource(R.string.settings_exact_timing_title),
+                        subtitle = stringResource(R.string.settings_exact_timing_sub_short),
                         checked = smartDelayExactAlarmsEnabled,
                         onCheckedChange = onToggleSmartDelayExactAlarms
                     )
                     OneUiInsetDivider()
                     OneUiSwitchRow(
-                        title = "Presné načasovanie aj počas šetriča batérie",
-                        subtitle = "Použije presné budíky aj v režime šetriča batérie",
+                        title = stringResource(R.string.settings_exact_powersave_title),
+                        subtitle = stringResource(R.string.settings_exact_powersave_sub),
                         checked = smartDelayExactInPowerSave,
                         enabled = smartDelayExactAlarmsEnabled,
                         onCheckedChange = onToggleSmartDelayExactInPowerSave
                     )
                     OneUiInsetDivider()
                     OneUiSwitchRow(
-                        title = "Zobraziť trasu na zamknutej obrazovke",
-                        subtitle = "Po vypnutí zobrazí len všeobecný stav bez názvov staníc",
+                        title = stringResource(R.string.settings_lockscreen_route_title),
+                        subtitle = stringResource(R.string.settings_lockscreen_route_sub),
                         checked = lockscreenPublicNowBar,
                         onCheckedChange = onToggleLockscreenPublicNowBar
                     )
                     OneUiInsetDivider()
                     OneUiSwitchRow(
-                        title = "Odkaz na aplikáciu dopravcu v notifikácii",
-                        subtitle = "Skratka na ZSSK, RegioJet alebo ČD v živej notifikácii",
+                        title = stringResource(R.string.settings_carrier_link_title),
+                        subtitle = stringResource(R.string.settings_carrier_link_sub_short),
                         checked = showCarrierLinkInNowBar,
                         onCheckedChange = onToggleShowCarrierLinkInNowBar
                     )
                 }
 
-                OneUiFocusBlock(header = "Prahové hodnoty pre GPS notifikáciu") {
+                OneUiFocusBlock(header = stringResource(R.string.settings_gps_thresholds_header)) {
                     Text(
-                        "Minimálna istota: $smartDelayMinConfidencePercent %",
+                        stringResource(R.string.settings_gps_min_confidence, smartDelayMinConfidencePercent),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
@@ -3053,7 +3115,7 @@ private fun SettingsAndTestSheet(
                         steps = 14
                     )
                     Text(
-                        "Minimálne meškanie pre upozornenie: $smartDelayMinDelayMinutes min",
+                        stringResource(R.string.settings_gps_min_delay, smartDelayMinDelayMinutes),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
@@ -3074,15 +3136,15 @@ private fun SettingsAndTestSheet(
 
                 OneUiSettingsGroup {
                     OneUiSettingsRow(
-                        title = "Spustiť demo Now Bar",
-                        subtitle = "Fiktívna 15-minútová jazda s odpočtom a progress barom",
+                        title = stringResource(R.string.settings_demo_nowbar_title),
+                        subtitle = stringResource(R.string.settings_demo_nowbar_sub_short),
                         leadingIcon = Icons.Default.NotificationsActive,
                         onClick = onTestNowBar
                     )
                     if (isNowBarActive) {
                         OneUiInsetDivider()
                         OneUiSettingsRow(
-                            title = "Zastaviť aktívny Now Bar",
+                            title = stringResource(R.string.settings_stop_nowbar_title),
                             titleColor = MaterialTheme.colorScheme.error,
                             leadingIcon = Icons.Default.Close,
                             leadingTint = MaterialTheme.colorScheme.error,
@@ -3090,54 +3152,58 @@ private fun SettingsAndTestSheet(
                         )
                     }
                 }
-                OneUiSettingsGroup(header = "Čmeliak Wrapped a osobné štatistiky") {
+                OneUiSettingsGroup(header = stringResource(R.string.settings_wrapped_header)) {
                     OneUiSwitchRow(
-                        title = "Sledovať osobné štatistiky",
-                        subtitle = "Súkromné štatistiky iba pre teba (meškania pri príchode, budíky na výstup, upozornenia na odchod). Ukladajú sa len v telefóne a s nikým sa nezdieľajú.",
+                        title = stringResource(R.string.settings_personal_stats_title),
+                        subtitle = stringResource(R.string.settings_personal_stats_sub),
                         checked = personalStatsEnabled,
                         onCheckedChange = onTogglePersonalStats
                     )
                     if (activeWrappedPeriod != null) {
                         OneUiInsetDivider()
                         OneUiSettingsRow(
-                            title = "Otvoriť Čmeliak Wrapped",
-                            subtitle = "Súhrn ciest za grafikon ${SlovakDateFormat.formatDate(activeWrappedPeriod.startDate)} – ${SlovakDateFormat.formatDate(activeWrappedPeriod.endDate)}",
+                            title = stringResource(R.string.settings_open_wrapped_title),
+                            subtitle = stringResource(
+                                R.string.settings_open_wrapped_sub,
+                                SlovakDateFormat.formatDate(activeWrappedPeriod.startDate),
+                                SlovakDateFormat.formatDate(activeWrappedPeriod.endDate)
+                            ),
                             leadingIcon = Icons.Default.AutoAwesome,
                             onClick = onOpenWrapped
                         )
                     }
                 }
-                OneUiSettingsGroup(header = "Zdroje dát a licencie") {
+                OneUiSettingsGroup(header = stringResource(R.string.settings_licenses_header)) {
                     OneUiSettingsRow(
-                        title = "Grafikon vlakov SR (GTFS)",
-                        subtitle = "Železnice Slovenskej republiky (data.gov.sk) • licencia CC BY",
+                        title = stringResource(R.string.settings_license_gtfs_sk_title),
+                        subtitle = stringResource(R.string.settings_license_gtfs_sk_sub),
                         leadingIcon = Icons.Default.Train,
                         onClick = { openExternalUrl("https://data.gov.sk/set/ebeeedf1-aca2-451a-bdc0-35d536714888") }
                     )
                     OneUiInsetDivider()
                     OneUiSettingsRow(
-                        title = "Železničná sieť a mapa",
-                        subtitle = "OpenStreetMap (ODbL) • Natural Earth (Public Domain)",
+                        title = stringResource(R.string.settings_license_map_title),
+                        subtitle = stringResource(R.string.settings_license_map_sub),
                         leadingIcon = Icons.Default.Map,
                         onClick = { openExternalUrl("https://www.openstreetmap.org/copyright") }
                     )
                     OneUiInsetDivider()
                     OneUiSettingsRow(
-                        title = "Voliteľný český grafikon (ČR)",
-                        subtitle = "CIS JŘ (MD ČR) / tangero/jizdni-rady-czech-republic",
+                        title = stringResource(R.string.settings_license_gtfs_cz_title),
+                        subtitle = stringResource(R.string.settings_license_gtfs_cz_sub),
                         leadingIcon = Icons.Default.Public,
                         onClick = { openExternalUrl("https://github.com/tangero/jizdni-rady-czech-republic") }
                     )
                     OneUiInsetDivider()
                     OneUiSettingsRow(
-                        title = "Predpoveď počasia v cieli",
-                        subtitle = "Open-Meteo • licencia CC BY 4.0",
+                        title = stringResource(R.string.settings_license_weather_title),
+                        subtitle = stringResource(R.string.settings_license_weather_sub),
                         leadingIcon = Icons.Default.WbSunny,
                         onClick = { openExternalUrl("https://open-meteo.com/en/terms") }
                     )
                 }
                 Text(
-                    text = "Čmeliak je nezávislá aplikácia a nie je oficiálnym produktom ŽSR, ZSSK ani iného dopravcu.",
+                    text = stringResource(R.string.settings_disclaimer),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 6.dp)
@@ -3171,12 +3237,12 @@ private fun SettingsAndTestSheet(
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Zdroje mimoriadností (RSS / JSON)",
+                                text = stringResource(R.string.settings_disruptions_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "ZSSK, ČD, ostatní dopravcovia a vlastný hook ($activeDisruptionSourcesCount aktívne)",
+                                text = pluralStringResource(R.plurals.settings_disruptions_sub, activeDisruptionSourcesCount, activeDisruptionSourcesCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -3214,7 +3280,7 @@ private fun SettingsAndTestSheet(
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Predvolený kalendár",
+                                    text = stringResource(R.string.settings_default_calendar_title),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -3237,7 +3303,7 @@ private fun SettingsAndTestSheet(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
-                    "Offline grafikon ŽSR (GTFS)",
+                    stringResource(R.string.settings_gtfs_sk_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -3247,7 +3313,7 @@ private fun SettingsAndTestSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = feedInfoText.ifBlank { "Lokálny GTFS grafikon" },
+                        text = feedInfoText.ifBlank { stringResource(R.string.settings_gtfs_sk_fallback) },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f)
@@ -3260,11 +3326,11 @@ private fun SettingsAndTestSheet(
                         if (isUpdatingGtfs) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(6.dp))
-                            Text("Sťahujem…")
+                            Text(stringResource(R.string.settings_gtfs_downloading_short))
                         } else {
                             Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Aktualizovať")
+                            Text(stringResource(R.string.common_update))
                         }
                     }
                 }
@@ -3277,15 +3343,15 @@ private fun SettingsAndTestSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Český železničný grafikon (ČR)",
+                            stringResource(R.string.settings_gtfs_cz_title),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
                             text = if (isUpdatingCzechGtfs) {
-                                "Sťahujem a filtrujem české železnice (bez autobusov a MHD)…"
+                                stringResource(R.string.settings_gtfs_cz_downloading)
                             } else {
-                                czechFeedInfoText.ifBlank { "Vypnuté • zapnutím sa stiahne železničný grafikon ČR" }
+                                czechFeedInfoText.ifBlank { stringResource(R.string.settings_gtfs_cz_off_fallback) }
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3307,11 +3373,11 @@ private fun SettingsAndTestSheet(
                         if (isUpdatingCzechGtfs) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(6.dp))
-                            Text("Sťahujem český grafikon…")
+                            Text(stringResource(R.string.settings_gtfs_cz_downloading_btn))
                         } else {
                             Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Aktualizovať český grafikon")
+                            Text(stringResource(R.string.settings_gtfs_cz_update_title))
                         }
                     }
                 }
@@ -3324,12 +3390,12 @@ private fun SettingsAndTestSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Neaktualizovať grafikony na dátach",
+                            stringResource(R.string.settings_gtfs_no_mobile_title),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
                         Text(
-                            "Grafikony sa samovoľne neaktualizujú na mobilných dátach; ručné tlačidlo Aktualizovať funguje vždy.",
+                            stringResource(R.string.settings_gtfs_no_mobile_sub),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3344,12 +3410,12 @@ private fun SettingsAndTestSheet(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
-                    "Záloha a prenos dát (JSON)",
+                    stringResource(R.string.settings_backup_section_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Exportuje nešifrovaný JSON súbor s lístkami (vrátane osobných údajov a platných Aztec kódov), zlúčenými trasami, obľúbenými spojeniami a nastaveniami. Heslo do ZSSK sa nikdy neexportuje – zálohu preto ukladaj na bezpečné miesto.",
+                    stringResource(R.string.settings_backup_section_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -3363,7 +3429,7 @@ private fun SettingsAndTestSheet(
                     ) {
                         Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Exportovať", maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.common_export), maxLines = 1, softWrap = false)
                     }
                     OutlinedButton(
                         onClick = onImportBackup,
@@ -3371,7 +3437,7 @@ private fun SettingsAndTestSheet(
                     ) {
                         Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Obnoviť", maxLines = 1, softWrap = false)
+                        Text(stringResource(R.string.common_restore), maxLines = 1, softWrap = false)
                     }
                 }
                 OutlinedButton(
@@ -3380,10 +3446,10 @@ private fun SettingsAndTestSheet(
                 ) {
                     Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Vyčistiť cache e-shopu")
+                    Text(stringResource(R.string.settings_clear_eshop_cache_title))
                 }
                 Text(
-                    "Odstráni dočasné súbory prehliadača bez odhlásenia zo ZSSK.",
+                    stringResource(R.string.settings_clear_eshop_cache_sub_material),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -3391,7 +3457,7 @@ private fun SettingsAndTestSheet(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
-                    "One UI 9 Now Bar & Live Updates",
+                    stringResource(R.string.settings_nowbar_header),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -3416,7 +3482,7 @@ private fun SettingsAndTestSheet(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Stav dynamických oznámení",
+                                stringResource(R.string.settings_promoted_status_title),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
@@ -3428,7 +3494,7 @@ private fun SettingsAndTestSheet(
                         }
                         Icon(
                             Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = "Otvoriť nastavenia dynamických oznámení",
+                            contentDescription = stringResource(R.string.cd_open_promoted_settings),
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3463,15 +3529,15 @@ private fun SettingsAndTestSheet(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Optimalizácia batérie (pozadie)",
+                                stringResource(R.string.settings_battery_opt_title),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
                                 if (reliabilityStatus.ignoringBatteryOptimizations) {
-                                    "Bez obmedzení • notifikácie môžu bežať na pozadí"
+                                    stringResource(R.string.settings_battery_opt_unrestricted)
                                 } else {
-                                    "Obmedzená batéria • systém môže uspať notifikácie"
+                                    stringResource(R.string.settings_battery_opt_restricted)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3492,11 +3558,11 @@ private fun SettingsAndTestSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Režim systémového budíka (Xiaomi / Doze)",
+                            stringResource(R.string.settings_alarm_clock_mode_title),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Výstupové budíky vždy používajú systémový budík; zapnutie ho použije aj pre pripomienky odchodu a auto-pripnutie.",
+                            stringResource(R.string.settings_alarm_clock_mode_sub),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3529,12 +3595,12 @@ private fun SettingsAndTestSheet(
                             Icon(Icons.Default.Autorenew, contentDescription = null)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Xiaomi: Automatické spustenie (Autostart)",
+                                    stringResource(R.string.settings_xiaomi_autostart_title),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
-                                    "Povolí obnovu budíkov po reštarte a zatvorení appky v MIUI / HyperOS",
+                                    stringResource(R.string.settings_xiaomi_autostart_sub),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -3564,12 +3630,12 @@ private fun SettingsAndTestSheet(
                             Icon(Icons.Default.BatterySaver, contentDescription = null)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    "Xiaomi: Šetrič batérie MIUI / HyperOS",
+                                    stringResource(R.string.settings_xiaomi_battery_title),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
-                                    "Nastav Čmeliaka na Bez obmedzení, aby proces nezaspal",
+                                    stringResource(R.string.settings_xiaomi_battery_sub),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -3589,7 +3655,7 @@ private fun SettingsAndTestSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        "Auto-pripnutie lístka 15 min pred odchodom",
+                        stringResource(R.string.settings_autopin_title),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f)
                     )
@@ -3602,14 +3668,14 @@ private fun SettingsAndTestSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "GPS kontrola meškania na zastávkach",
+                            stringResource(R.string.settings_gps_delay_title),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
                             if (smartDelayAllowInPowerSave) {
-                                "Overuje polohu pri ohlásenom príchode aj odchode zo stanice."
+                                stringResource(R.string.settings_gps_delay_sub_powersave)
                             } else {
-                                "Overuje polohu pri ohlásenom príchode aj odchode zo stanice (mimo šetriča batérie)."
+                                stringResource(R.string.settings_gps_delay_sub_normal)
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3624,11 +3690,11 @@ private fun SettingsAndTestSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "GPS kontrola aj počas šetriča batérie",
+                            stringResource(R.string.settings_gps_powersave_title),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Povolí GPS overovanie meškania aj pri zapnutom šetriči batérie.",
+                            stringResource(R.string.settings_gps_powersave_sub),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3646,11 +3712,11 @@ private fun SettingsAndTestSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Presné načasovanie GPS kontrol (voliteľné)",
+                            stringResource(R.string.settings_exact_timing_title),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Zabraňuje režimu spánku Doze odložiť GPS kontrolu o 1 až 3 minúty. Vyžaduje povolenie v nastaveniach budíkov.",
+                            stringResource(R.string.settings_exact_timing_sub_long),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3664,11 +3730,11 @@ private fun SettingsAndTestSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Presné načasovanie aj počas šetriča batérie",
+                            stringResource(R.string.settings_exact_powersave_title),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Použije presné budíky aj v režime šetriča batérie.",
+                            stringResource(R.string.settings_exact_powersave_sub),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3686,11 +3752,11 @@ private fun SettingsAndTestSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Zobraziť trasu na zamknutej obrazovke",
+                            stringResource(R.string.settings_lockscreen_route_title),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Po vypnutí sa na zamknutej obrazovke zobrazí len všeobecný stav bez názvov staníc.",
+                            stringResource(R.string.settings_lockscreen_route_sub),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3704,11 +3770,11 @@ private fun SettingsAndTestSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Odkaz na aplikáciu dopravcu v notifikácii",
+                            stringResource(R.string.settings_carrier_link_title),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            "Zobrazí v živej notifikácii tlačidlo na otvorenie aplikácie dopravcu (ZSSK, RegioJet, ČD…).",
+                            stringResource(R.string.settings_carrier_link_sub_long),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3728,12 +3794,12 @@ private fun SettingsAndTestSheet(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            "Prahové hodnoty pre GPS notifikáciu",
+                            stringResource(R.string.settings_gps_thresholds_header),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "Minimálna istota: $smartDelayMinConfidencePercent %",
+                            stringResource(R.string.settings_gps_min_confidence, smartDelayMinConfidencePercent),
                             style = MaterialTheme.typography.bodySmall
                         )
                         Slider(
@@ -3749,7 +3815,7 @@ private fun SettingsAndTestSheet(
                             steps = 14
                         )
                         Text(
-                            "Minimálne meškanie pre upozornenie: $smartDelayMinDelayMinutes min",
+                            stringResource(R.string.settings_gps_min_delay, smartDelayMinDelayMinutes),
                             style = MaterialTheme.typography.bodySmall
                         )
                         Slider(
@@ -3768,7 +3834,7 @@ private fun SettingsAndTestSheet(
                     }
                 }
                 Text(
-                    "Spustí fiktívnu 15-minútovú jazdu s odpočtom, progress barom a skratkou na dopravcu – bez potreby kupovať lístok.",
+                    stringResource(R.string.settings_demo_nowbar_sub_long),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -3782,11 +3848,11 @@ private fun SettingsAndTestSheet(
                     ) {
                         Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Spustiť demo Now Bar")
+                        Text(stringResource(R.string.settings_demo_nowbar_title))
                     }
                     if (isNowBarActive) {
                         OutlinedButton(onClick = onStopNowBar) {
-                            Text("Zastaviť")
+                            Text(stringResource(R.string.common_stop))
                         }
                     }
                 }
@@ -3794,7 +3860,7 @@ private fun SettingsAndTestSheet(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
-                    "Čmeliak Wrapped a osobné štatistiky",
+                    stringResource(R.string.settings_wrapped_header),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -3804,9 +3870,9 @@ private fun SettingsAndTestSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Sledovať osobné štatistiky", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.settings_personal_stats_title), style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Iba súkromné štatistiky pre teba (meškania pri príchode, budíky na výstup, upozornenia na odchod). Ukladajú sa iba v zariadení a s nikým sa nezdieľajú.",
+                            stringResource(R.string.settings_personal_stats_sub),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -3820,14 +3886,14 @@ private fun SettingsAndTestSheet(
                     ) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Otvoriť Čmeliak Wrapped (${activeWrappedPeriod.label})")
+                        Text(stringResource(R.string.settings_open_wrapped_period_btn, activeWrappedPeriod.label))
                     }
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
-                    "Zdroje dát a licencie",
+                    stringResource(R.string.settings_licenses_header),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -3840,23 +3906,23 @@ private fun SettingsAndTestSheet(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         val attributionItems = listOf(
                             Triple(
-                                "Grafikon vlakov SR (GTFS)",
-                                "Železnice Slovenskej republiky (data.gov.sk) • licencia CC BY",
+                                stringResource(R.string.settings_license_gtfs_sk_title),
+                                stringResource(R.string.settings_license_gtfs_sk_sub),
                                 "https://data.gov.sk/set/ebeeedf1-aca2-451a-bdc0-35d536714888"
                             ),
                             Triple(
-                                "Železničná sieť a mapa",
-                                "OpenStreetMap (ODbL) • Natural Earth (Public Domain)",
+                                stringResource(R.string.settings_license_map_title),
+                                stringResource(R.string.settings_license_map_sub),
                                 "https://www.openstreetmap.org/copyright"
                             ),
                             Triple(
-                                "Voliteľný český grafikon (ČR)",
-                                "CIS JŘ (MD ČR) / tangero/jizdni-rady-czech-republic",
+                                stringResource(R.string.settings_license_gtfs_cz_title),
+                                stringResource(R.string.settings_license_gtfs_cz_sub),
                                 "https://github.com/tangero/jizdni-rady-czech-republic"
                             ),
                             Triple(
-                                "Predpoveď počasia v cieli",
-                                "Open-Meteo • licencia CC BY 4.0",
+                                stringResource(R.string.settings_license_weather_title),
+                                stringResource(R.string.settings_license_weather_sub),
                                 "https://open-meteo.com/en/terms"
                             )
                         )
@@ -3895,7 +3961,7 @@ private fun SettingsAndTestSheet(
                     }
                 }
                 Text(
-                    text = "Čmeliak je nezávislá aplikácia a nie je oficiálnym produktom ŽSR, ZSSK ani iného dopravcu.",
+                    text = stringResource(R.string.settings_disclaimer),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -3949,6 +4015,7 @@ private fun AppIconPickerSection(
                                 .align(Alignment.Center)
                                 .clip(RoundedCornerShape(16.dp))
                         ) {
+                            val iconTitle = stringResource(option.titleRes)
                             Image(
                                 painter = painterResource(option.previewBgRes),
                                 contentDescription = null,
@@ -3959,7 +4026,7 @@ private fun AppIconPickerSection(
                             )
                             Image(
                                 painter = painterResource(option.previewFgRes),
-                                contentDescription = option.title,
+                                contentDescription = iconTitle,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .scale(1.38f),
@@ -3977,7 +4044,7 @@ private fun AppIconPickerSection(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = "Vybratá ikonka",
+                                    contentDescription = stringResource(R.string.cd_selected_icon),
                                     tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(12.dp)
                                 )
@@ -3986,7 +4053,7 @@ private fun AppIconPickerSection(
                     }
 
                     Text(
-                        text = option.title,
+                        text = stringResource(option.titleRes),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -3995,7 +4062,7 @@ private fun AppIconPickerSection(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = option.subtitle,
+                        text = stringResource(option.subtitleRes),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -4006,7 +4073,7 @@ private fun AppIconPickerSection(
             }
         }
         Text(
-            text = "Pri zmene ikonky sa domovská obrazovka na chvíľu obnoví.",
+            text = stringResource(R.string.settings_icon_change_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

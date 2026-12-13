@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsGraph
 import sk.cmeliak.app.gtfs.GtfsTimetableSet
 import sk.cmeliak.app.gtfs.SlovakDateFormat
@@ -92,12 +93,28 @@ data class ResolvedTripGroup(
             }
         }
 
+    fun combinedTitle(context: Context): String {
+        val first = tickets.firstOrNull() ?: return context.getString(R.string.tickets_merged_default_title)
+        val last = tickets.lastOrNull() ?: return first.title
+        return if (first.origin.isNotBlank() && last.destination.isNotBlank()) {
+            "${first.origin} → ${last.destination}"
+        } else {
+            "${first.title} + ${tickets.size - 1}"
+        }
+    }
+
     val viaHubsSummary: String
         get() {
             if (tickets.size < 2) return ""
             val hubs = tickets.dropLast(1).mapNotNull { it.destination.takeIf { d -> d.isNotBlank() } }.distinct()
             return if (hubs.isNotEmpty()) "cez ${hubs.joinToString(", ")}" else ""
         }
+
+    fun viaHubsSummary(context: Context): String {
+        if (tickets.size < 2) return ""
+        val hubs = tickets.dropLast(1).mapNotNull { it.destination.takeIf { d -> d.isNotBlank() } }.distinct()
+        return if (hubs.isNotEmpty()) context.getString(R.string.tickets_via_hubs, hubs.joinToString(", ")) else ""
+    }
 
     val allTrainsSummary: String
         get() = tickets.mapNotNull { it.trainsSummary.takeIf { s -> s.isNotBlank() } }.joinToString(" • ")
@@ -213,7 +230,7 @@ class TicketRepository(private val appContext: Context) {
 
     suspend fun importFromUriDetailed(
         uri: Uri,
-        source: String = "Súbor"
+        source: String = appContext.getString(R.string.tickets_source_file)
     ): TicketImportBatchResult = withContext(Dispatchers.IO) {
         if (!SecurityValidators.isSafeExternalImportUri(uri.scheme, uri.authority, appContext.packageName)) {
             return@withContext TicketImportBatchResult(emptyList(), null)
@@ -344,7 +361,8 @@ class TicketRepository(private val appContext: Context) {
                 if (existingIdx >= 0) {
                     val outcome = TicketImportFallbackHelper.mergeWithExistingByDocNumber(
                         existing = current[existingIdx],
-                        extracted = extracted
+                        extracted = extracted,
+                        strings = TicketMergeStrings.fromContext(appContext)
                     )
                     current[existingIdx] = outcome.ticket
                     outcomes.add(outcome)

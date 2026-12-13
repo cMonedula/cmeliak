@@ -1,5 +1,7 @@
 package sk.cmeliak.app.gtfs
 
+import android.content.Context
+import sk.cmeliak.app.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -72,6 +74,31 @@ data class GtfsTimetableSet(
         }
     }
 
+    fun formatFeedInfoText(context: Context, updatedJustNow: Boolean = false): String {
+        val fmt = SlovakDateFormat.DATE_FMT
+        val curHeader = skActiveHeader ?: active.graph.toFeedHeader()
+        val curEnd = formatGtfsYmdSk(curHeader.feedEndDate)
+            .ifBlank { active.graph.effectiveEndDate?.format(fmt).orEmpty() }
+        val staged = upcoming
+        val upHeader = if (staged == null) {
+            null
+        } else {
+            skUpcomingHeader ?: if (skActiveHeader == null && czActiveHeader == null) staged.graph.toFeedHeader() else null
+        }
+        if (upHeader != null && staged != null) {
+            val upStart = formatGtfsYmdSk(upHeader.feedStartDate)
+                .ifBlank { staged.graph.effectiveStartDate?.format(fmt).orEmpty() }
+            val upEnd = formatGtfsYmdSk(upHeader.feedEndDate)
+                .ifBlank { staged.graph.effectiveEndDate?.format(fmt).orEmpty() }
+            return context.getString(R.string.gtfs_info_dual, curEnd, upStart, upEnd)
+        }
+        return if (updatedJustNow) {
+            context.getString(R.string.gtfs_info_updated, curEnd)
+        } else {
+            context.getString(R.string.gtfs_info_loaded, curEnd, active.graph.loadDurationMs)
+        }
+    }
+
     fun formatCzechFeedInfoText(enabled: Boolean): String {
         if (!enabled) {
             return "Vypnuté • zapnutím sa stiahne český železničný grafikon"
@@ -86,6 +113,27 @@ data class GtfsTimetableSet(
         }
         val suffix = czStopCount?.takeIf { it > 0 }?.let { " • $it staníc" }.orEmpty()
         return "ČR GVD do $curEnd$suffix"
+    }
+
+    fun formatCzechFeedInfoText(context: Context, enabled: Boolean): String {
+        if (!enabled) {
+            return context.getString(R.string.gtfs_cz_disabled)
+        }
+        val activeCz = czActiveHeader ?: return context.getString(R.string.gtfs_cz_waiting)
+        val curEnd = formatGtfsYmdSk(activeCz.feedEndDate).ifBlank { activeCz.feedEndDate }
+        val upCz = czUpcomingHeader
+        if (upCz != null) {
+            val upStart = formatGtfsYmdSk(upCz.feedStartDate).ifBlank { upCz.feedStartDate }
+            val upEnd = formatGtfsYmdSk(upCz.feedEndDate).ifBlank { upCz.feedEndDate }
+            return context.getString(R.string.gtfs_cz_dual, curEnd, upStart, upEnd)
+        }
+        val count = czStopCount?.takeIf { it > 0 }
+        return if (count != null) {
+            val stCount = context.resources.getQuantityString(R.plurals.common_station_count, count, count)
+            context.getString(R.string.gtfs_cz_loaded_with_count, curEnd, stCount)
+        } else {
+            context.getString(R.string.gtfs_cz_loaded_no_count, curEnd)
+        }
     }
 }
 

@@ -120,14 +120,14 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                 val title = activeGroup?.combinedTitle ?: primaryTicket.title
                 val trains = activeGroup?.allTrainsSummary?.ifBlank { primaryTicket.trainsSummary }
                     ?: primaryTicket.trainsSummary
-                val countdown = formatCountdown(primaryTicket.departureEpochMillis, now, datePart)
+                val countdown = formatCountdown(context, primaryTicket.departureEpochMillis, now, datePart)
 
                 views.setTextViewText(R.id.widget_dep_time, depTime)
                 views.setTextViewText(R.id.widget_countdown_pill, countdown)
                 views.setTextViewText(R.id.widget_route_title, title)
                 val meta = listOfNotNull(
                     trains.takeIf { it.isNotBlank() },
-                    activeGroup?.let { "${it.tickets.size} lístky" },
+                    activeGroup?.let { context.resources.getQuantityString(R.plurals.common_ticket_count, it.tickets.size, it.tickets.size) },
                     primaryTicket.travelClass.takeIf { it.isNotBlank() }
                 ).joinToString(" • ")
                 views.setTextViewText(R.id.widget_route_meta, meta.ifBlank { datePart })
@@ -139,9 +139,9 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                 }
             } else {
                 views.setTextViewText(R.id.widget_dep_time, "--:--")
-                views.setTextViewText(R.id.widget_countdown_pill, "Čmeliak")
-                views.setTextViewText(R.id.widget_route_title, "Žiadny aktívny lístok")
-                views.setTextViewText(R.id.widget_route_meta, "Ťuknutím pridáš PDF / obrázok")
+                views.setTextViewText(R.id.widget_countdown_pill, context.getString(R.string.app_name))
+                views.setTextViewText(R.id.widget_route_title, context.getString(R.string.widget_ticket_none_title))
+                views.setTextViewText(R.id.widget_route_meta, context.getString(R.string.widget_ticket_none_subtitle))
                 views.setImageViewResource(R.id.widget_aztec_image, R.drawable.ic_stat_cmeliak)
             }
 
@@ -188,15 +188,28 @@ class CmeliakTicketWidget : AppWidgetProvider() {
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
 
-        private fun formatCountdown(depMs: Long, nowMs: Long, dateFallback: String): String {
-            if (depMs <= 0L) return dateFallback.ifBlank { "Lístok" }
+        private fun formatCountdown(
+            context: Context,
+            depMs: Long,
+            nowMs: Long,
+            dateFallback: String
+        ): String {
+            if (depMs <= 0L) return dateFallback.ifBlank { context.getString(R.string.widget_countdown_ticket_fallback) }
             val diffMin = (depMs - nowMs) / 60_000L
             return when {
-                diffMin < -120 -> dateFallback.ifBlank { "Archív" }
-                diffMin <= 0 -> "Práve ide"
-                diffMin < 60 -> "O $diffMin min"
-                diffMin < 24 * 60 -> "O ${diffMin / 60}h ${diffMin % 60}m"
-                else -> "O ${diffMin / (24 * 60)} d • ${SlovakDateFormat.extractShortDayMonth(dateFallback)}"
+                diffMin < -120 -> dateFallback.ifBlank { context.getString(R.string.widget_countdown_archive_fallback) }
+                diffMin <= 0 -> context.getString(R.string.widget_countdown_running)
+                diffMin < 60 -> context.getString(R.string.widget_countdown_minutes, diffMin.toInt())
+                diffMin < 24 * 60 -> context.getString(
+                    R.string.widget_countdown_hours_minutes,
+                    (diffMin / 60).toInt(),
+                    (diffMin % 60).toInt()
+                )
+                else -> context.getString(
+                    R.string.widget_countdown_days_date,
+                    (diffMin / (24 * 60)).toInt(),
+                    SlovakDateFormat.extractShortDayMonth(dateFallback)
+                )
             }
         }
 

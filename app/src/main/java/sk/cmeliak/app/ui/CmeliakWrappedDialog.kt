@@ -86,7 +86,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import sk.cmeliak.app.R
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
@@ -284,6 +287,7 @@ fun CmeliakWrappedDialog(
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
     val context = LocalContext.current
     val neighborCountries = remember { SlovakiaBasemap.loadNeighborCountries(context) }
+    val wrappedStrings = remember(context) { WrappedStrings.fromContext(context) }
     var showExportSheet by remember { mutableStateOf(false) }
     val statsState by produceState<CmeliakWrappedStats?>(
         initialValue = null,
@@ -292,7 +296,8 @@ fun CmeliakWrappedDialog(
         graph,
         period,
         personalStatsEvents,
-        neighborCountries
+        neighborCountries,
+        wrappedStrings
     ) {
         value = withContext(Dispatchers.Default) {
             CmeliakWrappedEngine.compute(
@@ -301,7 +306,8 @@ fun CmeliakWrappedDialog(
                 graph = graph,
                 period = period,
                 personalEvents = personalStatsEvents,
-                neighborCountries = neighborCountries
+                neighborCountries = neighborCountries,
+                strings = wrappedStrings
             )
         }
     }
@@ -354,7 +360,7 @@ fun CmeliakWrappedDialog(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Čmeliak Wrapped",
+                            text = stringResource(R.string.wrapped_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -368,14 +374,14 @@ fun CmeliakWrappedDialog(
                         IconButton(onClick = { showExportSheet = true }) {
                             Icon(
                                 imageVector = Icons.Default.Share,
-                                contentDescription = "Exportovať 9:16 grafiku"
+                                contentDescription = stringResource(R.string.wrapped_export_cd)
                             )
                         }
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Zavrieť Čmeliak Wrapped"
+                            contentDescription = stringResource(R.string.wrapped_close_cd)
                         )
                     }
                 }
@@ -402,12 +408,16 @@ fun CmeliakWrappedDialog(
                         if (stats.totalJourneys == 0) {
                             WrappedSectionCard(isOneUi = isOneUi) {
                                 Text(
-                                    text = "V období ${stats.period.label} zatiaľ nemáš žiadne lístky",
+                                    text = stringResource(R.string.wrapped_empty_title, stats.period.label),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Po pridaní alebo nákupe lístkov z obdobia ${SlovakDateFormat.formatDate(stats.period.startDate)} – ${SlovakDateFormat.formatDate(stats.period.endDate)} tu uvidíš súhrn kilometrov, času na trati a najčastejších spojov.",
+                                    text = stringResource(
+                                        R.string.wrapped_empty_desc,
+                                        SlovakDateFormat.formatDate(stats.period.startDate),
+                                        SlovakDateFormat.formatDate(stats.period.endDate)
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -431,7 +441,7 @@ fun CmeliakWrappedDialog(
                             if (stats.topStations.isNotEmpty() || stats.geoExtremes != null || stats.visitedCountries.isNotEmpty()) {
                                 if (stats.topStations.isNotEmpty()) {
                                     WrappedTopListCard(
-                                        title = "Top 5 najčastejších staníc a zastávok",
+                                        title = stringResource(R.string.wrapped_top_stations_title),
                                         icon = Icons.Default.Place,
                                         items = stats.topStations,
                                         accentColor = MaterialTheme.colorScheme.primary,
@@ -443,7 +453,7 @@ fun CmeliakWrappedDialog(
 
                             if (stats.topTrains.isNotEmpty()) {
                                 WrappedTopListCard(
-                                    title = "Top 5 najčastejších spojov",
+                                    title = stringResource(R.string.wrapped_top_trains_title),
                                     icon = Icons.Default.DirectionsRailway,
                                     items = stats.topTrains,
                                     accentColor = MaterialTheme.colorScheme.tertiary,
@@ -465,7 +475,7 @@ fun CmeliakWrappedDialog(
                             if (stats.routePolylines.isNotEmpty()) {
                                 WrappedSectionCard(isOneUi = isOneUi) {
                                     Text(
-                                        text = "Mapa ciest za obdobie",
+                                        text = stringResource(R.string.wrapped_map_period_title),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -482,9 +492,10 @@ fun CmeliakWrappedDialog(
 
                         // Export 9:16 Spotify-Wrapped-style story graphic button
                         if (stats.totalJourneys > 0) {
+                            val exportBtnText = stringResource(R.string.wrapped_export_btn)
                             if (isOneUi) {
                                 OneUiPillButton(
-                                    text = "Exportovať ako 9:16 grafiku",
+                                    text = exportBtnText,
                                     icon = Icons.Default.Share,
                                     primary = true,
                                     onClick = { showExportSheet = true },
@@ -497,7 +508,7 @@ fun CmeliakWrappedDialog(
                                 ) {
                                     Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Exportovať ako 9:16 grafiku", fontWeight = FontWeight.Bold)
+                                    Text(exportBtnText, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -576,7 +587,7 @@ private fun WrappedExportPreviewSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Export grafiky 9:16",
+                    text = stringResource(R.string.wrapped_export_sheet_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
@@ -602,7 +613,7 @@ private fun WrappedExportPreviewSheet(
                 } else {
                     Image(
                         bitmap = bmp.asImageBitmap(),
-                        contentDescription = "Náhľad grafiky Čmeliak Wrapped 9:16",
+                        contentDescription = stringResource(R.string.wrapped_export_preview_cd),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -615,10 +626,11 @@ private fun WrappedExportPreviewSheet(
             ) {
                 items(WrappedPosterTheme.entries.size) { idx ->
                     val themeOpt = WrappedPosterTheme.entries[idx]
+                    val themeLabel = stringResource(themeOpt.labelRes)
                     val selected = themeOpt == selectedTheme
                     if (isOneUi) {
                         OneUiChipPill(
-                            label = themeOpt.label,
+                            label = themeLabel,
                             selected = selected,
                             onClick = { selectedTheme = themeOpt }
                         )
@@ -626,7 +638,7 @@ private fun WrappedExportPreviewSheet(
                         FilterChip(
                             selected = selected,
                             onClick = { selectedTheme = themeOpt },
-                            label = { Text(themeOpt.label, maxLines = 1, softWrap = false) }
+                            label = { Text(themeLabel, maxLines = 1, softWrap = false) }
                         )
                     }
                 }
@@ -638,7 +650,7 @@ private fun WrappedExportPreviewSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Bloky v grafike",
+                    text = stringResource(R.string.wrapped_export_blocks_title),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -656,13 +668,14 @@ private fun WrappedExportPreviewSheet(
             ) {
                 items(availableBlocks.size) { idx ->
                     val block = availableBlocks[idx]
+                    val blockLabel = stringResource(block.labelRes)
                     val isSelected = block in selectedBlocks
                     val atLimit = !isSelected && selectedBlocks.size >= WrappedPosterLogic.MAX_SELECTED_BLOCKS
                     val onToggleBlockClick: () -> Unit = {
                         if (atLimit) {
                             Toast.makeText(
                                 context,
-                                "Vybrať môžeš najviac ${WrappedPosterLogic.MAX_SELECTED_BLOCKS} bloky pre zachovanie čitateľnosti.",
+                                context.getString(R.string.wrapped_export_max_blocks_toast, WrappedPosterLogic.MAX_SELECTED_BLOCKS),
                                 Toast.LENGTH_SHORT
                             ).show()
                         } else {
@@ -671,7 +684,7 @@ private fun WrappedExportPreviewSheet(
                     }
                     if (isOneUi) {
                         OneUiChipPill(
-                            label = block.label,
+                            label = blockLabel,
                             selected = isSelected,
                             onClick = onToggleBlockClick,
                             modifier = Modifier.alpha(if (atLimit) 0.55f else 1f)
@@ -680,7 +693,7 @@ private fun WrappedExportPreviewSheet(
                         FilterChip(
                             selected = isSelected,
                             onClick = onToggleBlockClick,
-                            label = { Text(block.label, maxLines = 1, softWrap = false) },
+                            label = { Text(blockLabel, maxLines = 1, softWrap = false) },
                             modifier = Modifier.alpha(if (atLimit) 0.55f else 1f)
                         )
                     }
@@ -692,84 +705,78 @@ private fun WrappedExportPreviewSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 val canExport = previewBitmap != null && !isWorking
+                val saveBtnLabel = stringResource(R.string.common_save)
+                val shareBtnLabel = stringResource(R.string.itin_share_btn)
+                val onSaveClick: () -> Unit = {
+                    val bmp = previewBitmap
+                    if (bmp != null) {
+                        scope.launch {
+                            isWorking = true
+                            val res = CmeliakWrappedExporter.saveStoryImageToGallery(context, bmp, stats.period)
+                            isWorking = false
+                            res.onSuccess {
+                                Toast.makeText(context, context.getString(R.string.wrapped_export_saved_toast), Toast.LENGTH_LONG).show()
+                            }.onFailure { err ->
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.wrapped_export_save_failed, err.message ?: ""),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                }
+                val onShareClick: () -> Unit = {
+                    val bmp = previewBitmap
+                    if (bmp != null) {
+                        scope.launch {
+                            isWorking = true
+                            val res = CmeliakWrappedExporter.shareStoryImage(context, bmp, stats.period)
+                            isWorking = false
+                            res.onFailure { err ->
+                                Toast.makeText(
+                                    context,
+                                    context.getString(R.string.wrapped_export_share_failed, err.message ?: ""),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                }
                 if (isOneUi) {
                     OneUiPillButton(
-                        text = "Uložiť",
+                        text = saveBtnLabel,
                         icon = Icons.Default.Download,
                         enabled = canExport,
-                        onClick = {
-                            val bmp = previewBitmap ?: return@OneUiPillButton
-                            scope.launch {
-                                isWorking = true
-                                val res = CmeliakWrappedExporter.saveStoryImageToGallery(context, bmp, stats.period)
-                                isWorking = false
-                                res.onSuccess {
-                                    Toast.makeText(context, "Uložené do galérie (Pictures/Čmeliak).", Toast.LENGTH_LONG).show()
-                                }.onFailure { err ->
-                                    Toast.makeText(context, "Uloženie zlyhalo: ${err.message}", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
+                        onClick = onSaveClick,
                         modifier = Modifier.weight(1f)
                     )
                     OneUiPillButton(
-                        text = "Zdieľať",
+                        text = shareBtnLabel,
                         icon = Icons.Default.Share,
                         primary = true,
                         enabled = canExport,
-                        onClick = {
-                            val bmp = previewBitmap ?: return@OneUiPillButton
-                            scope.launch {
-                                isWorking = true
-                                val res = CmeliakWrappedExporter.shareStoryImage(context, bmp, stats.period)
-                                isWorking = false
-                                res.onFailure { err ->
-                                    Toast.makeText(context, "Zdieľanie zlyhalo: ${err.message}", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
+                        onClick = onShareClick,
                         modifier = Modifier.weight(1f)
                     )
                 } else {
                     OutlinedButton(
                         enabled = canExport,
-                        onClick = {
-                            val bmp = previewBitmap ?: return@OutlinedButton
-                            scope.launch {
-                                isWorking = true
-                                val res = CmeliakWrappedExporter.saveStoryImageToGallery(context, bmp, stats.period)
-                                isWorking = false
-                                res.onSuccess {
-                                    Toast.makeText(context, "Uložené do galérie (Pictures/Čmeliak).", Toast.LENGTH_LONG).show()
-                                }.onFailure { err ->
-                                    Toast.makeText(context, "Uloženie zlyhalo: ${err.message}", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
+                        onClick = onSaveClick,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Uložiť")
+                        Text(saveBtnLabel)
                     }
                     Button(
                         enabled = canExport,
-                        onClick = {
-                            val bmp = previewBitmap ?: return@Button
-                            scope.launch {
-                                isWorking = true
-                                val res = CmeliakWrappedExporter.shareStoryImage(context, bmp, stats.period)
-                                isWorking = false
-                                res.onFailure { err ->
-                                    Toast.makeText(context, "Zdieľanie zlyhalo: ${err.message}", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
+                        onClick = onShareClick,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Zdieľať")
+                        Text(shareBtnLabel)
                     }
                 }
             }
@@ -823,14 +830,14 @@ private fun WrappedHeroCard(stats: CmeliakWrappedStats) {
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "Precestované kilometre",
+                    text = stringResource(R.string.wrapped_hero_title),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.primaryText
                 )
             }
             Text(
-                text = "${stats.totalKm} km",
+                text = stringResource(R.string.stats_value_km, stats.totalKm),
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.Black,
                 color = palette.primaryText
@@ -839,17 +846,26 @@ private fun WrappedHeroCard(stats: CmeliakWrappedStats) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                HeroStatPill("${stats.totalJourneys} ciest", Modifier.weight(1f))
-                HeroStatPill("${stats.totalTickets} lístkov", Modifier.weight(1f))
                 HeroStatPill(
-                    String.format(Locale.forLanguageTag("sk-SK"), "%.1f kg CO₂", stats.co2SavedKg),
+                    pluralStringResource(R.plurals.common_trip_count, stats.totalJourneys, stats.totalJourneys),
+                    Modifier.weight(1f)
+                )
+                HeroStatPill(
+                    pluralStringResource(R.plurals.common_ticket_count, stats.totalTickets, stats.totalTickets),
+                    Modifier.weight(1f)
+                )
+                HeroStatPill(
+                    stringResource(
+                        R.string.wrapped_hero_co2,
+                        String.format(Locale.getDefault(), "%.1f", stats.co2SavedKg)
+                    ),
                     Modifier.weight(1f)
                 )
             }
             if (stats.avgJourneyKm > 0 || stats.avgSpeedKmh != null) {
                 val extra = buildList {
-                    if (stats.avgJourneyKm > 0) add("Priemer: ${stats.avgJourneyKm} km / cesta")
-                    stats.avgSpeedKmh?.let { add("Priemerná rýchlosť: $it km/h") }
+                    if (stats.avgJourneyKm > 0) add(stringResource(R.string.wrapped_hero_avg_distance, stats.avgJourneyKm))
+                    stats.avgSpeedKmh?.let { add(stringResource(R.string.wrapped_hero_avg_speed, it)) }
                 }.joinToString(" • ")
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -894,6 +910,7 @@ private fun HeroStatPill(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun WrappedTimeCard(stats: CmeliakWrappedStats, isOneUi: Boolean) {
+    val context = LocalContext.current
     WrappedSectionCard(isOneUi = isOneUi) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -904,13 +921,13 @@ private fun WrappedTimeCard(stats: CmeliakWrappedStats, isOneUi: Boolean) {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Čas strávený na cestách",
+                text = stringResource(R.string.wrapped_time_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
         }
         Text(
-            text = formatWrappedDurationSk(stats.totalTravelMinutes),
+            text = formatWrappedDuration(context, stats.totalTravelMinutes),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.primary
@@ -950,15 +967,15 @@ private fun WrappedTimeCard(stats: CmeliakWrappedStats, isOneUi: Boolean) {
         ) {
             TimeBreakdownTile(
                 icon = Icons.Default.Train,
-                label = "Vo vlaku",
-                value = formatWrappedDurationSk(stats.onTrainMinutes),
+                label = stringResource(R.string.wrapped_time_on_train),
+                value = formatWrappedDuration(context, stats.onTrainMinutes),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f)
             )
             TimeBreakdownTile(
                 icon = Icons.Default.HourglassEmpty,
-                label = "Čakaním na prestupy",
-                value = formatWrappedDurationSk(stats.waitingMinutes),
+                label = stringResource(R.string.wrapped_time_waiting),
+                value = formatWrappedDuration(context, stats.waitingMinutes),
                 tint = MaterialTheme.colorScheme.tertiary,
                 modifier = Modifier.weight(1f)
             )
@@ -972,7 +989,7 @@ private fun WrappedTimeCard(stats: CmeliakWrappedStats, isOneUi: Boolean) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Denná doba cestovania",
+                    text = stringResource(R.string.wrapped_time_of_day_title),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -982,7 +999,7 @@ private fun WrappedTimeCard(stats: CmeliakWrappedStats, isOneUi: Boolean) {
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
-                            text = dom.bucket.personaLabel,
+                            text = stringResource(dom.bucket.personaLabelRes),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -1018,7 +1035,7 @@ private fun WrappedTimeCard(stats: CmeliakWrappedStats, isOneUi: Boolean) {
                                 color = if (isDom) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = slot.bucket.label.substringBefore(" ("),
+                                text = stringResource(slot.bucket.shortLabelRes),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
@@ -1040,7 +1057,7 @@ private fun WrappedTimeCard(stats: CmeliakWrappedStats, isOneUi: Boolean) {
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
-                            Text("Najskorší odchod", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.wrapped_earliest_dep), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(ed.timeDisplay, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(
                                 text = "${ed.stationName} • ${SlovakDateFormat.formatDate(ed.date)}",
@@ -1059,7 +1076,7 @@ private fun WrappedTimeCard(stats: CmeliakWrappedStats, isOneUi: Boolean) {
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(modifier = Modifier.padding(10.dp)) {
-                            Text("Najneskorší príchod", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.wrapped_latest_arr), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(la.timeDisplay, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(
                                 text = "${la.stationName} • ${SlovakDateFormat.formatDate(la.date)}",
@@ -1120,9 +1137,10 @@ private fun WrappedLongestShortestAndTransfersCard(
     shortest: WrappedJourneyHighlight?,
     isOneUi: Boolean
 ) {
+    val context = LocalContext.current
     WrappedSectionCard(isOneUi = isOneUi) {
         JourneyHighlightRow(
-            title = "Najdlhšia cesta obdobia",
+            title = stringResource(R.string.wrapped_longest_journey),
             icon = Icons.AutoMirrored.Filled.TrendingUp,
             tint = MaterialTheme.colorScheme.primary,
             highlight = longest
@@ -1130,7 +1148,7 @@ private fun WrappedLongestShortestAndTransfersCard(
         if (shortest != null) {
             if (isOneUi) OneUiInsetDivider() else HorizontalDivider()
             JourneyHighlightRow(
-                title = "Najkratšia cesta obdobia",
+                title = stringResource(R.string.wrapped_shortest_journey),
                 icon = Icons.Default.NearMe,
                 tint = MaterialTheme.colorScheme.tertiary,
                 highlight = shortest
@@ -1143,14 +1161,14 @@ private fun WrappedLongestShortestAndTransfersCard(
         ) {
             TimeBreakdownTile(
                 icon = Icons.Default.Route,
-                label = "Priame vs. s prestupom",
+                label = stringResource(R.string.wrapped_direct_vs_transfer),
                 value = "${stats.directJourneysCount} / ${stats.transferJourneysCount}",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f)
             )
             TimeBreakdownTile(
                 icon = Icons.Default.DirectionsRailway,
-                label = "Prestupov spolu",
+                label = stringResource(R.string.wrapped_total_transfers),
                 value = "${stats.totalTransfersCount}×",
                 tint = MaterialTheme.colorScheme.tertiary,
                 modifier = Modifier.weight(1f)
@@ -1158,7 +1176,12 @@ private fun WrappedLongestShortestAndTransfersCard(
         }
         stats.longestLayover?.let { ll ->
             Text(
-                text = "Najdlhšie čakanie na prestup: ${formatWrappedDurationSk(ll.waitMinutes)} v ${ll.stationName} (${SlovakDateFormat.formatDate(ll.date)})",
+                text = stringResource(
+                    R.string.wrapped_longest_layover,
+                    formatWrappedDuration(context, ll.waitMinutes),
+                    ll.stationName,
+                    SlovakDateFormat.formatDate(ll.date)
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1173,6 +1196,7 @@ private fun JourneyHighlightRow(
     tint: Color,
     highlight: WrappedJourneyHighlight
 ) {
+    val context = LocalContext.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top
@@ -1204,7 +1228,7 @@ private fun JourneyHighlightRow(
             val details = buildList {
                 add(SlovakDateFormat.formatDate(highlight.date))
                 if (highlight.distanceKm > 0) add("${highlight.distanceKm} km")
-                if (highlight.totalMinutes > 0) add(formatWrappedDurationSk(highlight.totalMinutes))
+                if (highlight.totalMinutes > 0) add(formatWrappedDuration(context, highlight.totalMinutes))
             }.joinToString(" • ")
             Text(
                 text = details,
@@ -1238,9 +1262,13 @@ private fun WrappedRhythmAndMonthsCard(stats: CmeliakWrappedStats, isOneUi: Bool
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Najrušnejší mesiac", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.wrapped_busiest_month), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(bm.fullLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-                            Text("${bm.distanceKm} km • ${bm.journeyCount} ciest", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "${bm.distanceKm} km • ${pluralStringResource(R.plurals.common_trip_count, bm.journeyCount, bm.journeyCount)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -1251,9 +1279,13 @@ private fun WrappedRhythmAndMonthsCard(stats: CmeliakWrappedStats, isOneUi: Bool
                         modifier = Modifier.weight(1f)
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Rekordný deň", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.wrapped_record_day), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(SlovakDateFormat.formatDate(rd.date), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.tertiary)
-                            Text("${rd.distanceKm} km • ${rd.journeyCount} ciest", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "${rd.distanceKm} km • ${pluralStringResource(R.plurals.common_trip_count, rd.journeyCount, rd.journeyCount)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -1263,7 +1295,7 @@ private fun WrappedRhythmAndMonthsCard(stats: CmeliakWrappedStats, isOneUi: Bool
 
         if (stats.monthlyStats.any { it.distanceKm > 0 }) {
             Text(
-                text = "Kilometre po mesiacoch",
+                text = stringResource(R.string.wrapped_monthly_km_title),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold
             )
@@ -1320,20 +1352,16 @@ private fun WrappedRhythmAndMonthsCard(stats: CmeliakWrappedStats, isOneUi: Bool
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Najaktívnejší deň v týždni",
+                text = stringResource(R.string.wrapped_busiest_weekday_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
         }
         val busiest = stats.busiestWeekday
         if (busiest != null) {
-            val countWord = when {
-                busiest.journeyCount == 1 -> "cesta"
-                busiest.journeyCount in 2..4 -> "cesty"
-                else -> "ciest"
-            }
+            val countStr = pluralStringResource(R.plurals.common_trip_count, busiest.journeyCount, busiest.journeyCount)
             Text(
-                text = "${busiest.fullLabel} (${busiest.journeyCount} $countWord)",
+                text = stringResource(R.string.wrapped_busiest_weekday_value, busiest.fullLabel, countStr),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.primary
@@ -1397,7 +1425,7 @@ private fun WrappedGeoAndBordersCard(stats: CmeliakWrappedStats, isOneUi: Boolea
             Icon(Icons.Default.Explore, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Navštívené miesta a hranice",
+                text = stringResource(R.string.wrapped_places_borders_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
@@ -1408,14 +1436,14 @@ private fun WrappedGeoAndBordersCard(stats: CmeliakWrappedStats, isOneUi: Boolea
         ) {
             TimeBreakdownTile(
                 icon = Icons.Default.Place,
-                label = "Unikátnych staníc",
+                label = stringResource(R.string.wrapped_unique_stations),
                 value = "${stats.uniqueStationsCount}",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f)
             )
             TimeBreakdownTile(
                 icon = Icons.Default.Public,
-                label = "Cezhraničných ciest",
+                label = stringResource(R.string.wrapped_cross_border_trips),
                 value = "${stats.crossBorderJourneysCount}",
                 tint = MaterialTheme.colorScheme.tertiary,
                 modifier = Modifier.weight(1f)
@@ -1423,7 +1451,7 @@ private fun WrappedGeoAndBordersCard(stats: CmeliakWrappedStats, isOneUi: Boolea
         }
         if (stats.visitedCountries.isNotEmpty()) {
             Text(
-                text = "Navštívené krajiny: ${stats.visitedCountries.joinToString(", ")}",
+                text = stringResource(R.string.wrapped_visited_countries, stats.visitedCountries.joinToString(", ")),
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium
             )
@@ -1431,15 +1459,15 @@ private fun WrappedGeoAndBordersCard(stats: CmeliakWrappedStats, isOneUi: Boolea
         stats.geoExtremes?.let { geo ->
             if (isOneUi) OneUiInsetDivider() else HorizontalDivider()
             Text(
-                text = "Zemepisné extrémy",
+                text = stringResource(R.string.wrapped_geo_extremes),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Najsevernejšia: ${geo.north.name}", style = MaterialTheme.typography.bodySmall)
-                Text("Najjužnejšia: ${geo.south.name}", style = MaterialTheme.typography.bodySmall)
-                Text("Najzápadnejšia: ${geo.west.name}", style = MaterialTheme.typography.bodySmall)
-                Text("Najvýchodnejšia: ${geo.east.name}", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.wrapped_geo_north, geo.north.name), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.wrapped_geo_south, geo.south.name), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.wrapped_geo_west, geo.west.name), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.wrapped_geo_east, geo.east.name), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -1449,7 +1477,7 @@ private fun WrappedGeoAndBordersCard(stats: CmeliakWrappedStats, isOneUi: Boolea
 private fun WrappedTrainsAndCarriersCard(stats: CmeliakWrappedStats, isOneUi: Boolean) {
     WrappedSectionCard(isOneUi = isOneUi) {
         if (stats.trainCategoryBreakdown.isNotEmpty()) {
-            Text("Kategórie vlakov", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.wrapped_train_categories), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(stats.trainCategoryBreakdown.size) { idx ->
                     val item = stats.trainCategoryBreakdown[idx]
@@ -1468,7 +1496,7 @@ private fun WrappedTrainsAndCarriersCard(stats: CmeliakWrappedStats, isOneUi: Bo
             if (stats.trainCategoryBreakdown.isNotEmpty()) {
                 if (isOneUi) OneUiInsetDivider() else HorizontalDivider()
             }
-            Text("Dopravcovia", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.wrapped_carriers), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(stats.carrierBreakdown.size) { idx ->
                     val item = stats.carrierBreakdown[idx]
@@ -1485,7 +1513,7 @@ private fun WrappedTrainsAndCarriersCard(stats: CmeliakWrappedStats, isOneUi: Bo
         }
         if (stats.travelClassBreakdown.isNotEmpty()) {
             if (isOneUi) OneUiInsetDivider() else HorizontalDivider()
-            Text("Cestovné triedy", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.wrapped_travel_classes), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(stats.travelClassBreakdown.size) { idx ->
                     val item = stats.travelClassBreakdown[idx]
@@ -1511,19 +1539,19 @@ private fun WrappedSpendingCard(stats: CmeliakWrappedStats, isOneUi: Boolean) {
             Icon(Icons.Default.Payments, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Cestovné na lístkoch",
+                text = stringResource(R.string.wrapped_spending_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
         }
         val amounts = buildList {
             if (s.totalEur > 0.0) {
-                add(String.format(Locale.forLanguageTag("sk-SK"), "%.2f €", s.totalEur))
+                add(String.format(Locale.getDefault(), "%.2f €", s.totalEur))
             }
             if (s.totalCzk > 0.0) {
-                add(String.format(Locale.forLanguageTag("sk-SK"), "%.0f Kč", s.totalCzk))
+                add(String.format(Locale.getDefault(), "%.0f Kč", s.totalCzk))
             }
-        }.ifEmpty { listOf("0,00 €") }.joinToString(" + ")
+        }.ifEmpty { listOf(String.format(Locale.getDefault(), "%.2f €", 0.0)) }.joinToString(" + ")
         Text(
             text = amounts,
             style = MaterialTheme.typography.headlineSmall,
@@ -1531,7 +1559,7 @@ private fun WrappedSpendingCard(stats: CmeliakWrappedStats, isOneUi: Boolean) {
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "Platených lístkov: ${s.paidTicketsCount} • Bezplatných (0 €): ${s.freeTicketsCount}",
+            text = stringResource(R.string.wrapped_spending_summary, s.paidTicketsCount, s.freeTicketsCount),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1632,6 +1660,7 @@ private fun WrappedPersonalStatsCard(
     onToggle: (Boolean) -> Unit,
     onClear: () -> Unit
 ) {
+    val context = LocalContext.current
     WrappedSectionCard(isOneUi = isOneUi) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1645,7 +1674,7 @@ private fun WrappedPersonalStatsCard(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = "Sledovať osobné štatistiky",
+                text = stringResource(R.string.wrapped_personal_toggle_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
@@ -1657,7 +1686,7 @@ private fun WrappedPersonalStatsCard(
             }
         }
         Text(
-            text = "Toto sú iba tvoje súkromné štatistiky uložené lokálne v zariadení. S nikým sa nezdieľajú ani nikam neposielajú. Po zapnutí zaznamenajú kumulatívne meškanie pri príchode spoja, použité budíky na výstup a upozornenia pred odchodom.",
+            text = stringResource(R.string.wrapped_personal_toggle_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1665,32 +1694,38 @@ private fun WrappedPersonalStatsCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PersonalMetricRow(
                 icon = Icons.Default.Timer,
-                label = "Kumulatívny čas meškaní pri príchode",
-                value = formatWrappedDurationSk(p.totalDelayMinutes)
+                label = stringResource(R.string.wrapped_personal_cum_delay),
+                value = formatWrappedDuration(context, p.totalDelayMinutes)
             )
             PersonalMetricRow(
                 icon = Icons.AutoMirrored.Filled.TrendingUp,
-                label = "Rekordné jednorazové meškanie",
-                value = if (p.maxSingleDelayMinutes > 0) "+${p.maxSingleDelayMinutes} min" else "0 min"
+                label = stringResource(R.string.wrapped_personal_max_delay),
+                value = if (p.maxSingleDelayMinutes > 0) {
+                    stringResource(R.string.wrapped_personal_max_delay_val, p.maxSingleDelayMinutes)
+                } else {
+                    stringResource(R.string.wrapped_duration_m, 0)
+                }
             )
             PersonalMetricRow(
                 icon = Icons.Default.CheckCircle,
-                label = "Presnosť príchodov",
-                value = p.onTimePercent?.let { "$it % načas (${p.onTimeArrivalsCount}/${p.totalRecordedArrivals})" } ?: "Zatiaľ bez príchodu"
+                label = stringResource(R.string.wrapped_personal_punctuality),
+                value = p.onTimePercent?.let {
+                    stringResource(R.string.wrapped_personal_on_time_val, it, p.onTimeArrivalsCount, p.totalRecordedArrivals)
+                } ?: stringResource(R.string.wrapped_personal_no_arrival)
             )
             PersonalMetricRow(
                 icon = Icons.Default.Alarm,
-                label = "Budíky na výstup",
+                label = stringResource(R.string.wrapped_personal_alight_alarms),
                 value = "${p.arrivalAlarmsCount}"
             )
             PersonalMetricRow(
                 icon = Icons.Default.NotificationsActive,
-                label = "Upozornenia pred odchodom",
+                label = stringResource(R.string.wrapped_personal_dep_alerts),
                 value = "${p.departureRemindersCount}"
             )
             PersonalMetricRow(
                 icon = Icons.Default.WarningAmber,
-                label = "Odhalené ohrozené prestupy",
+                label = stringResource(R.string.wrapped_personal_missed_conn),
                 value = "${p.missedConnectionAlertsCount}"
             )
         }
@@ -1702,7 +1737,7 @@ private fun WrappedPersonalStatsCard(
                 TextButton(onClick = onClear) {
                     Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Vymazať osobné štatistiky")
+                    Text(stringResource(R.string.wrapped_personal_clear))
                 }
             }
         }

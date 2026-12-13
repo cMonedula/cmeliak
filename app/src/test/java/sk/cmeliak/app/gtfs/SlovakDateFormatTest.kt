@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.Locale
 
 class SlovakDateFormatTest {
 
@@ -43,5 +44,12 @@ class SlovakDateFormatTest {
         assertEquals("3. 12.", SlovakDateFormat.extractShortDayMonth(spaced))
         assertEquals("3. 12.", SlovakDateFormat.extractShortDayMonth(legacy))
         assertEquals("--:--", SlovakDateFormat.extractTimePart("3. 12. 2026", "--:--"))
+    }
+
+    @Test
+    fun formatsLocaleAwareEnglishWeekdayAndShortDayMonthDates() {
+        val d = LocalDate.of(2026, 12, 3)
+        assertEquals("Thursday, 3 Dec 2026", SlovakDateFormat.formatWeekdayDate(d, Locale.ENGLISH))
+        assertEquals("Thu, 3 Dec", SlovakDateFormat.formatShortWeekdayDayMonth(d, Locale.ENGLISH))
     }
 }

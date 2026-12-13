@@ -13,8 +13,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.*
 import sk.cmeliak.app.tickets.LegRouteOverride
 import sk.cmeliak.app.tickets.TripRouteOverride
@@ -74,12 +76,14 @@ fun RouteEditorSheet(
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (overlapWarning != null) "Upresniť prekrývajúcu sa trasu" else "Upraviť trasu a prípoje",
+                        text = stringResource(
+                            if (overlapWarning != null) R.string.route_editor_title_overlap else R.string.route_editor_title
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Mení len trasu v apke a v Now Bar – pôvodný lístok a Aztec kód zostávajú nezmenené.",
+                        text = stringResource(R.string.route_editor_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -103,7 +107,7 @@ fun RouteEditorSheet(
                             tint = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                         Text(
-                            text = "$overlapWarning Odškrtni neplatný spoj alebo skráť zastávky nižšie.",
+                            text = stringResource(R.string.route_editor_overlap_instruction, overlapWarning),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
@@ -180,7 +184,11 @@ fun RouteEditorSheet(
                                         .joinToString(" → ")
                                     if (timeRange.isNotBlank()) {
                                         Text(
-                                            text = if (ov.replacementTrainCode != null) "$timeRange • náhradný spoj" else timeRange,
+                                            text = if (ov.replacementTrainCode != null) {
+                                                stringResource(R.string.route_editor_replacement_time, timeRange)
+                                            } else {
+                                                timeRange
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -196,7 +204,7 @@ fun RouteEditorSheet(
                                         .let { if (it > curBoardIdx) it else previewLeg.allStops.lastIndex }
 
                                     Text(
-                                        text = "Platné zastávky (ťuknutím skrátiš nástup alebo výstup):",
+                                        text = stringResource(R.string.route_editor_stops_hint),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -244,9 +252,16 @@ fun RouteEditorSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (graph != null) {
+                                        val replaceBtnText = stringResource(
+                                            if (pickingReplacementForLeg == idx) {
+                                                R.string.route_editor_hide_replacements
+                                            } else {
+                                                R.string.route_editor_replace_train
+                                            }
+                                        )
                                         if (isOneUi) {
                                             OneUiPillButton(
-                                                text = if (pickingReplacementForLeg == idx) "Skryť náhrady" else "Nahradiť iným spojom",
+                                                text = replaceBtnText,
                                                 icon = Icons.Default.SwapHoriz,
                                                 outlined = true,
                                                 compact = true,
@@ -264,7 +279,7 @@ fun RouteEditorSheet(
                                                 Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(6.dp))
                                                 Text(
-                                                    if (pickingReplacementForLeg == idx) "Skryť náhrady" else "Nahradiť iným spojom",
+                                                    replaceBtnText,
                                                     maxLines = 1,
                                                     softWrap = false
                                                 )
@@ -272,9 +287,10 @@ fun RouteEditorSheet(
                                         }
                                     }
                                     if (ov.replacementTrainCode != null || ov.customBoardStopName != null || ov.customAlightStopName != null) {
+                                        val resetLegLabel = stringResource(R.string.route_editor_reset_leg)
                                         if (isOneUi) {
                                             OneUiPillButton(
-                                                text = "Pôvodný",
+                                                text = resetLegLabel,
                                                 compact = true,
                                                 onClick = {
                                                     draftMap[idx] = LegRouteOverride(legIndex = idx, enabled = true)
@@ -288,7 +304,7 @@ fun RouteEditorSheet(
                                                     if (pickingReplacementForLeg == idx) pickingReplacementForLeg = null
                                                 }
                                             ) {
-                                                Text("Pôvodný")
+                                                Text(resetLegLabel)
                                             }
                                         }
                                     }
@@ -315,13 +331,13 @@ fun RouteEditorSheet(
                                             verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
-                                                text = "Alternatívne spoje (${previewLeg.fromName} → ${previewLeg.toName}):",
+                                                text = stringResource(R.string.route_editor_alternatives_header, previewLeg.fromName, previewLeg.toName),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.Bold
                                             )
                                             if (alternatives.isEmpty()) {
                                                 Text(
-                                                    text = "Pre tento úsek sa v offline GVD nenašli ďalšie priame spoje.",
+                                                    text = stringResource(R.string.route_editor_no_alternatives),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -371,7 +387,7 @@ fun RouteEditorSheet(
                                                         )
                                                         Icon(
                                                             Icons.Default.ChevronRight,
-                                                            contentDescription = "Vybrať spoj",
+                                                            contentDescription = stringResource(R.string.route_editor_select_train_cd),
                                                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
                                                     }
@@ -392,6 +408,8 @@ fun RouteEditorSheet(
             }
 
             val enabledCount = draftMap.values.count { it.enabled }
+            val resetAllLabel = stringResource(R.string.route_editor_reset_all)
+            val saveRouteLabel = stringResource(R.string.route_editor_save_route, enabledCount)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -400,7 +418,7 @@ fun RouteEditorSheet(
             ) {
                 if (isOneUi) {
                     OneUiPillButton(
-                        text = "Pôvodná",
+                        text = resetAllLabel,
                         outlined = true,
                         onClick = {
                             onReset()
@@ -408,7 +426,7 @@ fun RouteEditorSheet(
                         }
                     )
                     OneUiPillButton(
-                        text = "Uložiť trasu ($enabledCount)",
+                        text = saveRouteLabel,
                         primary = true,
                         enabled = enabledCount > 0,
                         modifier = Modifier.weight(1f),
@@ -427,7 +445,7 @@ fun RouteEditorSheet(
                             onDismiss()
                         }
                     ) {
-                        Text("Pôvodná")
+                        Text(resetAllLabel)
                     }
                     Button(
                         onClick = {
@@ -440,7 +458,7 @@ fun RouteEditorSheet(
                         enabled = enabledCount > 0,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Uložiť trasu ($enabledCount)")
+                        Text(saveRouteLabel)
                     }
                 }
             }

@@ -16,16 +16,19 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import sk.cmeliak.app.R
 import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.system.AppIconManager
 import sk.cmeliak.app.system.AppIconOption
 import java.io.File
 import java.io.FileOutputStream
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.min
@@ -34,6 +37,7 @@ import kotlin.math.roundToInt
 
 enum class WrappedPosterTheme(
     val id: String,
+    @StringRes val labelRes: Int,
     val label: String,
     val bgTop: Int,
     val bgMid: Int,
@@ -49,6 +53,7 @@ enum class WrappedPosterTheme(
 ) {
     CMELIAK_CLASSIC(
         id = "cmeliak_classic",
+        labelRes = R.string.wrapped_theme_classic,
         label = "Čmeliak 770",
         bgTop = 0xFF071B14.toInt(),
         bgMid = 0xFF10382B.toInt(),
@@ -64,6 +69,7 @@ enum class WrappedPosterTheme(
     ),
     NIGHT_EXPRESS(
         id = "night_express",
+        labelRes = R.string.wrapped_theme_night,
         label = "Nočný rýchlik",
         bgTop = 0xFF090E23.toInt(),
         bgMid = 0xFF162552.toInt(),
@@ -79,6 +85,7 @@ enum class WrappedPosterTheme(
     ),
     ZSSK_SUNSET(
         id = "zssk_sunset",
+        labelRes = R.string.wrapped_theme_zssk,
         label = "ZSSK Červená",
         bgTop = 0xFF19070B.toInt(),
         bgMid = 0xFF360D16.toInt(),
@@ -96,17 +103,18 @@ enum class WrappedPosterTheme(
 
 enum class WrappedPosterBlock(
     val id: String,
+    @StringRes val labelRes: Int,
     val label: String,
     val weight: Float,
     val maxHeight: Float
 ) {
-    TIME_AND_PACE("time", "Čas na cestách", 0.95f, 240f),
-    TOP_PLACES_AND_TRAINS("top", "Top stanice a spoje", 1.55f, 410f),
-    ROUTE_MAP("map", "Mapa ciest", 1.55f, 460f),
-    RECORDS_AND_WEEKDAYS("records", "Rekordy a dni", 1.35f, 320f),
-    MONTHLY_ACTIVITY("monthly", "Mesiace a štýl", 1.25f, 300f),
-    SPENDING("spending", "Výdavky", 0.85f, 210f),
-    PERSONAL_STATS("personal", "Meškania a budíky", 0.95f, 230f)
+    TIME_AND_PACE("time", R.string.wrapped_block_time, "Čas na cestách", 0.95f, 240f),
+    TOP_PLACES_AND_TRAINS("top", R.string.wrapped_block_top, "Top stanice a spoje", 1.55f, 410f),
+    ROUTE_MAP("map", R.string.wrapped_block_map, "Mapa ciest", 1.55f, 460f),
+    RECORDS_AND_WEEKDAYS("records", R.string.wrapped_block_records, "Rekordy a dni", 1.35f, 320f),
+    MONTHLY_ACTIVITY("monthly", R.string.wrapped_block_monthly, "Mesiace a štýl", 1.25f, 300f),
+    SPENDING("spending", R.string.wrapped_block_spending, "Výdavky", 0.85f, 210f),
+    PERSONAL_STATS("personal", R.string.wrapped_block_personal, "Meškania a budíky", 0.95f, 230f)
 }
 
 data class PosterLayoutPlan(
@@ -130,6 +138,12 @@ object WrappedPosterLogic {
     const val HEADER_HEIGHT = 116f
     const val HERO_HEIGHT = 232f
     const val SECTION_GAP = 22f
+
+    fun formatKm(context: Context?, km: Int): String {
+        if (context == null) return formatKmSk(km)
+        val formatted = NumberFormat.getIntegerInstance(Locale.getDefault()).format(km.coerceAtLeast(0))
+        return "$formatted km"
+    }
 
     fun formatKmSk(km: Int): String {
         val safe = km.coerceAtLeast(0)
@@ -164,17 +178,32 @@ object WrappedPosterLogic {
 
     fun buildBottomPersonalSummary(
         stats: CmeliakWrappedStats,
-        includePersonalStats: Boolean
+        includePersonalStats: Boolean,
+        context: Context? = null
     ): String? {
         if (!includePersonalStats || !hasPersonalStatsData(stats)) return null
         val p = stats.personalStats
+        if (context == null) {
+            val parts = ArrayList<String>()
+            p.onTimePercent?.let { parts.add("Načas: $it %") }
+            if (p.totalDelayMinutes > 0) parts.add("Meškania: ${formatWrappedDurationSk(p.totalDelayMinutes)}")
+            if (p.maxSingleDelayMinutes > 0) parts.add("Rekord: +${p.maxSingleDelayMinutes} min")
+            if (p.arrivalAlarmsCount > 0) parts.add("Budíky: ${p.arrivalAlarmsCount}")
+            if (p.departureRemindersCount > 0) parts.add("Odchody: ${p.departureRemindersCount}")
+            if (p.missedConnectionAlertsCount > 0) parts.add("Ohrozené prestupy: ${p.missedConnectionAlertsCount}")
+            return parts.joinToString(" • ").takeIf { it.isNotBlank() }
+        }
         val parts = ArrayList<String>()
-        p.onTimePercent?.let { parts.add("Načas: $it %") }
-        if (p.totalDelayMinutes > 0) parts.add("Meškania: ${formatWrappedDurationSk(p.totalDelayMinutes)}")
-        if (p.maxSingleDelayMinutes > 0) parts.add("Rekord: +${p.maxSingleDelayMinutes} min")
-        if (p.arrivalAlarmsCount > 0) parts.add("Budíky: ${p.arrivalAlarmsCount}")
-        if (p.departureRemindersCount > 0) parts.add("Odchody: ${p.departureRemindersCount}")
-        if (p.missedConnectionAlertsCount > 0) parts.add("Ohrozené prestupy: ${p.missedConnectionAlertsCount}")
+        p.onTimePercent?.let { parts.add(context.getString(R.string.wrapped_poster_on_time_pill, it)) }
+        if (p.totalDelayMinutes > 0) {
+            parts.add(context.getString(R.string.wrapped_poster_delays_pill, formatWrappedDuration(context, p.totalDelayMinutes)))
+        }
+        if (p.maxSingleDelayMinutes > 0) parts.add(context.getString(R.string.wrapped_poster_record_pill, p.maxSingleDelayMinutes))
+        if (p.arrivalAlarmsCount > 0) parts.add(context.getString(R.string.wrapped_poster_alarms_pill, p.arrivalAlarmsCount))
+        if (p.departureRemindersCount > 0) parts.add(context.getString(R.string.wrapped_poster_deps_pill, p.departureRemindersCount))
+        if (p.missedConnectionAlertsCount > 0) {
+            parts.add(context.getString(R.string.wrapped_poster_risk_pill, p.missedConnectionAlertsCount))
+        }
         return parts.joinToString(" • ").takeIf { it.isNotBlank() }
     }
 
@@ -337,18 +366,18 @@ object CmeliakWrappedExporter {
 
         drawPosterBackground(canvas, w.toFloat(), h.toFloat(), theme)
         drawPosterHeader(context, canvas, stats, theme, layout.headerTop)
-        drawHeroDistanceCard(canvas, stats, theme, layout.heroTop, layout.heroBottom)
+        drawHeroDistanceCard(context, canvas, stats, theme, layout.heroTop, layout.heroBottom)
 
         for ((block, bounds) in layout.blocks) {
             val rect = RectF(MARGIN_X, bounds.first, MARGIN_X + CONTENT_W, bounds.second)
             when (block) {
-                WrappedPosterBlock.TIME_AND_PACE -> drawTimeBreakdownCard(canvas, stats, theme, rect)
-                WrappedPosterBlock.TOP_PLACES_AND_TRAINS -> drawTopListsRow(canvas, stats, theme, rect)
+                WrappedPosterBlock.TIME_AND_PACE -> drawTimeBreakdownCard(context, canvas, stats, theme, rect)
+                WrappedPosterBlock.TOP_PLACES_AND_TRAINS -> drawTopListsRow(context, canvas, stats, theme, rect)
                 WrappedPosterBlock.ROUTE_MAP -> drawRouteMapCard(context, canvas, stats, theme, rect)
-                WrappedPosterBlock.RECORDS_AND_WEEKDAYS -> drawHighlightsAndWeekdayRow(canvas, stats, theme, rect)
-                WrappedPosterBlock.MONTHLY_ACTIVITY -> drawMonthlyActivityCard(canvas, stats, theme, rect)
-                WrappedPosterBlock.SPENDING -> drawSpendingCard(canvas, stats, theme, rect)
-                WrappedPosterBlock.PERSONAL_STATS -> drawPersonalStatsCard(canvas, stats, theme, rect)
+                WrappedPosterBlock.RECORDS_AND_WEEKDAYS -> drawHighlightsAndWeekdayRow(context, canvas, stats, theme, rect)
+                WrappedPosterBlock.MONTHLY_ACTIVITY -> drawMonthlyActivityCard(context, canvas, stats, theme, rect)
+                WrappedPosterBlock.SPENDING -> drawSpendingCard(context, canvas, stats, theme, rect)
+                WrappedPosterBlock.PERSONAL_STATS -> drawPersonalStatsCard(context, canvas, stats, theme, rect)
             }
         }
 
@@ -365,17 +394,17 @@ object CmeliakWrappedExporter {
             val outFile = File(dir, WrappedPosterLogic.buildExportFileName(period))
             FileOutputStream(outFile).use { fos ->
                 if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)) {
-                    error("Nepodarilo sa uložiť PNG grafiku.")
+                    error(context.getString(R.string.wrapped_exporter_save_png_err))
                 }
             }
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/png"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                clipData = ClipData.newRawUri("Čmeliak Wrapped", uri)
+                clipData = ClipData.newRawUri(context.getString(R.string.wrapped_title), uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            val chooser = Intent.createChooser(sendIntent, "Zdieľať Čmeliak Wrapped").apply {
+            val chooser = Intent.createChooser(sendIntent, context.getString(R.string.wrapped_exporter_share_title)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)
@@ -397,13 +426,13 @@ object CmeliakWrappedExporter {
             }
             val resolver = context.contentResolver
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: error("Nepodarilo sa vytvoriť položku v galérii.")
+                ?: error(context.getString(R.string.wrapped_exporter_gallery_insert_err))
             try {
                 resolver.openOutputStream(uri)?.use { out ->
                     if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
-                        error("Nepodarilo sa zapísať obrázok.")
+                        error(context.getString(R.string.wrapped_exporter_write_err))
                     }
-                } ?: error("Výstupný prúd galérie nie je dostupný.")
+                } ?: error(context.getString(R.string.wrapped_exporter_stream_err))
                 val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
                 resolver.update(uri, done, null, null)
             } catch (t: Throwable) {
@@ -494,7 +523,7 @@ object CmeliakWrappedExporter {
         canvas.drawRoundRect(badgeRect, 28f, 28f, makePaint(theme.accentPrimary))
 
         val badgeTextPaint = makePaint(theme.badgeText, 25f, bold = true)
-        canvas.drawText("ČMELIAK WRAPPED", MARGIN_X + 30f, headerTop + 43f, badgeTextPaint)
+        canvas.drawText(context.getString(R.string.wrapped_exporter_banner_title), MARGIN_X + 30f, headerTop + 43f, badgeTextPaint)
 
         val dateRange = "${stats.period.label} • ${SlovakDateFormat.formatDate(stats.period.startDate)} – ${SlovakDateFormat.formatDate(stats.period.endDate)}"
         val subtitlePaint = makePaint(theme.textMuted, 27f, bold = false)
@@ -550,6 +579,7 @@ object CmeliakWrappedExporter {
     }
 
     private fun drawHeroDistanceCard(
+        context: Context,
         canvas: Canvas,
         stats: CmeliakWrappedStats,
         theme: WrappedPosterTheme,
@@ -560,9 +590,9 @@ object CmeliakWrappedExporter {
         drawGlassCard(canvas, cardRect, 32f, theme)
 
         val kpiTitlePaint = makePaint(theme.textMuted, 24f, bold = true)
-        canvas.drawText("PRECESTOVANÉ KILOMETRE", MARGIN_X + 34f, heroTop + 48f, kpiTitlePaint)
+        canvas.drawText(context.getString(R.string.wrapped_exporter_hero_header), MARGIN_X + 34f, heroTop + 48f, kpiTitlePaint)
 
-        val kmStr = WrappedPosterLogic.formatKmSk(stats.totalKm)
+        val kmStr = WrappedPosterLogic.formatKm(context, stats.totalKm)
         var kmSize = 98f
         val kmPaint = makePaint(theme.textPrimary, kmSize, bold = true)
         while (kmPaint.measureText(kmStr) > CONTENT_W - 68f && kmSize > 66f) {
@@ -571,11 +601,12 @@ object CmeliakWrappedExporter {
         }
         canvas.drawText(kmStr, MARGIN_X + 32f, heroTop + 144f, kmPaint)
 
-        val thirdPill = stats.avgSpeedKmh?.let { "$it km/h priemer" }
-            ?: String.format(Locale.forLanguageTag("sk-SK"), "%.1f kg CO₂", stats.co2SavedKg)
+        val thirdPill = stats.avgSpeedKmh?.let { context.getString(R.string.wrapped_exporter_avg_speed, it) }
+            ?: context.getString(R.string.wrapped_hero_co2, String.format(Locale.getDefault(), "%.1f", stats.co2SavedKg))
+        val uniqueCount = stats.uniqueStationsCount.coerceAtLeast(stats.topStations.size)
         val pillTexts = listOf(
-            "${stats.totalJourneys} ciest",
-            "${stats.uniqueStationsCount.coerceAtLeast(stats.topStations.size)} staníc",
+            context.resources.getQuantityString(R.plurals.common_trip_count, stats.totalJourneys, stats.totalJourneys),
+            context.resources.getQuantityString(R.plurals.common_station_count, uniqueCount, uniqueCount),
             thirdPill
         )
         val pillGap = 14f
@@ -600,6 +631,7 @@ object CmeliakWrappedExporter {
     }
 
     private fun drawTimeBreakdownCard(
+        context: Context,
         canvas: Canvas,
         stats: CmeliakWrappedStats,
         theme: WrappedPosterTheme,
@@ -610,10 +642,10 @@ object CmeliakWrappedExporter {
         val padX = 32f
         val labelPaint = makePaint(theme.textMuted, 23f, bold = true)
         val titleY = rect.top + 42f
-        canvas.drawText("ČAS STRÁVENÝ NA CESTÁCH", rect.left + padX, titleY, labelPaint)
+        canvas.drawText(context.getString(R.string.wrapped_exporter_time_header), rect.left + padX, titleY, labelPaint)
 
         stats.dominantTimeOfDay?.let { dom ->
-            val personaText = dom.bucket.personaLabel.uppercase(Locale.forLanguageTag("sk-SK"))
+            val personaText = context.getString(dom.bucket.personaLabelRes).uppercase(Locale.getDefault())
             val pInk = WrappedPosterLogic.contrastInkFor(theme.accentSecondary)
             val pTextP = makePaint(pInk, 20f, bold = true).apply { textAlign = Paint.Align.CENTER }
             val pw = (pTextP.measureText(personaText) + 32f).coerceAtLeast(140f)
@@ -622,7 +654,7 @@ object CmeliakWrappedExporter {
             canvas.drawText(personaText, pr.centerX(), rect.top + 42f, pTextP)
         }
 
-        val totalStr = formatWrappedDurationSk(stats.totalTravelMinutes)
+        val totalStr = formatWrappedDuration(context, stats.totalTravelMinutes)
         val valSize = if (h >= 210f) 50f else 42f
         val valPaint = makePaint(theme.textPrimary, valSize, bold = true)
         val valY = rect.top + (if (h >= 210f) 104f else 94f)
@@ -648,9 +680,14 @@ object CmeliakWrappedExporter {
         val legendY = barBot + 28f
         val subPaint = makePaint(theme.textMuted, 23f, bold = false)
         canvas.drawCircle(barLeft + 8f, legendY - 7f, 6.5f, makePaint(theme.accentPrimary))
-        canvas.drawText("Vo vlaku: ${formatWrappedDurationSk(stats.onTrainMinutes)}", barLeft + 22f, legendY, subPaint)
+        canvas.drawText(
+            context.getString(R.string.wrapped_exporter_on_train, formatWrappedDuration(context, stats.onTrainMinutes)),
+            barLeft + 22f,
+            legendY,
+            subPaint
+        )
 
-        val waitText = "Čakaním: ${formatWrappedDurationSk(stats.waitingMinutes)}"
+        val waitText = context.getString(R.string.wrapped_exporter_waiting, formatWrappedDuration(context, stats.waitingMinutes))
         val waitSubRight = makePaint(theme.textMuted, 23f, bold = false).apply { textAlign = Paint.Align.RIGHT }
         val waitW = subPaint.measureText(waitText)
         canvas.drawCircle((barRight - waitW - 16f).coerceAtLeast(barLeft + 320f), legendY - 7f, 6.5f, makePaint(theme.accentSecondary))
@@ -658,8 +695,8 @@ object CmeliakWrappedExporter {
 
         if (h >= 216f && (stats.earliestDeparture != null || stats.latestArrival != null)) {
             val extremeText = buildList {
-                stats.earliestDeparture?.let { add("Najskorší odchod ${it.timeDisplay}") }
-                stats.latestArrival?.let { add("Najneskorší príchod ${it.timeDisplay}") }
+                stats.earliestDeparture?.let { add(context.getString(R.string.wrapped_exporter_earliest_dep, it.timeDisplay)) }
+                stats.latestArrival?.let { add(context.getString(R.string.wrapped_exporter_latest_arr, it.timeDisplay)) }
             }.joinToString(" • ")
             val exPaint = makePaint(theme.accentText, 21f, bold = true)
             canvas.drawText(ellipsizeText(extremeText, exPaint, barW), barLeft, rect.bottom - 18f, exPaint)
@@ -667,6 +704,7 @@ object CmeliakWrappedExporter {
     }
 
     private fun drawTopListsRow(
+        context: Context,
         canvas: Canvas,
         stats: CmeliakWrappedStats,
         theme: WrappedPosterTheme,
@@ -686,18 +724,20 @@ object CmeliakWrappedExporter {
         }
 
         drawTopColumn(
+            context = context,
             canvas = canvas,
             rect = leftRect,
-            title = "TOP $maxItems STANÍC",
+            title = context.getString(R.string.wrapped_exporter_top_stations, maxItems),
             items = stats.topStations,
             maxItems = maxItems,
             barColor = theme.accentPrimary,
             theme = theme
         )
         drawTopColumn(
+            context = context,
             canvas = canvas,
             rect = rightRect,
-            title = "TOP $maxItems SPOJOV",
+            title = context.getString(R.string.wrapped_exporter_top_trains, maxItems),
             items = stats.topTrains,
             maxItems = maxItems,
             barColor = theme.accentSecondary,
@@ -706,6 +746,7 @@ object CmeliakWrappedExporter {
     }
 
     private fun drawTopColumn(
+        context: Context,
         canvas: Canvas,
         rect: RectF,
         title: String,
@@ -721,7 +762,7 @@ object CmeliakWrappedExporter {
         val shown = items.take(maxItems)
         if (shown.isEmpty()) {
             val emptyPaint = makePaint(theme.textMuted, 23f)
-            canvas.drawText("Zatiaľ bez dát", rect.left + pad, rect.top + 96f, emptyPaint)
+            canvas.drawText(context.getString(R.string.wrapped_exporter_no_data_yet), rect.left + pad, rect.top + 96f, emptyPaint)
             return
         }
 
@@ -770,7 +811,7 @@ object CmeliakWrappedExporter {
         drawGlassCard(canvas, rect, 28f, theme)
         if (stats.routePolylines.isEmpty()) {
             val emptyP = makePaint(theme.textMuted, 24f).apply { textAlign = Paint.Align.CENTER }
-            canvas.drawText("Zatiaľ bez trasy na mape", rect.centerX(), rect.centerY() + 8f, emptyP)
+            canvas.drawText(context.getString(R.string.wrapped_exporter_no_map_route), rect.centerX(), rect.centerY() + 8f, emptyP)
             return
         }
 
@@ -782,7 +823,7 @@ object CmeliakWrappedExporter {
                 add(stats.visitedCountries.joinToString(", "))
             }
             if (stats.uniqueStationsCount > 0) {
-                add("${stats.uniqueStationsCount} staníc")
+                add(context.resources.getQuantityString(R.plurals.common_station_count, stats.uniqueStationsCount, stats.uniqueStationsCount))
             }
         }
         if (badgeParts.isNotEmpty()) {
@@ -800,6 +841,7 @@ object CmeliakWrappedExporter {
     }
 
     private fun drawHighlightsAndWeekdayRow(
+        context: Context,
         canvas: Canvas,
         stats: CmeliakWrappedStats,
         theme: WrappedPosterTheme,
@@ -819,11 +861,11 @@ object CmeliakWrappedExporter {
         val textMaxW = leftRect.width() - 52f
         val midY = rect.top + h * 0.48f
 
-        canvas.drawText("NAJDLHŠIA CESTA", leftRect.left + 26f, rect.top + 42f, labelPaint)
+        canvas.drawText(context.getString(R.string.wrapped_exporter_longest_hdr), leftRect.left + 26f, rect.top + 42f, labelPaint)
         val longest = stats.longestJourney
         if (longest != null) {
             canvas.drawText(ellipsizeText(longest.routeTitle, routePaint, textMaxW), leftRect.left + 26f, rect.top + 76f, routePaint)
-            val meta = "${longest.distanceKm} km • ${formatWrappedDurationSk(longest.totalMinutes)} • ${SlovakDateFormat.formatDate(longest.date)}"
+            val meta = "${longest.distanceKm} km • ${formatWrappedDuration(context, longest.totalMinutes)} • ${SlovakDateFormat.formatDate(longest.date)}"
             canvas.drawText(ellipsizeText(meta, metaPaint, textMaxW), leftRect.left + 26f, rect.top + 108f, metaPaint)
         } else {
             canvas.drawText("—", leftRect.left + 26f, rect.top + 76f, routePaint)
@@ -832,21 +874,23 @@ object CmeliakWrappedExporter {
         val dividerPaint = makePaint(withAlpha(theme.textPrimary, 42)).apply { strokeWidth = 2f }
         canvas.drawLine(leftRect.left + 26f, midY, leftRect.right - 26f, midY, dividerPaint)
 
-        canvas.drawText("NAJKRATŠIA CESTA", leftRect.left + 26f, midY + 34f, labelPaint)
+        canvas.drawText(context.getString(R.string.wrapped_exporter_shortest_hdr), leftRect.left + 26f, midY + 34f, labelPaint)
         val shortest = stats.shortestJourney
         if (shortest != null) {
             canvas.drawText(ellipsizeText(shortest.routeTitle, routePaint, textMaxW), leftRect.left + 26f, midY + 68f, routePaint)
-            val meta = "${shortest.distanceKm} km • ${formatWrappedDurationSk(shortest.totalMinutes)} • ${SlovakDateFormat.formatDate(shortest.date)}"
+            val meta = "${shortest.distanceKm} km • ${formatWrappedDuration(context, shortest.totalMinutes)} • ${SlovakDateFormat.formatDate(shortest.date)}"
             canvas.drawText(ellipsizeText(meta, metaPaint, textMaxW), leftRect.left + 26f, midY + 100f, metaPaint)
         } else {
-            val singleMeta = if (stats.totalJourneys == 1) "Len 1 zaznamenaná cesta" else "Nedostatok dát"
+            val singleMeta = context.getString(
+                if (stats.totalJourneys == 1) R.string.wrapped_exporter_only_one_trip else R.string.wrapped_exporter_insufficient_data
+            )
             canvas.drawText(singleMeta, leftRect.left + 26f, midY + 68f, metaPaint)
         }
 
-        canvas.drawText("NAJČASTEJŠÍ DEŇ", rightRect.left + 24f, rect.top + 42f, labelPaint)
+        canvas.drawText(context.getString(R.string.wrapped_exporter_busiest_day_hdr), rightRect.left + 24f, rect.top + 42f, labelPaint)
         val busiest = stats.busiestWeekday
         val busiestPaint = makePaint(theme.textPrimary, 30f, bold = true)
-        canvas.drawText(busiest?.fullLabel ?: "Bez ciest", rightRect.left + 24f, rect.top + 82f, busiestPaint)
+        canvas.drawText(busiest?.fullLabel ?: context.getString(R.string.wrapped_exporter_no_trips), rightRect.left + 24f, rect.top + 82f, busiestPaint)
 
         val maxW = stats.weekdayStats.maxOfOrNull { it.journeyCount }?.coerceAtLeast(1) ?: 1
         val chartLeft = rightRect.left + 22f
@@ -878,6 +922,7 @@ object CmeliakWrappedExporter {
     }
 
     private fun drawMonthlyActivityCard(
+        context: Context,
         canvas: Canvas,
         stats: CmeliakWrappedStats,
         theme: WrappedPosterTheme,
@@ -886,19 +931,23 @@ object CmeliakWrappedExporter {
         drawGlassCard(canvas, rect, 28f, theme)
         val pad = 28f
         val labelPaint = makePaint(theme.textMuted, 21f, bold = true)
-        canvas.drawText("NAJSILNEJŠÍ MESIAC", rect.left + pad, rect.top + 42f, labelPaint)
+        canvas.drawText(context.getString(R.string.wrapped_exporter_busiest_month_hdr), rect.left + pad, rect.top + 42f, labelPaint)
 
         val busiest = stats.busiestMonth
         val valPaint = makePaint(theme.textPrimary, 32f, bold = true)
         canvas.drawText(
-            busiest?.fullLabel ?: "Bez dát",
+            busiest?.fullLabel ?: context.getString(R.string.wrapped_exporter_no_data),
             rect.left + pad,
             rect.top + 82f,
             valPaint
         )
 
         stats.recordDay?.let { rec ->
-            val recLabel = "Rekordný deň: ${SlovakDateFormat.formatDate(rec.date)} (${WrappedPosterLogic.formatKmSk(rec.distanceKm)})"
+            val recLabel = context.getString(
+                R.string.wrapped_exporter_record_day_line,
+                SlovakDateFormat.formatDate(rec.date),
+                WrappedPosterLogic.formatKm(context, rec.distanceKm)
+            )
             val recPaint = makePaint(theme.accentText, 21f, bold = true).apply { textAlign = Paint.Align.RIGHT }
             canvas.drawText(ellipsizeText(recLabel, recPaint, rect.width() * 0.52f), rect.right - pad, rect.top + 42f, recPaint)
         }
@@ -932,10 +981,14 @@ object CmeliakWrappedExporter {
 
         val styleLine = buildList {
             if (stats.directJourneysCount + stats.transferJourneysCount > 0) {
-                add("Priame: ${stats.directJourneysCount} • S prestupom: ${stats.transferJourneysCount}")
+                add(context.getString(R.string.wrapped_exporter_style_direct_transfer, stats.directJourneysCount, stats.transferJourneysCount))
             }
-            stats.carrierBreakdown.firstOrNull()?.let { add("Top dopravca: ${it.label} (${it.count}×)") }
-            stats.trainCategoryBreakdown.firstOrNull()?.let { add("Kategória: ${it.label}") }
+            stats.carrierBreakdown.firstOrNull()?.let {
+                add(context.getString(R.string.wrapped_exporter_style_carrier, it.label, it.count))
+            }
+            stats.trainCategoryBreakdown.firstOrNull()?.let {
+                add(context.getString(R.string.wrapped_exporter_style_category, it.label))
+            }
         }.joinToString(" • ")
         if (styleLine.isNotBlank()) {
             val sPaint = makePaint(theme.accentText, 20f, bold = false)
@@ -944,6 +997,7 @@ object CmeliakWrappedExporter {
     }
 
     private fun drawSpendingCard(
+        context: Context,
         canvas: Canvas,
         stats: CmeliakWrappedStats,
         theme: WrappedPosterTheme,
@@ -952,22 +1006,24 @@ object CmeliakWrappedExporter {
         drawGlassCard(canvas, rect, 28f, theme)
         val pad = 32f
         val s = stats.spending
-        canvas.drawText("VÝDAVKY NA CESTOVNÉ", rect.left + pad, rect.top + 42f, makePaint(theme.textMuted, 22f, bold = true))
+        canvas.drawText(context.getString(R.string.wrapped_exporter_spending_hdr), rect.left + pad, rect.top + 42f, makePaint(theme.textMuted, 22f, bold = true))
 
         val columns = buildList {
             if (s.totalEur > 0.0) {
-                add("SPOLU EUR" to String.format(Locale.forLanguageTag("sk-SK"), "%.2f €", s.totalEur))
+                add(context.getString(R.string.wrapped_exporter_total_eur) to String.format(Locale.getDefault(), "%.2f €", s.totalEur))
             }
             if (s.totalCzk > 0.0) {
-                add("SPOLU CZK" to String.format(Locale.forLanguageTag("sk-SK"), "%.0f Kč", s.totalCzk))
+                add(context.getString(R.string.wrapped_exporter_total_czk) to String.format(Locale.getDefault(), "%.0f Kč", s.totalCzk))
             }
             if (s.paidTicketsCount > 0) {
-                add("PLATENÉ LÍSTKY" to "${s.paidTicketsCount}")
+                add(context.getString(R.string.wrapped_exporter_paid_tickets) to "${s.paidTicketsCount}")
             }
             if (s.freeTicketsCount > 0) {
-                add("BEZPLATNÉ (0 €)" to "${s.freeTicketsCount}")
+                add(context.getString(R.string.wrapped_exporter_free_tickets) to "${s.freeTicketsCount}")
             }
-        }.ifEmpty { listOf("DOKLADY" to "Bez údajov o cene") }
+        }.ifEmpty {
+            listOf(context.getString(R.string.wrapped_exporter_docs) to context.getString(R.string.wrapped_exporter_no_price_data))
+        }
 
         val colW = (rect.width() - pad * 2f) / columns.size
         val titleP = makePaint(theme.accentText, 19f, bold = true)
@@ -981,6 +1037,7 @@ object CmeliakWrappedExporter {
     }
 
     private fun drawPersonalStatsCard(
+        context: Context,
         canvas: Canvas,
         stats: CmeliakWrappedStats,
         theme: WrappedPosterTheme,
@@ -989,10 +1046,10 @@ object CmeliakWrappedExporter {
         drawGlassCard(canvas, rect, 28f, theme)
         val pad = 32f
         val p = stats.personalStats
-        canvas.drawText("OSOBNÉ ŠTATISTIKY", rect.left + pad, rect.top + 42f, makePaint(theme.textMuted, 22f, bold = true))
+        canvas.drawText(context.getString(R.string.wrapped_exporter_personal_hdr), rect.left + pad, rect.top + 42f, makePaint(theme.textMuted, 22f, bold = true))
 
         p.onTimePercent?.let { pct ->
-            val badgeText = "NAČAS $pct %"
+            val badgeText = context.getString(R.string.wrapped_exporter_on_time_badge, pct)
             val pTextP = makePaint(WrappedPosterLogic.contrastInkFor(theme.accentPrimary), 20f, bold = true).apply {
                 textAlign = Paint.Align.CENTER
             }
@@ -1002,12 +1059,19 @@ object CmeliakWrappedExporter {
             canvas.drawText(badgeText, br.centerX(), rect.top + 42f, pTextP)
         }
 
-        val line1 = "Meškania pri príchode: ${formatWrappedDurationSk(p.totalDelayMinutes)}" +
-            if (p.maxSingleDelayMinutes > 0) " (rekord +${p.maxSingleDelayMinutes} min)" else ""
+        val recSuffix = if (p.maxSingleDelayMinutes > 0) {
+            context.getString(R.string.wrapped_exporter_delay_record_suffix, p.maxSingleDelayMinutes)
+        } else ""
+        val line1 = context.getString(
+            R.string.wrapped_exporter_arrival_delays,
+            formatWrappedDuration(context, p.totalDelayMinutes)
+        ) + recSuffix
         val line2Parts = buildList {
-            add("Budíky: ${p.arrivalAlarmsCount}")
-            add("Odchody: ${p.departureRemindersCount}")
-            if (p.missedConnectionAlertsCount > 0) add("Ohrozené prestupy: ${p.missedConnectionAlertsCount}")
+            add(context.getString(R.string.wrapped_poster_alarms_pill, p.arrivalAlarmsCount))
+            add(context.getString(R.string.wrapped_poster_deps_pill, p.departureRemindersCount))
+            if (p.missedConnectionAlertsCount > 0) {
+                add(context.getString(R.string.wrapped_poster_risk_pill, p.missedConnectionAlertsCount))
+            }
         }.joinToString(" • ")
 
         val rowP = makePaint(theme.textPrimary, 28f, bold = true)

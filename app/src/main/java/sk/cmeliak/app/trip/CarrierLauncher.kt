@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.RouteInfo
 
 enum class Carrier(
@@ -202,7 +203,7 @@ object CarrierLauncher {
             .onFailure {
                 Toast.makeText(
                     context,
-                    "Nepodarilo sa otvoriť ${carrier.fullName}.",
+                    context.getString(R.string.carrier_open_failed, carrier.fullName),
                     Toast.LENGTH_SHORT
                 ).show()
             }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import sk.cmeliak.app.R
 import sk.cmeliak.app.security.BoundedInputStream
 import sk.cmeliak.app.security.BoundedIo
 import sk.cmeliak.app.security.SecurityValidators
@@ -147,20 +148,20 @@ class GtfsRepository(
         withContext(Dispatchers.IO) {
             runCatching {
                 if (shouldBlockUpdateForNetwork(origin, isBlockAutoUpdateOnMobileData(), isMeteredOrMobileNetwork())) {
-                    error("Automatická aktualizácia grafikonu je na mobilných dátach zablokovaná.")
+                    error(appContext.getString(R.string.gtfs_error_mobile_blocked))
                 }
                 val resolvedUrl = resolveLatestZsrGtfsUrl() ?: FALLBACK_DATA_SLOVENSKO_ZIP_URL
                 val bytes = downloadBytes(resolvedUrl, SecurityValidators::isTrustedGtfsDownloadUrl, "ŽSR (data.slovensko.sk)")
 
                 if (bytes.size < 50_000 || bytes[0] != 0x50.toByte() || bytes[1] != 0x4B.toByte()) {
-                    error("Server nevrátil platný ZIP archív grafikonu ŽSR.")
+                    error(appContext.getString(R.string.gtfs_error_invalid_zip))
                 }
                 val temp = File.createTempFile("gtfs_new_", ".zip", appContext.cacheDir)
                 try {
                     temp.writeBytes(bytes)
                     val parsed = temp.inputStream().use { GtfsLoader.loadFromZipStream(it) }
                     if (parsed.stops.size < 400 || parsed.trips.size < 500) {
-                        error("Stiahnutý archív neobsahuje platný grafikon ŽSR.")
+                        error(appContext.getString(R.string.gtfs_error_invalid_feed))
                     }
 
                     mutex.withLock {
@@ -262,7 +263,7 @@ class GtfsRepository(
         withContext(Dispatchers.IO) {
             runCatching {
                 if (shouldBlockUpdateForNetwork(origin, isBlockAutoUpdateOnMobileData(), isMeteredOrMobileNetwork())) {
-                    error("Automatická aktualizácia grafikonu je na mobilných dátach zablokovaná.")
+                    error(appContext.getString(R.string.gtfs_error_mobile_blocked))
                 }
                 val feedVersion = resolveLatestCzechCommitDate() ?: today.toYmd().toString()
                 val workDir = File(appContext.cacheDir, "cz_gtfs_dl_${System.currentTimeMillis()}").apply {
@@ -306,7 +307,7 @@ class GtfsRepository(
 
                     val parsed = tempOutZip.inputStream().use { GtfsLoader.loadFromZipStream(it) }
                     if (parsed.stops.size < 500 || parsed.trips.size < 1000) {
-                        error("Stiahnutý český železničný grafikon je neúplný.")
+                        error(appContext.getString(R.string.gtfs_error_cz_incomplete))
                     }
 
                     mutex.withLock {
@@ -465,7 +466,7 @@ class GtfsRepository(
         serverLabel: String
     ): ByteArray {
         if (!urlValidator(urlStr)) {
-            error("Nedôveryhodná adresa pre stiahnutie grafikonu ($serverLabel).")
+            error(appContext.getString(R.string.gtfs_error_untrusted_url, serverLabel))
         }
         val conn = BoundedIo.openValidatedHttpsConnection(
             initialUrl = urlStr,
@@ -477,7 +478,7 @@ class GtfsRepository(
         }
         return try {
             if (conn.responseCode !in 200..299) {
-                error("Server $serverLabel vrátil HTTP ${conn.responseCode}")
+                error(appContext.getString(R.string.gtfs_error_http, serverLabel, conn.responseCode))
             }
             BoundedIo.readBytesLimited(conn.inputStream, MAX_GTFS_ZIP_BYTES)
         } finally {
@@ -492,7 +493,7 @@ class GtfsRepository(
         maxBytes: Int
     ) {
         if (!urlValidator(urlStr)) {
-            error("Nedôveryhodná adresa pre stiahnutie českého grafikonu.")
+            error(appContext.getString(R.string.gtfs_error_cz_untrusted_url))
         }
         val conn = BoundedIo.openValidatedHttpsConnection(
             initialUrl = urlStr,
@@ -504,7 +505,7 @@ class GtfsRepository(
         }
         try {
             if (conn.responseCode !in 200..299) {
-                error("GitHub server vrátil HTTP ${conn.responseCode} pre ${dest.name}")
+                error(appContext.getString(R.string.gtfs_error_github_http, conn.responseCode, dest.name))
             }
             BufferedInputStream(conn.inputStream).use { input ->
                 val bounded = BoundedInputStream(input, maxBytes.toLong(), closeDelegate = false)

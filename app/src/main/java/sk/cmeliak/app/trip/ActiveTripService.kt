@@ -697,10 +697,10 @@ class ActiveTripService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Aktuálna jazda vlakom (Now Bar)",
+            getString(R.string.notif_channel_live_name),
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Živý prehľad o polohe vlaku, ďalšej zastávke a prestupoch v Now Bar"
+            description = getString(R.string.notif_channel_live_desc)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setShowBadge(false)
         }
@@ -708,20 +708,20 @@ class ActiveTripService : Service() {
 
         val suggestChannel = NotificationChannel(
             CHANNEL_DELAY_SUGGEST,
-            "Návrhy meškania (GPS kontrola)",
+            getString(R.string.notif_channel_delay_name),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Upozornenie na zistené meškanie pri očakávanom príchode do zastávky so schválením"
+            description = getString(R.string.notif_channel_delay_desc)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         nm.createNotificationChannel(suggestChannel)
 
         val missedConnChannel = NotificationChannel(
             CHANNEL_MISSED_CONNECTION,
-            "Ohrozený prípoj pri meškaní",
+            getString(R.string.notif_channel_missed_name),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Upozornenie, ak meškanie vlaku ohrozuje nasledujúci prestup s ponukou náhradného spoja"
+            description = getString(R.string.notif_channel_missed_desc)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         nm.createNotificationChannel(missedConnChannel)
@@ -1036,9 +1036,9 @@ class ActiveTripService : Service() {
         )
 
         val reasonText = if (estimate.expectedStopName == estimate.nearestActualStopName) {
-            "Podľa GPS vlak stále stojí v stanici ${estimate.nearestActualStopName} po čase odchodu."
+            getString(R.string.notif_gps_stopped_at, estimate.nearestActualStopName)
         } else {
-            "Podľa GPS si pri stanici ${estimate.nearestActualStopName} namiesto ${estimate.expectedStopName}."
+            getString(R.string.notif_gps_near_instead, estimate.nearestActualStopName, estimate.expectedStopName)
         }
         val adjustPending = PendingIntent.getActivity(
             this,
@@ -1065,18 +1065,24 @@ class ActiveTripService : Service() {
 
         val notif = NotificationCompat.Builder(this, CHANNEL_DELAY_SUGGEST)
             .setSmallIcon(R.drawable.ic_stat_cmeliak)
-            .setContentTitle("Možné meškanie +${estimate.estimatedTotalDelayMinutes} min (istota ${estimate.confidencePercent} %)")
+            .setContentTitle(
+                getString(
+                    R.string.notif_delay_suggest_title,
+                    estimate.estimatedTotalDelayMinutes,
+                    estimate.confidencePercent
+                )
+            )
             .setContentText(reasonText)
             .setStyle(
                 NotificationCompat.BigTextStyle()
-                    .bigText("$reasonText Zapísať meškanie +${estimate.estimatedTotalDelayMinutes} min do Now Bar?")
+                    .bigText(getString(R.string.notif_delay_suggest_big, reasonText, estimate.estimatedTotalDelayMinutes))
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(adjustPending)
-            .addAction(0, "Schváliť (+${estimate.estimatedTotalDelayMinutes}m)", approvePending)
-            .addAction(0, "Upraviť", adjustPending)
-            .addAction(0, "Ignorovať", ignorePending)
+            .addAction(0, getString(R.string.notif_action_approve_delay, estimate.estimatedTotalDelayMinutes), approvePending)
+            .addAction(0, getString(R.string.notif_action_adjust), adjustPending)
+            .addAction(0, getString(R.string.notif_action_ignore), ignorePending)
             .build()
 
         getSystemService(NotificationManager::class.java).notify(DELAY_SUGGEST_NOTIFICATION_ID, notif)
@@ -1094,7 +1100,7 @@ class ActiveTripService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val timestamp = formatDisruptionTimestampSk(match.disruption.publishedEpochMs)
+        val timestamp = formatDisruptionTimestamp(this, match.disruption.publishedEpochMs)
         val reasonText = buildString {
             append(match.disruption.text)
             if (timestamp.isNotBlank()) {
@@ -1126,18 +1132,18 @@ class ActiveTripService : Service() {
 
         val notif = NotificationCompat.Builder(this, CHANNEL_DELAY_SUGGEST)
             .setSmallIcon(R.drawable.ic_stat_cmeliak)
-            .setContentTitle("Predhlásené meškanie ${match.trainLabel} (~${match.delayMinutes} min)")
+            .setContentTitle(getString(R.string.notif_preannounced_title, match.trainLabel, match.delayMinutes))
             .setContentText(match.disruption.text)
             .setStyle(
                 NotificationCompat.BigTextStyle()
-                    .bigText("$reasonText\n\nChceš nastaviť meškanie +${match.delayMinutes} min do živej notifikácie?")
+                    .bigText(getString(R.string.notif_preannounced_big, reasonText, match.delayMinutes))
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(adjustPending)
-            .addAction(0, "Áno (+${match.delayMinutes} min)", approvePending)
-            .addAction(0, "Upraviť", adjustPending)
-            .addAction(0, "Nie", dismissPending)
+            .addAction(0, getString(R.string.notif_action_yes_delay, match.delayMinutes), approvePending)
+            .addAction(0, getString(R.string.notif_action_adjust), adjustPending)
+            .addAction(0, getString(R.string.notif_action_no), dismissPending)
             .build()
 
         getSystemService(NotificationManager::class.java).notify(DELAY_SUGGEST_NOTIFICATION_ID, notif)
@@ -1176,19 +1182,24 @@ class ActiveTripService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val body = "Meškanie +${alert.delayMinutes} min (${alert.delayedTrainLabel}) sa prekrýva s prípojom " +
-            "${alert.missedTrainLabel} z ${alert.hubStationName} ($nextDepStr). " +
-            "Informuj sa u vlakvedúceho/sprievodcu, alebo si rovno vyber iný."
+        val body = getString(
+            R.string.notif_missed_body,
+            alert.delayMinutes,
+            alert.delayedTrainLabel,
+            alert.missedTrainLabel,
+            alert.hubStationName,
+            nextDepStr
+        )
 
         val notif = NotificationCompat.Builder(this, CHANNEL_MISSED_CONNECTION)
             .setSmallIcon(R.drawable.ic_stat_cmeliak)
-            .setContentTitle("Stíhaš prípoj ${alert.missedTrainLabel}?")
-            .setContentText("Informuj sa u vlakvedúceho/sprievodcu, alebo si rovno vyber iný.")
+            .setContentTitle(getString(R.string.notif_missed_title, alert.missedTrainLabel))
+            .setContentText(getString(R.string.notif_missed_short))
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(searchPending)
-            .addAction(0, "Vybrať iný prípoj", searchPending)
+            .addAction(0, getString(R.string.notif_missed_action_pick), searchPending)
             .build()
 
         nm.notify(MISSED_CONNECTION_NOTIFICATION_ID, notif)
@@ -1251,7 +1262,8 @@ class ActiveTripService : Service() {
             shiftedStops.firstOrNull { !it.isBoardStop && it.segmentIndex == activeSegIdx && it.epochMs > nowMs }
         } else null
 
-        val firstTrain = shiftedSegments.firstOrNull { !it.isTransfer }?.trainLabel ?: "Vlak"
+        val firstTrain = shiftedSegments.firstOrNull { !it.isTransfer }?.trainLabel
+            ?: getString(R.string.notif_live_fallback_train)
         val currentDelayMin = resolved.activeDisplayDelayMinutes
         val delaySuffix = if (currentDelayMin > 0) " (+${currentDelayMin}m)" else ""
         val seatSuffix = if (spec.seatNote.isNotBlank()) " • ${spec.seatNote}" else ""
@@ -1261,23 +1273,48 @@ class ActiveTripService : Service() {
         val criticalChipText: String
         val countdownTargetMs: Long
 
+        val arrivedChip = getString(R.string.notif_critical_arrived)
+        val inMinChip: (Long) -> String = { m -> getString(R.string.notif_critical_min, m.toInt()) }
+        val inHourChip: (Long) -> String = { h -> getString(R.string.notif_critical_hour, h.toInt()) }
+
         when {
             nowMs < tripStartMs -> {
                 val minsToDep = ((tripStartMs - nowMs) / 60_000L).coerceAtLeast(1)
                 title = "$firstTrain → ${shortenStop(spec.destinationName)}"
                 val depStr = Instant.ofEpochMilli(tripStartMs).atZone(zone).format(timeFmt)
-                subtitle = "Odchod z ${spec.originName} o $minsToDep min ($depStr)$delaySuffix$seatSuffix"
-                compatSubText = if (currentDelayMin > 0) "o ${minsToDep}m (+${currentDelayMin})" else "o ${minsToDep} min"
-                criticalChipText = formatShortCriticalChip(minsToDep, currentDelayMin, isArrived = false)
+                subtitle = getString(
+                    R.string.notif_live_dep_subtitle,
+                    spec.originName,
+                    minsToDep.toInt(),
+                    depStr,
+                    delaySuffix,
+                    seatSuffix
+                )
+                compatSubText = if (currentDelayMin > 0) {
+                    getString(R.string.notif_live_dep_compat_delay, minsToDep.toInt(), currentDelayMin)
+                } else {
+                    getString(R.string.notif_live_dep_compat, minsToDep.toInt())
+                }
+                criticalChipText = formatShortCriticalChip(minsToDep, currentDelayMin, isArrived = false, arrivedChip, inMinChip, inHourChip)
                 countdownTargetMs = tripStartMs
             }
             activeSeg != null && activeSeg.isTransfer -> {
                 val minsLeft = ((activeSeg.endEpochMs - nowMs) / 60_000L).coerceAtLeast(1)
-                val nextTrainLabel = nextSeg?.trainLabel ?: "ďalší vlak"
-                title = "Prestup • ${shortenStop(activeSeg.fromName)}"
-                subtitle = "Ďalší spoj $nextTrainLabel o $minsLeft min$delaySuffix$seatSuffix"
-                compatSubText = if (currentDelayMin > 0) "$nextTrainLabel o ${minsLeft}m (+${currentDelayMin})" else "$nextTrainLabel o ${minsLeft}m"
-                criticalChipText = formatShortCriticalChip(minsLeft, currentDelayMin, isArrived = false)
+                val nextTrainLabel = nextSeg?.trainLabel ?: getString(R.string.notif_live_next_train_fallback)
+                title = getString(R.string.notif_live_transfer_title, shortenStop(activeSeg.fromName))
+                subtitle = getString(
+                    R.string.notif_live_transfer_subtitle,
+                    nextTrainLabel,
+                    minsLeft.toInt(),
+                    delaySuffix,
+                    seatSuffix
+                )
+                compatSubText = if (currentDelayMin > 0) {
+                    getString(R.string.notif_live_transfer_compat_delay, nextTrainLabel, minsLeft.toInt(), currentDelayMin)
+                } else {
+                    getString(R.string.notif_live_transfer_compat, nextTrainLabel, minsLeft.toInt())
+                }
+                criticalChipText = formatShortCriticalChip(minsLeft, currentDelayMin, isArrived = false, arrivedChip, inMinChip, inHourChip)
                 countdownTargetMs = activeSeg.endEpochMs
             }
             activeSeg != null -> {
@@ -1287,16 +1324,27 @@ class ActiveTripService : Service() {
                 val minsToNext = ((nextStopEpochMs - nowMs) / 60_000L).coerceAtLeast(1)
 
                 title = "${activeSeg.trainLabel} • ${shortenStop(nextStopName)}"
-                subtitle = "Ďalšia o $minsToNext min ($nextStopTimeStr)$delaySuffix • cieľ ${shortenStop(activeSeg.toName)}$seatSuffix"
-                compatSubText = if (currentDelayMin > 0) "o ${minsToNext}m • +${currentDelayMin}m" else "o ${minsToNext}m • $nextStopTimeStr"
-                criticalChipText = formatShortCriticalChip(minsToNext, currentDelayMin, isArrived = false)
+                subtitle = getString(
+                    R.string.notif_live_stop_subtitle,
+                    minsToNext.toInt(),
+                    nextStopTimeStr,
+                    delaySuffix,
+                    shortenStop(activeSeg.toName),
+                    seatSuffix
+                )
+                compatSubText = if (currentDelayMin > 0) {
+                    getString(R.string.notif_live_stop_compat_delay, minsToNext.toInt(), currentDelayMin)
+                } else {
+                    getString(R.string.notif_live_stop_compat, minsToNext.toInt(), nextStopTimeStr)
+                }
+                criticalChipText = formatShortCriticalChip(minsToNext, currentDelayMin, isArrived = false, arrivedChip, inMinChip, inHourChip)
                 countdownTargetMs = nextStopEpochMs
             }
             else -> {
-                title = "Cieľ • ${shortenStop(spec.destinationName)}"
-                subtitle = "Cesta bola dokončená (${totalDurationMin} min)"
-                compatSubText = "V cieli"
-                criticalChipText = formatShortCriticalChip(0L, 0, isArrived = true)
+                title = getString(R.string.notif_live_arrived_title, shortenStop(spec.destinationName))
+                subtitle = getString(R.string.notif_live_arrived_subtitle, totalDurationMin.toInt())
+                compatSubText = getString(R.string.notif_live_arrived_compat)
+                criticalChipText = formatShortCriticalChip(0L, 0, isArrived = true, arrivedChip, inMinChip, inHourChip)
                 countdownTargetMs = 0L
             }
         }
@@ -1391,8 +1439,8 @@ class ActiveTripService : Service() {
             if (lockscreenVisibility == Notification.VISIBILITY_PRIVATE) {
                 val publicPlaceholder = Notification.Builder(this, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_cmeliak)
-                    .setContentTitle("Čmeliak • Aktívna jazda vlakom")
-                    .setContentText("Odomkni zariadenie pre detaily trasy")
+                    .setContentTitle(getString(R.string.notif_live_private_title))
+                    .setContentText(getString(R.string.notif_live_private_body))
                     .setOngoing(true)
                     .setCategory(Notification.CATEGORY_TRANSPORT)
                     .build()
@@ -1406,12 +1454,12 @@ class ActiveTripService : Service() {
                     .setChronometerCountDown(true)
             }
             if (openDokladPending != null) {
-                nb.addAction(Notification.Action.Builder(null, "Doklad", openDokladPending).build())
+                nb.addAction(Notification.Action.Builder(null, getString(R.string.notif_action_ticket), openDokladPending).build())
             }
             if (showCarrierLink) {
                 nb.addAction(Notification.Action.Builder(null, activeCarrier.shortLabel, carrierPending).build())
             }
-            nb.addAction(Notification.Action.Builder(null, "Ukončiť", stopIntent).build())
+            nb.addAction(Notification.Action.Builder(null, getString(R.string.notif_action_stop), stopIntent).build())
             val built = nb.build()
             _lastNotificationPromotable.value = built.hasPromotableCharacteristics()
             return built
@@ -1448,8 +1496,8 @@ class ActiveTripService : Service() {
         val publicPlaceholder = if (compatVisibility == NotificationCompat.VISIBILITY_PRIVATE) {
             NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_cmeliak)
-                .setContentTitle("Čmeliak • Aktívna jazda vlakom")
-                .setContentText("Odomkni zariadenie pre detaily trasy")
+                .setContentTitle(getString(R.string.notif_live_private_title))
+                .setContentText(getString(R.string.notif_live_private_body))
                 .setOngoing(true)
                 .build()
         } else null
@@ -1479,9 +1527,9 @@ class ActiveTripService : Service() {
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)
         }
-        if (openDokladPending != null) builder.addAction(0, "Doklad", openDokladPending)
+        if (openDokladPending != null) builder.addAction(0, getString(R.string.notif_action_ticket), openDokladPending)
         if (showCarrierLink) builder.addAction(0, activeCarrier.shortLabel, carrierPending)
-        builder.addAction(0, "Ukončiť", stopIntent)
+        builder.addAction(0, getString(R.string.notif_action_stop), stopIntent)
         return builder.build()
     }
 
@@ -1574,9 +1622,12 @@ class ActiveTripService : Service() {
         internal fun formatShortCriticalChip(
             minutesLeft: Long,
             delayMinutes: Int,
-            isArrived: Boolean
+            isArrived: Boolean,
+            arrivedLabel: String = "V cieli",
+            inMinLabel: (Long) -> String = { m -> "o ${m}m" },
+            inHourLabel: (Long) -> String = { h -> "o ${h}h" }
         ): String {
-            if (isArrived) return "V cieli"
+            if (isArrived) return arrivedLabel.take(MAX_SHORT_CRITICAL_TEXT_LEN)
             val safeMins = minutesLeft.coerceAtLeast(1L)
             if (delayMinutes > 0) {
                 val timeCandidates = if (safeMins < 60L) {
@@ -1600,11 +1651,11 @@ class ActiveTripService : Service() {
                 }
             }
             return when {
-                safeMins < 60L -> "o ${safeMins}m"
-                safeMins % 60L == 0L -> "o ${safeMins / 60L}h"
+                safeMins < 60L -> inMinLabel(safeMins)
+                safeMins % 60L == 0L -> inHourLabel(safeMins / 60L)
                 else -> {
                     val hm = "${safeMins / 60L}h ${safeMins % 60L}m"
-                    if (hm.length <= MAX_SHORT_CRITICAL_TEXT_LEN) hm else "o ${safeMins / 60L}h"
+                    if (hm.length <= MAX_SHORT_CRITICAL_TEXT_LEN) hm else inHourLabel(safeMins / 60L)
                 }
             }.take(MAX_SHORT_CRITICAL_TEXT_LEN)
         }
@@ -1638,11 +1689,11 @@ class ActiveTripService : Service() {
                     .setProgressTrackerIcon(Icon.createWithResource(context, R.drawable.ic_stat_cmeliak))
                 Notification.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_cmeliak)
-                    .setContentTitle("Čmeliak")
-                    .setContentText("Aktívna jazda vlakom")
+                    .setContentTitle(context.getString(R.string.app_name))
+                    .setContentText(context.getString(R.string.notif_critical_probe_body))
                     .setOngoing(true)
                     .setCategory(Notification.CATEGORY_TRANSPORT)
-                    .setShortCriticalText("o 5m")
+                    .setShortCriticalText(context.getString(R.string.notif_critical_probe_chip))
                     .setStyle(style)
                     .addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
                     .build()
@@ -1691,20 +1742,23 @@ class ActiveTripService : Service() {
 
         fun buildSnapshot(
             spec: LiveTripSpec,
-            nowMs: Long = System.currentTimeMillis()
+            nowMs: Long = System.currentTimeMillis(),
+            context: Context? = null
         ): ActiveTripSnapshot {
             val resolved = LiveTripTimeline.resolve(spec, nowMs)
             val firstTrainStartMs = spec.segments.firstOrNull { !it.isTransfer }?.startEpochMs
                 ?: resolved.tripStartMs
             val label = if (spec.isDemo) {
-                "Demo: R 916 → Os 7320"
+                context?.getString(R.string.notif_demo_label) ?: "Demo: R 916 → Os 7320"
             } else if (spec.originName.isNotBlank() && spec.destinationName.isNotBlank()) {
                 val depStr = Instant.ofEpochMilli(firstTrainStartMs)
                     .atZone(ZoneId.of("Europe/Bratislava"))
                     .format(DateTimeFormatter.ofPattern("HH:mm"))
                 "${spec.originName} → ${spec.destinationName} ($depStr)"
             } else {
-                spec.segments.firstOrNull { !it.isTransfer }?.trainLabel ?: "Aktívna cesta"
+                spec.segments.firstOrNull { !it.isTransfer }?.trainLabel
+                    ?: context?.getString(R.string.notif_snapshot_active_fallback)
+                    ?: "Aktívna cesta"
             }
             val trainLabels = spec.segments.filterNot { it.isTransfer }.map { it.trainLabel }
             return ActiveTripSnapshot(
@@ -1844,7 +1898,7 @@ class ActiveTripService : Service() {
             graph: GtfsGraph?
         ) {
             if (tickets.isEmpty()) return
-            val baseModel = ItineraryBuilder.fromTickets(tickets, graph)
+            val baseModel = ItineraryBuilder.fromTickets(tickets, graph, context = context)
             val routeKey = RouteOverrideStore.routeKeyForTickets(tickets)
             val override = RouteOverrideStore(context).load(routeKey)
             val model = RouteOverrideEngine.applyOverrides(baseModel, override, graph)
@@ -1970,7 +2024,7 @@ class ActiveTripService : Service() {
                 destinationName = "Zvolen mesto",
                 segments = listOf(
                     LiveSegment("R 916", "Lučenec", "Zvolen os.st.", seg1Start, seg1End, COLOR_ZSSK, false),
-                    LiveSegment("Prestup", "Zvolen os.st.", "Zvolen os.st.", seg1End, trEnd, COLOR_TRANSFER, true),
+                    LiveSegment(context.getString(R.string.notif_demo_transfer), "Zvolen os.st.", "Zvolen os.st.", seg1End, trEnd, COLOR_TRANSFER, true),
                     LiveSegment("Os 7320", "Zvolen os.st.", "Zvolen mesto", trEnd, seg2End, COLOR_ZSSK, false)
                 ),
                 stops = listOf(

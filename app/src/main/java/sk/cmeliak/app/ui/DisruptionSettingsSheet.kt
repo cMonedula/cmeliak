@@ -11,9 +11,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import sk.cmeliak.app.R
 import sk.cmeliak.app.trip.DisruptionSettings
 import sk.cmeliak.app.trip.DisruptionSourceSlot
 import sk.cmeliak.app.ui.theme.AppUiStyle
@@ -35,9 +39,11 @@ fun DisruptionSettingsSheet(
     onSave: (DisruptionSettings) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
     val haptic = LocalHapticFeedback.current
     var slovakiaOnly by remember(disruptionSettings) { mutableStateOf(disruptionSettings.slovakiaOnly) }
+    var showMinorTrackClosures by remember(disruptionSettings) { mutableStateOf(disruptionSettings.showMinorTrackClosures) }
     var sourceConfigs by remember(disruptionSettings) { mutableStateOf(disruptionSettings.sources) }
 
     OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
@@ -54,12 +60,16 @@ fun DisruptionSettingsSheet(
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Zdroje mimoriadností (RSS / JSON)",
+                        text = stringResource(R.string.disruption_settings_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Aktuálne načítaných $disruptionsCount hlásení",
+                        text = pluralStringResource(
+                            R.plurals.disruption_settings_loaded_count,
+                            disruptionsCount,
+                            disruptionsCount
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -69,9 +79,16 @@ fun DisruptionSettingsSheet(
             if (isOneUi) {
                 OneUiSettingsGroup {
                     OneUiSwitchRow(
-                        title = "Len Slovensko (spoje cez SK)",
+                        title = stringResource(R.string.disruption_settings_sk_only),
                         checked = slovakiaOnly,
                         onCheckedChange = { slovakiaOnly = it }
+                    )
+                    OneUiInsetDivider()
+                    OneUiSwitchRow(
+                        title = stringResource(R.string.disruption_settings_minor_closures),
+                        subtitle = stringResource(R.string.disruption_settings_minor_closures_desc),
+                        checked = showMinorTrackClosures,
+                        onCheckedChange = { showMinorTrackClosures = it }
                     )
                 }
             } else {
@@ -81,16 +98,36 @@ fun DisruptionSettingsSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        "Len Slovensko (spoje cez SK)",
+                        stringResource(R.string.disruption_settings_sk_only),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f)
                     )
                     Switch(checked = slovakiaOnly, onCheckedChange = { slovakiaOnly = it })
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.disruption_settings_minor_closures),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            stringResource(R.string.disruption_settings_minor_closures_desc),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(checked = showMinorTrackClosures, onCheckedChange = { showMinorTrackClosures = it })
+                }
             }
 
             val sourcesList: @Composable ColumnScope.() -> Unit = {
                 sourceConfigs.forEachIndexed { index, cfg ->
+                    val slotLabel = cfg.slot.localizedLabel(context)
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -102,15 +139,15 @@ fun DisruptionSettingsSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = cfg.slot.label,
+                                    text = slotLabel,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
                                     text = when {
-                                        cfg.slot == DisruptionSourceSlot.CUSTOM -> "Nezávislý hook pre vlastný RSS/JSON backend"
+                                        cfg.slot == DisruptionSourceSlot.CUSTOM -> stringResource(R.string.disruption_settings_custom_desc)
                                         cfg.url.isNotBlank() -> cfg.url
-                                        else -> "Pridaj RSS alebo JSON URL pre tohto dopravcu"
+                                        else -> stringResource(R.string.disruption_settings_add_url)
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -147,7 +184,7 @@ fun DisruptionSettingsSheet(
                                         this[index] = cfg.copy(url = newUrl)
                                     }
                                 },
-                                label = { Text("RSS / JSON URL (${cfg.slot.label})") },
+                                label = { Text(stringResource(R.string.disruption_settings_url_label, slotLabel)) },
                                 placeholder = {
                                     Text(cfg.slot.defaultUrl.ifBlank { "https://server.sk/feed.json" })
                                 },
@@ -166,7 +203,10 @@ fun DisruptionSettingsSheet(
 
             if (isOneUi) {
                 OneUiDottedDivider()
-                OneUiFocusBlock(header = "Dopravcovia a vlastný hook", content = sourcesList)
+                OneUiFocusBlock(
+                    header = stringResource(R.string.disruption_settings_carriers_header),
+                    content = sourcesList
+                )
                 OneUiDottedDivider()
             } else {
                 sourcesList()
@@ -178,20 +218,22 @@ fun DisruptionSettingsSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Podporuje RSS/XML aj JSON ({items:[{text,trains,delayMinutes,severity}]}).",
+                    text = stringResource(R.string.disruption_settings_format_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
                 Spacer(Modifier.width(8.dp))
+                val saveLabel = stringResource(R.string.common_save)
                 if (isOneUi) {
                     OneUiPillButton(
-                        text = "Uložiť",
+                        text = saveLabel,
                         primary = true,
                         onClick = {
                             onSave(
                                 DisruptionSettings(
                                     slovakiaOnly = slovakiaOnly,
+                                    showMinorTrackClosures = showMinorTrackClosures,
                                     sources = sourceConfigs
                                 )
                             )
@@ -204,13 +246,14 @@ fun DisruptionSettingsSheet(
                             onSave(
                                 DisruptionSettings(
                                     slovakiaOnly = slovakiaOnly,
+                                    showMinorTrackClosures = showMinorTrackClosures,
                                     sources = sourceConfigs
                                 )
                             )
                             onDismiss()
                         }
                     ) {
-                        Text("Uložiť")
+                        Text(saveLabel)
                     }
                 }
             }

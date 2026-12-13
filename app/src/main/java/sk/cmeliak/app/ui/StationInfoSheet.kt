@@ -19,9 +19,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.StationInfoRepository
+import java.util.Locale
 import sk.cmeliak.app.gtfs.Stop
 import sk.cmeliak.app.gtfs.ZsrStationInfo
 import sk.cmeliak.app.gtfs.ZsrStationInfoParser
@@ -87,12 +90,19 @@ fun StationInfoSheet(
                         info?.city?.takeIf { it.isNotBlank() && info?.address?.contains(it, ignoreCase = true) != true }
                     ).joinToString(", ")
                     Text(
-                        text = addr.ifBlank { "UIC ${stop.id} • ${String.format("%.4f, %.4f", stop.lat, stop.lon)}" },
+                        text = addr.ifBlank { "UIC ${stop.id} • ${String.format(Locale.US, "%.4f, %.4f", stop.lat, stop.lon)}" },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
+
+            val navLabel = stringResource(R.string.station_action_navigate)
+            val depLabel = stringResource(R.string.station_action_departures)
+            val liveBoardLabel = stringResource(R.string.station_action_live_board)
+            val liveBoardPlatformsLabel = stringResource(R.string.station_action_live_board_platforms)
+            val trainMapLabel = stringResource(R.string.station_action_train_map)
+            val zsrWebLabel = stringResource(R.string.station_action_zsr_web)
 
             // Quick actions row (Navigate, Departure Board, ŽSR web)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -111,7 +121,7 @@ fun StationInfoSheet(
                         }
                         if (isOneUi) {
                             OneUiPillButton(
-                                text = "Navigovať",
+                                text = navLabel,
                                 icon = Icons.Default.Directions,
                                 primary = true,
                                 compact = true,
@@ -124,7 +134,7 @@ fun StationInfoSheet(
                             ) {
                                 Icon(Icons.Default.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Navigovať")
+                                Text(navLabel)
                             }
                         }
                     }
@@ -133,7 +143,7 @@ fun StationInfoSheet(
                     item {
                         if (isOneUi) {
                             OneUiPillButton(
-                                text = "Odchody",
+                                text = depLabel,
                                 icon = Icons.Default.DepartureBoard,
                                 compact = true,
                                 onClick = {
@@ -151,7 +161,7 @@ fun StationInfoSheet(
                             ) {
                                 Icon(Icons.Default.DepartureBoard, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Odchody")
+                                Text(depLabel)
                             }
                         }
                     }
@@ -160,7 +170,7 @@ fun StationInfoSheet(
                     item {
                         if (isOneUi) {
                             OneUiPillButton(
-                                text = "Živá tabuľa",
+                                text = liveBoardLabel,
                                 icon = Icons.Default.Tv,
                                 compact = true,
                                 onClick = { ZsrLiveBoardLauncher.openLiveBoard(context) }
@@ -172,14 +182,14 @@ fun StationInfoSheet(
                             ) {
                                 Icon(Icons.Default.Tv, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Živá tabuľa (nástupištia)")
+                                Text(liveBoardPlatformsLabel)
                             }
                         }
                     }
                     item {
                         if (isOneUi) {
                             OneUiPillButton(
-                                text = "Mapa vlakov",
+                                text = trainMapLabel,
                                 icon = Icons.Default.Map,
                                 outlined = true,
                                 compact = true,
@@ -192,7 +202,7 @@ fun StationInfoSheet(
                             ) {
                                 Icon(Icons.Default.Map, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Mapa vlakov")
+                                Text(trainMapLabel)
                             }
                         }
                     }
@@ -208,7 +218,7 @@ fun StationInfoSheet(
                         }
                         if (isOneUi) {
                             OneUiPillButton(
-                                text = "ŽSR.sk",
+                                text = zsrWebLabel,
                                 icon = Icons.AutoMirrored.Filled.OpenInNew,
                                 outlined = true,
                                 compact = true,
@@ -221,7 +231,7 @@ fun StationInfoSheet(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("ŽSR.sk")
+                                Text(zsrWebLabel)
                             }
                         }
                     }
@@ -238,7 +248,7 @@ fun StationInfoSheet(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     Text(
-                        "Načítavam vybavenie stanice z ŽSR…",
+                        stringResource(R.string.station_loading_zsr),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -249,23 +259,27 @@ fun StationInfoSheet(
                 // Feature badges
                 val badges = buildList {
                     if (st.wheelchairPlatformAccess == true || st.stepFreeAccess.startsWith("Áno", ignoreCase = true)) {
-                        add(StationFeatureBadge(Icons.AutoMirrored.Filled.Accessible, "Bezbariérová", true))
+                        add(StationFeatureBadge(Icons.AutoMirrored.Filled.Accessible, context.getString(R.string.station_badge_accessible), true))
                     } else if (st.wheelchairPlatformAccess == false) {
-                        add(StationFeatureBadge(Icons.AutoMirrored.Filled.Accessible, "Obmedzený prístup", false))
+                        add(StationFeatureBadge(Icons.AutoMirrored.Filled.Accessible, context.getString(R.string.station_badge_limited_access), false))
                     }
                     if (st.boardingAid.isNotBlank()) add(StationFeatureBadge(Icons.Default.Elevator, st.boardingAid, true))
-                    if (st.visualBoards == true) add(StationFeatureBadge(Icons.Default.Tv, "Tabule odchodov", true))
-                    if (st.audioAnnouncements == true) add(StationFeatureBadge(Icons.AutoMirrored.Filled.VolumeUp, "Rozhlas", true))
+                    if (st.visualBoards == true) add(StationFeatureBadge(Icons.Default.Tv, context.getString(R.string.station_badge_visual_boards), true))
+                    if (st.audioAnnouncements == true) add(StationFeatureBadge(Icons.AutoMirrored.Filled.VolumeUp, context.getString(R.string.station_badge_audio), true))
                     if (st.accessibleWc == true) {
                         add(
                             StationFeatureBadge(
                                 Icons.Default.Wc,
-                                if (st.euroKeyWc == true) "WC (Eurokľúč)" else "Bezbariérové WC",
+                                context.getString(
+                                    if (st.euroKeyWc == true) R.string.station_badge_wc_eurokey else R.string.station_badge_wc_accessible
+                                ),
                                 true
                             )
                         )
                     }
-                    if (st.parkingSpaces.isNotBlank()) add(StationFeatureBadge(Icons.Default.LocalParking, "Parkovisko (${st.parkingSpaces})", true))
+                    if (st.parkingSpaces.isNotBlank()) {
+                        add(StationFeatureBadge(Icons.Default.LocalParking, context.getString(R.string.station_badge_parking, st.parkingSpaces), true))
+                    }
                 }
 
                 if (badges.isNotEmpty()) {
@@ -309,22 +323,25 @@ fun StationInfoSheet(
 
                 val detailsBody: @Composable ColumnScope.() -> Unit = {
                     if (st.platforms.isNotEmpty()) {
-                        StationMetaRow("Nástupištia", st.platforms.joinToString(", "))
+                        StationMetaRow(stringResource(R.string.station_meta_platforms), st.platforms.joinToString(", "))
                     }
                     if (st.stepFreeAccess.isNotBlank()) {
-                        StationMetaRow("Prístup bez schodov", st.stepFreeAccess)
+                        StationMetaRow(stringResource(R.string.station_meta_step_free), st.stepFreeAccess)
                     }
                     if (st.accessNote.isNotBlank()) {
-                        StationMetaRow("Prístupnosť (PRM)", st.accessNote)
+                        StationMetaRow(stringResource(R.string.station_meta_prm), st.accessNote)
                     }
                     if (st.assistanceContact.isNotBlank()) {
-                        StationMetaRow("Pomoc pri nástupe", st.assistanceContact)
+                        StationMetaRow(stringResource(R.string.station_meta_assistance), st.assistanceContact)
                     }
                 }
 
                 if (st.platforms.isNotEmpty() || st.stepFreeAccess.isNotBlank() || st.accessNote.isNotBlank() || st.assistanceContact.isNotBlank()) {
                     if (isOneUi) {
-                        OneUiFocusBlock(header = "Údaje ŽSR (uložené offline)", content = detailsBody)
+                        OneUiFocusBlock(
+                            header = stringResource(R.string.station_meta_zsr_offline_header),
+                            content = detailsBody
+                        )
                     } else {
                         OutlinedCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
@@ -337,13 +354,13 @@ fun StationInfoSheet(
                 }
             } else if (zsrId == null) {
                 Text(
-                    "Zahraničná stanica (UIC ${stop.id}) – podrobnosti ŽSR sú dostupné len pre stanice na Slovensku.",
+                    stringResource(R.string.station_foreign_fallback, stop.id),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 Text(
-                    "Detail zo ŽSR sa nepodarilo načítať (si offline). Navigácia a offline odchody fungujú aj bez internetu.",
+                    stringResource(R.string.station_offline_fallback),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

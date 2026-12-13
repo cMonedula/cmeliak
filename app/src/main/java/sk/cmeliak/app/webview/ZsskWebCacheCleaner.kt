@@ -52,9 +52,8 @@ object ZsskWebCacheCleaner {
         return (before - after).coerceAtLeast(0L)
     }
 
-    fun formatBytesSk(bytes: Long): String {
+    fun formatBytesSk(bytes: Long, locale: Locale = Locale.getDefault()): String {
         val safe = bytes.coerceAtLeast(0L)
-        val locale = Locale.forLanguageTag("sk-SK")
         return when {
             safe < 1024L -> "$safe B"
             safe < 1024L * 1024L -> String.format(locale, "%.0f KB", safe / 1024.0)

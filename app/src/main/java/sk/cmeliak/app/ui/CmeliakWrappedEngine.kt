@@ -1,5 +1,8 @@
 package sk.cmeliak.app.ui
 
+import android.content.Context
+import androidx.annotation.StringRes
+import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsGraph
 import sk.cmeliak.app.gtfs.haversineMeters
 import sk.cmeliak.app.gtfs.normalizeSk
@@ -109,11 +112,41 @@ data class RecordDayStat(
     val distanceKm: Int
 )
 
-enum class TimeOfDayBucket(val label: String, val personaLabel: String) {
-    MORNING("Ráno (5–11)", "Ranné vtáča"),
-    DAY("Deň (11–17)", "Denný cestovateľ"),
-    EVENING("Večer (17–22)", "Večerný jazdec"),
-    NIGHT("Noc (22–5)", "Nočná sova")
+enum class TimeOfDayBucket(
+    val label: String,
+    val personaLabel: String,
+    @StringRes val labelRes: Int,
+    @StringRes val shortLabelRes: Int,
+    @StringRes val personaLabelRes: Int
+) {
+    MORNING(
+        "Ráno (5–11)",
+        "Ranné vtáča",
+        R.string.wrapped_tod_morning,
+        R.string.wrapped_tod_morning_short,
+        R.string.wrapped_persona_morning
+    ),
+    DAY(
+        "Deň (11–17)",
+        "Denný cestovateľ",
+        R.string.wrapped_tod_day,
+        R.string.wrapped_tod_day_short,
+        R.string.wrapped_persona_day
+    ),
+    EVENING(
+        "Večer (17–22)",
+        "Večerný jazdec",
+        R.string.wrapped_tod_evening,
+        R.string.wrapped_tod_evening_short,
+        R.string.wrapped_persona_evening
+    ),
+    NIGHT(
+        "Noc (22–5)",
+        "Nočná sova",
+        R.string.wrapped_tod_night,
+        R.string.wrapped_tod_night_short,
+        R.string.wrapped_persona_night
+    )
 }
 
 data class TimeOfDayStat(
@@ -204,6 +237,139 @@ fun formatWrappedDurationSk(minutes: Int): String {
     val hours = safeMin / 60
     val remMin = safeMin % 60
     return if (remMin == 0) "$hours h" else "$hours h $remMin min"
+}
+
+fun formatWrappedDuration(context: Context, minutes: Int): String {
+    val safeMin = minutes.coerceAtLeast(0)
+    if (safeMin < 60) return context.getString(R.string.wrapped_duration_m, safeMin)
+    val hours = safeMin / 60
+    val remMin = safeMin % 60
+    return if (remMin == 0) {
+        context.getString(R.string.wrapped_duration_h, hours)
+    } else {
+        context.getString(R.string.wrapped_duration_hm, hours, remMin)
+    }
+}
+
+data class WrappedStrings(
+    val weekdays: List<Triple<DayOfWeek, String, String>>,
+    val months: Map<Month, Pair<String, String>>,
+    val countries: Map<String, String>,
+    val firstClassLabel: String,
+    val secondClassLabel: String
+) {
+    fun localizeCountry(raw: String): String = countries[raw] ?: raw
+
+    fun localizeClass(raw: String): String = when (raw) {
+        "1. trieda" -> firstClassLabel
+        "2. trieda" -> secondClassLabel
+        else -> raw
+    }
+
+    companion object {
+        val SK = WrappedStrings(
+            weekdays = listOf(
+                Triple(DayOfWeek.MONDAY, "Po", "Pondelok"),
+                Triple(DayOfWeek.TUESDAY, "Ut", "Utorok"),
+                Triple(DayOfWeek.WEDNESDAY, "St", "Streda"),
+                Triple(DayOfWeek.THURSDAY, "Št", "Štvrtok"),
+                Triple(DayOfWeek.FRIDAY, "Pi", "Piatok"),
+                Triple(DayOfWeek.SATURDAY, "So", "Sobota"),
+                Triple(DayOfWeek.SUNDAY, "Ne", "Nedeľa")
+            ),
+            months = mapOf(
+                Month.JANUARY to ("Jan" to "Január"),
+                Month.FEBRUARY to ("Feb" to "Február"),
+                Month.MARCH to ("Mar" to "Marec"),
+                Month.APRIL to ("Apr" to "Apríl"),
+                Month.MAY to ("Máj" to "Máj"),
+                Month.JUNE to ("Jún" to "Jún"),
+                Month.JULY to ("Júl" to "Júl"),
+                Month.AUGUST to ("Aug" to "August"),
+                Month.SEPTEMBER to ("Sep" to "September"),
+                Month.OCTOBER to ("Okt" to "Október"),
+                Month.NOVEMBER to ("Nov" to "November"),
+                Month.DECEMBER to ("Dec" to "December")
+            ),
+            countries = emptyMap(),
+            firstClassLabel = "1. trieda",
+            secondClassLabel = "2. trieda"
+        )
+
+        val EN = WrappedStrings(
+            weekdays = listOf(
+                Triple(DayOfWeek.MONDAY, "Mon", "Monday"),
+                Triple(DayOfWeek.TUESDAY, "Tue", "Tuesday"),
+                Triple(DayOfWeek.WEDNESDAY, "Wed", "Wednesday"),
+                Triple(DayOfWeek.THURSDAY, "Thu", "Thursday"),
+                Triple(DayOfWeek.FRIDAY, "Fri", "Friday"),
+                Triple(DayOfWeek.SATURDAY, "Sat", "Saturday"),
+                Triple(DayOfWeek.SUNDAY, "Sun", "Sunday")
+            ),
+            months = mapOf(
+                Month.JANUARY to ("Jan" to "January"),
+                Month.FEBRUARY to ("Feb" to "February"),
+                Month.MARCH to ("Mar" to "March"),
+                Month.APRIL to ("Apr" to "April"),
+                Month.MAY to ("May" to "May"),
+                Month.JUNE to ("Jun" to "June"),
+                Month.JULY to ("Jul" to "July"),
+                Month.AUGUST to ("Aug" to "August"),
+                Month.SEPTEMBER to ("Sep" to "September"),
+                Month.OCTOBER to ("Oct" to "October"),
+                Month.NOVEMBER to ("Nov" to "November"),
+                Month.DECEMBER to ("Dec" to "December")
+            ),
+            countries = mapOf(
+                "Slovensko" to "Slovakia",
+                "Česko" to "Czechia",
+                "Rakúsko" to "Austria",
+                "Maďarsko" to "Hungary",
+                "Poľsko" to "Poland",
+                "Ukrajina" to "Ukraine",
+                "Nemecko" to "Germany"
+            ),
+            firstClassLabel = "1st class",
+            secondClassLabel = "2nd class"
+        )
+
+        fun fromContext(context: Context): WrappedStrings = WrappedStrings(
+            weekdays = listOf(
+                Triple(DayOfWeek.MONDAY, context.getString(R.string.day_short_mon), context.getString(R.string.wrapped_day_full_mon)),
+                Triple(DayOfWeek.TUESDAY, context.getString(R.string.day_short_tue), context.getString(R.string.wrapped_day_full_tue)),
+                Triple(DayOfWeek.WEDNESDAY, context.getString(R.string.day_short_wed), context.getString(R.string.wrapped_day_full_wed)),
+                Triple(DayOfWeek.THURSDAY, context.getString(R.string.day_short_thu), context.getString(R.string.wrapped_day_full_thu)),
+                Triple(DayOfWeek.FRIDAY, context.getString(R.string.day_short_fri), context.getString(R.string.wrapped_day_full_fri)),
+                Triple(DayOfWeek.SATURDAY, context.getString(R.string.day_short_sat), context.getString(R.string.wrapped_day_full_sat)),
+                Triple(DayOfWeek.SUNDAY, context.getString(R.string.day_short_sun), context.getString(R.string.wrapped_day_full_sun))
+            ),
+            months = mapOf(
+                Month.JANUARY to (context.getString(R.string.wrapped_month_short_1) to context.getString(R.string.wrapped_month_full_1)),
+                Month.FEBRUARY to (context.getString(R.string.wrapped_month_short_2) to context.getString(R.string.wrapped_month_full_2)),
+                Month.MARCH to (context.getString(R.string.wrapped_month_short_3) to context.getString(R.string.wrapped_month_full_3)),
+                Month.APRIL to (context.getString(R.string.wrapped_month_short_4) to context.getString(R.string.wrapped_month_full_4)),
+                Month.MAY to (context.getString(R.string.wrapped_month_short_5) to context.getString(R.string.wrapped_month_full_5)),
+                Month.JUNE to (context.getString(R.string.wrapped_month_short_6) to context.getString(R.string.wrapped_month_full_6)),
+                Month.JULY to (context.getString(R.string.wrapped_month_short_7) to context.getString(R.string.wrapped_month_full_7)),
+                Month.AUGUST to (context.getString(R.string.wrapped_month_short_8) to context.getString(R.string.wrapped_month_full_8)),
+                Month.SEPTEMBER to (context.getString(R.string.wrapped_month_short_9) to context.getString(R.string.wrapped_month_full_9)),
+                Month.OCTOBER to (context.getString(R.string.wrapped_month_short_10) to context.getString(R.string.wrapped_month_full_10)),
+                Month.NOVEMBER to (context.getString(R.string.wrapped_month_short_11) to context.getString(R.string.wrapped_month_full_11)),
+                Month.DECEMBER to (context.getString(R.string.wrapped_month_short_12) to context.getString(R.string.wrapped_month_full_12))
+            ),
+            countries = mapOf(
+                "Slovensko" to context.getString(R.string.wrapped_country_sk),
+                "Česko" to context.getString(R.string.wrapped_country_cz),
+                "Rakúsko" to context.getString(R.string.wrapped_country_at),
+                "Maďarsko" to context.getString(R.string.wrapped_country_hu),
+                "Poľsko" to context.getString(R.string.wrapped_country_pl),
+                "Ukrajina" to context.getString(R.string.wrapped_country_ua),
+                "Nemecko" to context.getString(R.string.wrapped_country_de)
+            ),
+            firstClassLabel = context.getString(R.string.wrapped_class_first),
+            secondClassLabel = context.getString(R.string.wrapped_class_second)
+        )
+    }
 }
 
 object CmeliakWrappedEngine {
@@ -409,7 +575,8 @@ object CmeliakWrappedEngine {
         period: WrappedPeriod,
         personalEvents: List<PersonalStatEvent> = emptyList(),
         nowMs: Long = System.currentTimeMillis(),
-        neighborCountries: List<CountryPolygon> = emptyList()
+        neighborCountries: List<CountryPolygon> = emptyList(),
+        strings: WrappedStrings = WrappedStrings.SK
     ): CmeliakWrappedStats {
         val travelTicketsWithDate = tickets.mapNotNull { ticket ->
             if (ticket.isSeatReservation) return@mapNotNull null
@@ -805,7 +972,7 @@ object CmeliakWrappedEngine {
             null
         }
 
-        val weekdayStats = WEEKDAY_LABELS.map { (dow, shortLbl, fullLbl) ->
+        val weekdayStats = strings.weekdays.map { (dow, shortLbl, fullLbl) ->
             WeekdayTravelStat(
                 dayOfWeek = dow,
                 shortLabel = shortLbl,
@@ -823,7 +990,7 @@ object CmeliakWrappedEngine {
             var cursor = startYm
             while (!cursor.isAfter(endYm)) {
                 val (cnt, km) = monthCounts[cursor] ?: (0 to 0)
-                val (shortM, fullM) = MONTH_LABELS_SK[cursor.month] ?: (cursor.month.name.take(3) to cursor.month.name)
+                val (shortM, fullM) = strings.months[cursor.month] ?: (cursor.month.name.take(3) to cursor.month.name)
                 add(
                     MonthlyTravelStat(
                         yearMonth = cursor,
@@ -875,7 +1042,7 @@ object CmeliakWrappedEngine {
             .map { RankedStatItem(it.key, it.value) }
         val travelClasses = classCounts.entries
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-            .map { RankedStatItem(it.key, it.value) }
+            .map { RankedStatItem(strings.localizeClass(it.key), it.value) }
 
         val avgKm = if (journeyUnits.isNotEmpty()) {
             (totalKm.toDouble() / journeyUnits.size).roundToInt()
@@ -885,8 +1052,12 @@ object CmeliakWrappedEngine {
         } else null
 
         val sortedCountries = buildList {
-            if ("Slovensko" in visitedCountrySet) add("Slovensko")
-            visitedCountrySet.filter { it != "Slovensko" }.sorted().forEach { add(it) }
+            if ("Slovensko" in visitedCountrySet) add(strings.localizeCountry("Slovensko"))
+            visitedCountrySet
+                .filter { it != "Slovensko" }
+                .map { strings.localizeCountry(it) }
+                .sorted()
+                .forEach { add(it) }
         }
 
         val personalSummary = PersonalStatsLogic.summarize(

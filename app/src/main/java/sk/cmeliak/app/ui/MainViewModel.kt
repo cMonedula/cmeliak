@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import sk.cmeliak.app.R
 import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.*
 import sk.cmeliak.app.system.AppShortcutsManager
@@ -149,6 +150,7 @@ data class MainUiState(
     val showHeaderZsskButton: Boolean = true,
     val showWebShopTab: Boolean = true,
     val showPerLegAlarmButtons: Boolean = true,
+    val showStationNavigationButtons: Boolean = true,
     val zsskAccountStatus: ZsskAccountStatus = ZsskAccountStatus(),
     val zsskTicketPrefs: ZsskTicketPreferences = ZsskTicketPreferences(),
     val webShopPrefill: ZsskShopPrefillPayload? = null,
@@ -212,7 +214,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 refreshTicketsAndGroups()
                 if (recovered.isNotEmpty()) {
                     _snackbarEvents.tryEmit(
-                        "Automaticky dočítané čakajúce lístky (${recovered.size})."
+                        app.getString(R.string.vm_pending_auto_recovered, recovered.size)
                     )
                 }
             }
@@ -233,6 +235,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val showHeaderZssk = AppUiStyle.isShowHeaderZsskButton(app)
             val showWebShop = AppUiStyle.isShowWebShopTab(app)
             val showPerLegAlarm = AppUiStyle.isShowPerLegAlarmButtons(app)
+            val showStationNav = AppUiStyle.isShowStationNavigationButtons(app)
             val blockMobileAutoGtfs = gtfsRepo.isBlockAutoUpdateOnMobileData()
             val personalStatsOn = PersonalStatsStore.isEnabled(app)
             val personalEvents = withContext(Dispatchers.IO) { PersonalStatsStore.loadEvents(app) }
@@ -254,6 +257,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     showHeaderZsskButton = showHeaderZssk,
                     showWebShopTab = showWebShop,
                     showPerLegAlarmButtons = showPerLegAlarm,
+                    showStationNavigationButtons = showStationNav,
                     blockAutoGtfsUpdateOnMobileData = blockMobileAutoGtfs,
                     personalStatsEnabled = personalStatsOn,
                     personalStatsEvents = personalEvents
@@ -330,9 +334,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _uiState.update {
                     it.copy(
                         isLoadingGtfs = false,
-                        feedInfoText = skSet.formatFeedInfoText(updatedJustNow = false),
+                        feedInfoText = skSet.formatFeedInfoText(app, updatedJustNow = false),
                         czechRailEnabled = true,
-                        czechFeedInfoText = "Načítavam český grafikon…",
+                        czechFeedInfoText = app.getString(R.string.vm_cz_loading),
                         origin = null,
                         destination = null,
                         quickRoutes = displayedQuickRoutes(),
@@ -356,9 +360,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _uiState.update {
                 it.copy(
                     isLoadingGtfs = false,
-                    feedInfoText = loadedSet.formatFeedInfoText(updatedJustNow = false),
+                    feedInfoText = loadedSet.formatFeedInfoText(app, updatedJustNow = false),
                     czechRailEnabled = czEnabled,
-                    czechFeedInfoText = loadedSet.formatCzechFeedInfoText(czEnabled),
+                    czechFeedInfoText = loadedSet.formatCzechFeedInfoText(app, czEnabled),
                     origin = it.origin.takeIf { o -> twoStageCz && o != null },
                     destination = it.destination.takeIf { d -> twoStageCz && d != null },
                     quickRoutes = displayedQuickRoutes(),
@@ -512,7 +516,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         runSearch()
-        _snackbarEvents.tryEmit("Predvolené možnosti vyhľadávania obnovené.")
+        _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_search_filters_reset))
     }
 
     fun toggleDirectOnly() {
@@ -631,7 +635,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             stationHistoryStore.clear()
             _uiState.update { it.copy(recentStops = emptyList()) }
         }
-        _snackbarEvents.tryEmit("História hľadaných staníc vymazaná.")
+        _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_search_history_cleared))
     }
 
     fun openFavoriteRouteByIds(originId: String, destId: String) {
@@ -674,7 +678,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         runSearch()
         _snackbarEvents.tryEmit(
-            "Spiatočné: ${journey.destination.name} → ${journey.origin.name} od ${formatGtfsTime(wrappedSec)}"
+            getApplication<Application>().getString(
+                R.string.vm_search_return_snackbar,
+                journey.destination.name,
+                journey.origin.name,
+                formatGtfsTime(wrappedSec)
+            )
         )
     }
 
@@ -699,7 +708,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     (it.first.id == d.id && it.second.id == o.id)
             }
         ) {
-            _snackbarEvents.tryEmit("Trasa ${o.name} ↔ ${d.name} už je v obľúbených.")
+            _snackbarEvents.tryEmit(
+                getApplication<Application>().getString(R.string.vm_fav_already_added, o.name, d.name)
+            )
             return
         }
         val updated = listOf(o to d) + rawQuickRoutes
@@ -710,7 +721,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             CmeliakTicketWidget.refreshAll(getApplication())
             AppShortcutsManager.refresh(getApplication(), _uiState.value.tickets, displayedQuickRoutes())
         }
-        _snackbarEvents.tryEmit("Trasa ${o.name} → ${d.name} pridaná medzi obľúbené.")
+        _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_fav_added, o.name, d.name))
     }
 
     fun removeFavoriteRoute(pair: Pair<Stop, Stop>) {
@@ -818,7 +829,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val g = graph ?: return
         val coords = readLastKnownCoordsSilent(context)
         if (coords == null) {
-            _snackbarEvents.tryEmit("Poloha zatiaľ nie je k dispozícii – zapni GPS a skús znova.")
+            _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_gps_unavailable))
             return
         }
         lastKnownCoords = coords
@@ -832,7 +843,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     else -> withFavs.copy(destination = nearest.first)
                 }
             }
-            _snackbarEvents.tryEmit("Najbližšia stanica: ${nearest.first.name} (${nearest.second} m)")
+            _snackbarEvents.tryEmit(
+                getApplication<Application>().getString(
+                    R.string.vm_nearest_station,
+                    nearest.first.name,
+                    nearest.second
+                )
+            )
             runSearch()
         }
     }
@@ -870,7 +887,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (notificationPosted || ActiveTripService.isRunning) {
             val savedSpec = ActiveTripStateStore.load(app)
             if (savedSpec != null) {
-                val restoredSnap = ActiveTripService.buildSnapshot(savedSpec, nowMs)
+                val restoredSnap = ActiveTripService.buildSnapshot(savedSpec, nowMs, app)
                 _uiState.update {
                     it.copy(
                         pinnedTripLabel = restoredSnap.label,
@@ -883,7 +900,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 _uiState.update {
                     it.copy(
-                        pinnedTripLabel = it.pinnedTripLabel ?: "Aktívna živá notifikácia",
+                        pinnedTripLabel = it.pinnedTripLabel ?: app.getString(R.string.vm_nowbar_active_fallback),
                         canAdjustNowBarDelay = false
                     )
                 }
@@ -924,7 +941,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 activeTripSnapshot = optimisticSnap
             )
         }
-        _snackbarEvents.tryEmit("Cesta pripnutá do živých notifikácií (Now Bar)")
+        _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_nowbar_journey_pinned))
     }
 
     fun pinTicket(context: Context, ticket: StoredTicket) {
@@ -933,13 +950,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pinTickets(context: Context, tickets: List<StoredTicket>) {
         if (tickets.isEmpty()) return
+        val app = getApplication<Application>()
         ActiveTripService.startForParsedTickets(context, tickets, graphForTickets(tickets))
         val first = tickets.first()
         val last = tickets.last()
         val label = if (tickets.size == 1) {
             "${first.title} (${first.validFromDisplay})"
         } else {
-            "${first.origin} → ${last.destination} (${tickets.size} lístky)"
+            val countStr = app.resources.getQuantityString(R.plurals.common_ticket_count, tickets.size, tickets.size)
+            "${first.origin} → ${last.destination} ($countStr)"
         }
         val depMs = first.departureEpochMillis
         val canAdjust = LiveTripTimeline.shouldShowDelayControls(depMs, System.currentTimeMillis())
@@ -962,18 +981,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         val msg = if (tickets.size == 1) {
-            "Lístok „${first.title}“ pripnutý do Now Bar"
+            app.getString(R.string.vm_nowbar_ticket_pinned, first.title)
         } else {
-            "Trasa „${first.origin} → ${last.destination}“ pripnutá do Now Bar"
+            app.getString(R.string.vm_nowbar_route_pinned, first.origin, last.destination)
         }
         _snackbarEvents.tryEmit(msg)
     }
 
     fun pinTripGroup(context: Context, resolved: ResolvedTripGroup) {
+        val app = getApplication<Application>()
         ActiveTripService.startForTripGroup(context, resolved, graphForTickets(resolved.tickets))
         val firstDepMs = resolved.tickets.firstOrNull()?.departureEpochMillis ?: 0L
         val canAdjust = LiveTripTimeline.shouldShowDelayControls(firstDepMs, System.currentTimeMillis())
-        val label = "${resolved.combinedTitle} (${resolved.tickets.size} lístky)"
+        val groupTitle = resolved.combinedTitle(app)
+        val countStr = app.resources.getQuantityString(R.plurals.common_ticket_count, resolved.tickets.size, resolved.tickets.size)
+        val label = "$groupTitle ($countStr)"
         val optimisticSnap = ActiveTripSnapshot(
             label = label,
             firstTrainStartEpochMs = firstDepMs,
@@ -992,11 +1014,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 activeTripSnapshot = optimisticSnap
             )
         }
-        _snackbarEvents.tryEmit("Zlúčená trasa „${resolved.combinedTitle}“ pripnutá do Now Bar")
+        _snackbarEvents.tryEmit(app.getString(R.string.vm_nowbar_group_pinned, groupTitle))
     }
 
     fun createTripGroup(ticketIds: List<String>) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             val created = ticketRepo.createTripGroup(ticketIds)
             if (created != null) {
                 refreshTicketsAndGroups()
@@ -1006,9 +1029,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     .orEmpty()
                 val overlapResult = withContext(Dispatchers.Default) {
                     val ticketGraph = graphForTickets(mergedTickets)
-                    val overlap = RouteOverrideEngine.detectOverlap(mergedTickets, ticketGraph)
+                    val overlap = RouteOverrideEngine.detectOverlap(mergedTickets, ticketGraph, app)
                     if (overlap != null && mergedTickets.size >= 2) {
-                        overlap to ItineraryBuilder.fromTickets(mergedTickets, ticketGraph)
+                        overlap to ItineraryBuilder.fromTickets(mergedTickets, ticketGraph, context = app)
                     } else null
                 }
                 if (overlapResult != null) {
@@ -1025,7 +1048,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 } else {
-                    _snackbarEvents.tryEmit("Lístky boli zlúčené do jednej trasy!")
+                    _snackbarEvents.tryEmit(app.getString(R.string.vm_tickets_merged))
                 }
             }
         }
@@ -1036,22 +1059,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun buildItineraryForTickets(tickets: List<StoredTicket>): Pair<ItineraryModel, ItineraryModel> {
+        val app = getApplication<Application>()
         val ticketGraph = graphForTickets(tickets)
-        val base = ItineraryBuilder.fromTickets(tickets, ticketGraph)
+        val base = ItineraryBuilder.fromTickets(tickets, ticketGraph, context = app)
         val key = RouteOverrideStore.routeKeyForTickets(tickets)
         val override = routeOverrideStore.load(key)
-        val applied = RouteOverrideEngine.applyOverrides(base, override, ticketGraph)
+        val applied = RouteOverrideEngine.applyOverrides(base, override, ticketGraph, app)
         return base to applied
     }
 
     fun saveRouteOverride(override: TripRouteOverride) {
         routeOverrideStore.save(override)
-        _snackbarEvents.tryEmit("Upravená trasa uložená (pôvodný lístok ostal nezmenený).")
+        _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_route_override_saved))
     }
 
     fun clearRouteOverride(routeKey: String) {
         routeOverrideStore.clear(routeKey)
-        _snackbarEvents.tryEmit("Obnovená pôvodná trasa podľa lístka.")
+        _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_route_override_cleared))
     }
 
     /**
@@ -1081,10 +1105,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (origStop != null && destStop != null) {
             runSearch()
             _snackbarEvents.tryEmit(
-                "Hľadám iný prípoj: ${origStop.name} → ${destStop.name} od ${formatGtfsTime(zdt.toLocalTime().toSecondOfDay())}"
+                getApplication<Application>().getString(
+                    R.string.vm_alt_searching,
+                    origStop.name,
+                    destStop.name,
+                    formatGtfsTime(zdt.toLocalTime().toSecondOfDay())
+                )
             )
         } else {
-            _snackbarEvents.tryEmit("Vyber prosím stanice pre náhradný prípoj ($originName → $destName).")
+            _snackbarEvents.tryEmit(
+                getApplication<Application>().getString(R.string.vm_alt_pick_stations, originName, destName)
+            )
         }
     }
 
@@ -1092,7 +1123,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             ticketRepo.dissolveTripGroup(groupId)
             refreshTicketsAndGroups()
-            _snackbarEvents.tryEmit("Trasa rozdelená späť na samostatné lístky.")
+            _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_route_split))
         }
     }
 
@@ -1144,7 +1175,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             )
         }
-        _snackbarEvents.tryEmit("Vylepšená demo Now Bar notifikácia spustená – zamkni displej!")
+        _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_demo_started))
     }
 
     suspend fun loadZsskCredentialsOnDemand(): ZsskCredentials = withContext(Dispatchers.IO) {
@@ -1163,7 +1194,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 )
             }
-            _snackbarEvents.tryEmit("Prihlasovacie údaje ZSSK boli šifrovane uložené.")
+            _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_creds_saved))
         }
     }
 
@@ -1171,17 +1202,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { credentialStore.clear() }
             _uiState.update { it.copy(zsskAccountStatus = ZsskAccountStatus()) }
-            _snackbarEvents.tryEmit("Uložené prihlasovacie údaje ZSSK boli vymazané.")
+            _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_creds_cleared))
         }
     }
 
     fun clearWebShopCache() {
         viewModelScope.launch {
-            val freed = ZsskWebCacheCleaner.clearWebViewHttpCache(getApplication())
+            val app = getApplication<Application>()
+            val freed = ZsskWebCacheCleaner.clearWebViewHttpCache(app)
             val msg = if (freed > 0L) {
-                "Cache e-shopu vyčistená (uvoľnených ${ZsskWebCacheCleaner.formatBytesSk(freed)}). Prihlásenie ostalo zachované."
+                app.getString(R.string.vm_cache_cleared_bytes, ZsskWebCacheCleaner.formatBytesSk(freed))
             } else {
-                "Cache e-shopu vyčistená. Prihlásenie ostalo zachované."
+                app.getString(R.string.vm_cache_cleared)
             }
             _snackbarEvents.tryEmit(msg)
         }
@@ -1194,6 +1226,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun importTicketsFromUris(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
+            val app = getApplication<Application>()
             val allOutcomes = ArrayList<TicketImportOutcome>()
             val cardBatches = ArrayList<ImportedRailCardBatch>()
             var savedPending = false
@@ -1203,7 +1236,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     cardBatches.add(cardBatch)
                     continue
                 }
-                val res = ticketRepo.importFromUriDetailed(u, source = "Importovaný súbor")
+                val res = ticketRepo.importFromUriDetailed(u, source = app.getString(R.string.vm_import_source_file))
                 allOutcomes.addAll(res.outcomes)
                 if (res.savedPendingFile != null) savedPending = true
             }
@@ -1220,12 +1253,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _snackbarEvents.tryEmit(formatImportSummary(allOutcomes, fromShop = false))
                 }
                 savedPending -> {
-                    _snackbarEvents.tryEmit(
-                        "Kód lístka sa zatiaľ nepodarilo prečítať. Súbor ostal v dočasnom úložisku na opätovné spracovanie."
-                    )
+                    _snackbarEvents.tryEmit(app.getString(R.string.vm_import_pending_saved))
                 }
                 else -> {
-                    _snackbarEvents.tryEmit("V súbore sa nepodarilo nájsť platný kód lístka (Aztec / QR).")
+                    _snackbarEvents.tryEmit(app.getString(R.string.vm_import_no_code))
                 }
             }
         }
@@ -1233,19 +1264,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun formatImportedRailCardSummary(batches: List<ImportedRailCardBatch>): String? {
         if (batches.isEmpty()) return null
+        val app = getApplication<Application>()
         if (batches.size == 1) {
             val b = batches.first()
-            val passVerb = if (b.passUpdated) "aktualizovaný" else "uložený"
-            val acctPart = b.accountCard?.let { " aj ZSSK konto ${it.cardNumber}" }.orEmpty()
-            return "Preukaz ${b.passCard.cardNumber} $passVerb$acctPart."
+            val passVerb = app.getString(
+                if (b.passUpdated) R.string.vm_card_verb_updated else R.string.vm_card_verb_saved
+            )
+            val acctPart = b.accountCard?.let {
+                app.getString(R.string.vm_card_account_suffix, it.cardNumber)
+            }.orEmpty()
+            return app.getString(R.string.vm_card_imported_single, b.passCard.cardNumber, passVerb, acctPart)
         }
-        return "Načítané ${batches.size} zákaznícke preukazy."
+        val countStr = app.resources.getQuantityString(R.plurals.common_card_count, batches.size, batches.size)
+        return app.getString(R.string.vm_card_imported_multi, countStr)
     }
 
     fun exportBackupToUri(uri: Uri) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             val res = CmeliakBackupManager.exportToUri(
-                context = getApplication(),
+                context = app,
                 uri = uri,
                 ticketRepo = ticketRepo,
                 favoritesStore = favoritesStore,
@@ -1253,17 +1291,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 commuterTrainStore = commuterTrainStore
             )
             res.onSuccess { count ->
-                _snackbarEvents.tryEmit("Záloha uložená ($count lístkov, obľúbené trasy a nastavenia).")
+                val countStr = app.resources.getQuantityString(R.plurals.common_ticket_count, count, count)
+                _snackbarEvents.tryEmit(app.getString(R.string.vm_backup_saved, countStr))
             }.onFailure { err ->
-                _snackbarEvents.tryEmit("Export zálohy zlyhal: ${err.message ?: "neznáma chyba"}")
+                _snackbarEvents.tryEmit(
+                    app.getString(R.string.vm_backup_export_failed, err.message ?: app.getString(R.string.vm_backup_unknown_error))
+                )
             }
         }
     }
 
     fun importBackupFromUri(uri: Uri) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             val res = CmeliakBackupManager.importFromUri(
-                context = getApplication(),
+                context = app,
                 uri = uri,
                 ticketRepo = ticketRepo,
                 favoritesStore = favoritesStore,
@@ -1272,48 +1314,57 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             res.onSuccess { summary ->
                 refreshTicketsAndGroups()
-                val restoredCommuter = withContext(Dispatchers.IO) { commuterTrainStore.loadAll() }
+                val restoredCommuter = withContext(Dispatchers.IO) {
+                    val items = commuterTrainStore.loadAll()
+                    TripAlarmReceiver.syncCommuterAlarms(app)
+                    items
+                }
                 val g = graph
                 val favs = if (g != null) withContext(Dispatchers.IO) { favoritesStore.load(g) } else rawQuickRoutes
                 rawQuickRoutes = favs
-                val restoredPersonalOn = PersonalStatsStore.isEnabled(getApplication())
-                val restoredPersonalEvents = withContext(Dispatchers.IO) { PersonalStatsStore.loadEvents(getApplication()) }
+                val restoredPersonalOn = PersonalStatsStore.isEnabled(app)
+                val restoredPersonalEvents = withContext(Dispatchers.IO) { PersonalStatsStore.loadEvents(app) }
                 _uiState.update {
                     it.copy(
                         quickRoutes = displayedQuickRoutes(),
                         commuterTrains = restoredCommuter,
-                        discountProfile = ZsskDiscountProfile.load(getApplication()),
-                        autoPinNowBar = AutoNowBarScheduler.isEnabled(getApplication()),
-                        smartDelayGpsEnabled = SmartDelayPrefs.isEnabled(getApplication()),
-                        smartDelayAllowInPowerSave = SmartDelayPrefs.isAllowInPowerSave(getApplication()),
-                        smartDelayExactAlarmsEnabled = SmartDelayPrefs.isExactAlarmsEnabled(getApplication()),
-                        smartDelayExactInPowerSave = SmartDelayPrefs.isExactAlarmsInPowerSave(getApplication()),
-                        smartDelayMinConfidencePercent = SmartDelayPrefs.getMinConfidencePercent(getApplication()),
-                        smartDelayMinDelayMinutes = SmartDelayPrefs.getMinDelayMinutes(getApplication()),
-                        lockscreenPublicNowBar = LiveNotificationPrefs.isLockscreenPublic(getApplication()),
-                        showCarrierLinkInNowBar = LiveNotificationPrefs.isShowCarrierLink(getApplication()),
-                        showHeaderZsskButton = AppUiStyle.isShowHeaderZsskButton(getApplication()),
-                        showWebShopTab = AppUiStyle.isShowWebShopTab(getApplication()),
-                        showPerLegAlarmButtons = AppUiStyle.isShowPerLegAlarmButtons(getApplication()),
+                        discountProfile = ZsskDiscountProfile.load(app),
+                        autoPinNowBar = AutoNowBarScheduler.isEnabled(app),
+                        smartDelayGpsEnabled = SmartDelayPrefs.isEnabled(app),
+                        smartDelayAllowInPowerSave = SmartDelayPrefs.isAllowInPowerSave(app),
+                        smartDelayExactAlarmsEnabled = SmartDelayPrefs.isExactAlarmsEnabled(app),
+                        smartDelayExactInPowerSave = SmartDelayPrefs.isExactAlarmsInPowerSave(app),
+                        smartDelayMinConfidencePercent = SmartDelayPrefs.getMinConfidencePercent(app),
+                        smartDelayMinDelayMinutes = SmartDelayPrefs.getMinDelayMinutes(app),
+                        lockscreenPublicNowBar = LiveNotificationPrefs.isLockscreenPublic(app),
+                        showCarrierLinkInNowBar = LiveNotificationPrefs.isShowCarrierLink(app),
+                        showHeaderZsskButton = AppUiStyle.isShowHeaderZsskButton(app),
+                        showWebShopTab = AppUiStyle.isShowWebShopTab(app),
+                        showPerLegAlarmButtons = AppUiStyle.isShowPerLegAlarmButtons(app),
+                        showStationNavigationButtons = AppUiStyle.isShowStationNavigationButtons(app),
                         blockAutoGtfsUpdateOnMobileData = gtfsRepo.isBlockAutoUpdateOnMobileData(),
                         personalStatsEnabled = restoredPersonalOn,
                         personalStatsEvents = restoredPersonalEvents
                     )
                 }
-                CmeliakTicketWidget.refreshAll(getApplication())
-                _snackbarEvents.tryEmit(
-                    "Obnovené: +${summary.ticketsAdded} lístkov, +${summary.tripGroupsAdded} trás, +${summary.favoriteRoutesAdded} obľúbených."
-                )
+                CmeliakTicketWidget.refreshAll(app)
+                val ticketsStr = app.resources.getQuantityString(R.plurals.common_ticket_count, summary.ticketsAdded, summary.ticketsAdded)
+                val tripsStr = app.resources.getQuantityString(R.plurals.common_trip_count, summary.tripGroupsAdded, summary.tripGroupsAdded)
+                val routesStr = app.resources.getQuantityString(R.plurals.common_route_count, summary.favoriteRoutesAdded, summary.favoriteRoutesAdded)
+                _snackbarEvents.tryEmit(app.getString(R.string.vm_backup_restored, ticketsStr, tripsStr, routesStr))
             }.onFailure { err ->
-                _snackbarEvents.tryEmit("Import zálohy zlyhal: ${err.message ?: "neplatný súbor"}")
+                _snackbarEvents.tryEmit(
+                    app.getString(R.string.vm_backup_import_failed, err.message ?: app.getString(R.string.vm_backup_invalid_file))
+                )
             }
         }
     }
 
     suspend fun importDownloadedTicketBytes(bytes: ByteArray): Boolean {
+        val app = getApplication<Application>()
         val res = ticketRepo.importBytesDetailed(
             bytes = bytes,
-            source = "ZSSK e-shop",
+            source = app.getString(R.string.vm_import_source_shop),
             savePendingOnFailure = true
         )
         refreshTicketsAndGroups()
@@ -1322,9 +1373,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             true
         } else if (res.savedPendingFile != null) {
             val pendingId = res.savedPendingFile.id
-            _snackbarEvents.tryEmit(
-                "Lístok sa zatiaľ nepodarilo prečítať. Súbor ostal v dočasnom úložisku na opätovné spracovanie."
-            )
+            _snackbarEvents.tryEmit(app.getString(R.string.vm_import_pending_saved))
             viewModelScope.launch {
                 delay(2500L)
                 val retryRes = ticketRepo.retryPendingImport(pendingId)
@@ -1335,19 +1384,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             false
         } else {
-            _snackbarEvents.tryEmit("Stiahnutý súbor neobsahoval rozpoznateľný ZSSK Aztec kód.")
+            _snackbarEvents.tryEmit(app.getString(R.string.vm_import_shop_no_aztec))
             false
         }
     }
 
     fun retryPendingImport(pendingId: String) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             val res = ticketRepo.retryPendingImport(pendingId)
             refreshTicketsAndGroups()
             if (res.outcomes.isNotEmpty()) {
                 _snackbarEvents.tryEmit(formatImportSummary(res.outcomes, fromShop = false))
             } else {
-                _snackbarEvents.tryEmit("Lístok sa zatiaľ nepodarilo prečítať; môžeš ho otvoriť priamo alebo skúsiť neskôr.")
+                _snackbarEvents.tryEmit(app.getString(R.string.vm_import_retry_failed))
             }
         }
     }
@@ -1356,14 +1406,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             ticketRepo.discardPendingImport(pendingId)
             refreshTicketsAndGroups()
-            _snackbarEvents.tryEmit("Čakajúci súbor bol zahodený.")
+            _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_pending_discarded))
         }
     }
 
     fun openPendingImportExternally(context: Context, pendingId: String) {
+        val app = getApplication<Application>()
         val pair = ticketRepo.getPendingImportFile(pendingId)
         if (pair == null) {
-            _snackbarEvents.tryEmit("Dočasný súbor už neexistuje.")
+            _snackbarEvents.tryEmit(app.getString(R.string.vm_pending_missing))
             viewModelScope.launch { refreshTicketsAndGroups() }
             return
         }
@@ -1378,17 +1429,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 setDataAndType(uri, meta.mimeType)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(viewIntent, "Otvoriť stiahnutý lístok"))
+            context.startActivity(Intent.createChooser(viewIntent, app.getString(R.string.vm_open_downloaded_ticket)))
         }.onFailure {
-            _snackbarEvents.tryEmit("Nepodarilo sa otvoriť súbor v externej aplikácii.")
+            _snackbarEvents.tryEmit(app.getString(R.string.vm_open_external_failed))
         }
     }
 
     private fun formatImportSummary(outcomes: List<TicketImportOutcome>, fromShop: Boolean): String {
+        val app = getApplication<Application>()
         if (outcomes.size == 1) {
             val outcome = outcomes.first()
             val t = outcome.ticket
-            val tc = t.documentNumber.takeIf { it.isNotBlank() }?.let { "TČ $it" } ?: "„${t.title}“"
+            val tc = t.documentNumber.takeIf { it.isNotBlank() }?.let {
+                app.getString(R.string.vm_tc_prefix, it)
+            } ?: "„${t.title}“"
             return when (outcome.action) {
                 TicketImportAction.ADDED -> if (t.isSeatReservation) {
                     val isUnpaired = SeatReservationMatcher.isUnpairedSeatReservation(
@@ -1397,40 +1451,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         groups = _uiState.value.tripGroups.map { it.group }
                     )
                     if (isUnpaired) {
-                        "Miestenka „${t.title}“ uložená – zatiaľ bez priradeného cestovného lístka."
+                        app.getString(R.string.vm_import_seat_unpaired, t.title)
                     } else {
-                        "Miestenka „${t.title}“ uložená a spárovaná s cestovným lístkom."
+                        app.getString(R.string.vm_import_seat_paired, t.title)
                     }
                 } else if (fromShop) {
-                    "Lístok „${t.title}“ automaticky naparsovaný z e-shopu."
+                    app.getString(R.string.vm_import_shop_added, t.title)
                 } else {
-                    "Lístok „${t.title}“ naparsovaný a uložený offline."
+                    app.getString(R.string.vm_import_file_added, t.title)
                 }
                 TicketImportAction.AZTEC_REGENERATED ->
-                    "Lístok $tc už v appke existuje: Aztec kód bol pregenerovaný."
+                    app.getString(R.string.vm_import_aztec_regen, tc)
                 TicketImportAction.UPDATED_WITH_DIFFS ->
-                    "Lístok $tc aktualizovaný (${outcome.changedFields.joinToString(", ")})."
+                    app.getString(R.string.vm_import_updated_fields, tc, outcome.changedFields.joinToString(", "))
                 TicketImportAction.UNCHANGED_VERIFIED ->
-                    "Lístok $tc už v appke existuje: bez rozdielov, Aztec kód overený."
+                    app.getString(R.string.vm_import_unchanged, tc)
             }
         }
         val addedCount = outcomes.count { it.action == TicketImportAction.ADDED }
         val updatedCount = outcomes.size - addedCount
+        val countStr = app.resources.getQuantityString(R.plurals.common_ticket_count, outcomes.size, outcomes.size)
         return when {
             addedCount > 0 && updatedCount > 0 ->
-                "Pridané $addedCount nové lístky a pregenerované/overené $updatedCount existujúce."
-            updatedCount > 0 ->
-                "Pregenerovaných/overených $updatedCount existujúcich lístkov podľa TČ."
+                app.getString(R.string.vm_import_multi_mixed, addedCount, updatedCount)
+            updatedCount > 0 -> {
+                val upStr = app.resources.getQuantityString(R.plurals.common_ticket_count, updatedCount, updatedCount)
+                app.getString(R.string.vm_import_multi_updated, upStr)
+            }
             fromShop ->
-                "Automaticky naparsované ${outcomes.size} lístky z e-shopu."
+                app.getString(R.string.vm_import_multi_shop, countStr)
             else ->
-                "Načítané ${outcomes.size} lístky: ${outcomes.take(3).joinToString(", ") { it.ticket.title }}"
+                app.getString(R.string.vm_import_multi_file, countStr, outcomes.take(3).joinToString(", ") { it.ticket.title })
         }
     }
 
     fun updateGtfsFromZsr() {
         if (_uiState.value.isUpdatingGtfs) return
         viewModelScope.launch {
+            val app = getApplication<Application>()
             _uiState.update { it.copy(isUpdatingGtfs = true) }
             val result = gtfsRepo.updateFromZsrOfficial(origin = GtfsUpdateOrigin.MANUAL)
             result.onSuccess { res ->
@@ -1442,38 +1500,41 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _uiState.update {
                     it.copy(
                         isUpdatingGtfs = false,
-                        feedInfoText = res.timetableSet.formatFeedInfoText(updatedJustNow = true),
-                        czechFeedInfoText = res.timetableSet.formatCzechFeedInfoText(gtfsRepo.isCzechRailEnabled()),
+                        feedInfoText = res.timetableSet.formatFeedInfoText(app, updatedJustNow = true),
+                        czechFeedInfoText = res.timetableSet.formatCzechFeedInfoText(app, gtfsRepo.isCzechRailEnabled()),
                         quickRoutes = displayedQuickRoutes()
                     )
                 }
                 refreshTicketsAndGroups()
-                CmeliakTicketWidget.refreshAll(getApplication())
+                CmeliakTicketWidget.refreshAll(app)
                 runSearch()
                 val snackbarMsg = if (res.stagedAsUpcoming) {
                     val upStart = formatGtfsYmdSk(res.downloadedGraph.feedStartDate)
                     val upEnd = formatGtfsYmdSk(res.downloadedGraph.feedEndDate)
-                    "Nový grafikon (platný od $upStart do $upEnd) bol pripravený do pamäte; aktuálny ostáva zachovaný."
+                    app.getString(R.string.vm_gtfs_staged, upStart, upEnd)
                 } else {
-                    "Grafikon ŽSR úspešne aktualizovaný (platný do ${formatGtfsYmdSk(res.downloadedGraph.feedEndDate)})."
+                    app.getString(R.string.vm_gtfs_updated, formatGtfsYmdSk(res.downloadedGraph.feedEndDate))
                 }
                 _snackbarEvents.tryEmit(snackbarMsg)
             }.onFailure { err ->
                 _uiState.update { it.copy(isUpdatingGtfs = false) }
-                _snackbarEvents.tryEmit("Aktualizácia GVD zlyhala: ${err.message ?: "skontroluj pripojenie"}")
+                _snackbarEvents.tryEmit(
+                    app.getString(R.string.vm_gtfs_failed, err.message ?: app.getString(R.string.vm_check_connection))
+                )
             }
         }
     }
 
     fun setCzechRailEnabled(enabled: Boolean) {
         if (_uiState.value.isUpdatingCzechGtfs) return
+        val app = getApplication<Application>()
         if (enabled) {
             viewModelScope.launch {
                 _uiState.update {
                     it.copy(
                         czechRailEnabled = true,
                         isUpdatingCzechGtfs = true,
-                        czechFeedInfoText = "Sťahujem a filtrujem české železnice…"
+                        czechFeedInfoText = app.getString(R.string.vm_cz_downloading)
                     )
                 }
                 applyCzechRailUpdateResult(gtfsRepo.updateCzechRailFromTangero(origin = GtfsUpdateOrigin.MANUAL))
@@ -1493,8 +1554,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     st.copy(
                         czechRailEnabled = false,
                         isUpdatingCzechGtfs = false,
-                        feedInfoText = pureSkSet.formatFeedInfoText(updatedJustNow = false),
-                        czechFeedInfoText = pureSkSet.formatCzechFeedInfoText(false),
+                        feedInfoText = pureSkSet.formatFeedInfoText(app, updatedJustNow = false),
+                        czechFeedInfoText = pureSkSet.formatCzechFeedInfoText(app, false),
                         origin = nextOrigin,
                         destination = nextDest,
                         viaStop = nextVia,
@@ -1505,9 +1566,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 refreshTicketsAndGroups()
-                CmeliakTicketWidget.refreshAll(getApplication())
+                CmeliakTicketWidget.refreshAll(app)
                 runSearch()
-                _snackbarEvents.tryEmit("Český grafikon bol vypnutý a odstránený zo zariadenia.")
+                _snackbarEvents.tryEmit(app.getString(R.string.vm_cz_disabled))
             }
         }
     }
@@ -1521,15 +1582,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setBlockAutoGtfsUpdateOnMobileData(enabled: Boolean) {
+        val app = getApplication<Application>()
         gtfsRepo.setBlockAutoUpdateOnMobileData(enabled)
         _uiState.update { it.copy(blockAutoGtfsUpdateOnMobileData = enabled) }
         _snackbarEvents.tryEmit(
-            if (enabled) "Samovoľné aktualizácie grafikonov na mobilných dátach sú vypnuté."
-            else "Automatické aktualizácie grafikonov na dátach sú povolené."
+            app.getString(if (enabled) R.string.vm_gtfs_mobile_blocked else R.string.vm_gtfs_mobile_allowed)
         )
     }
 
     private suspend fun applyCzechRailUpdateResult(result: Result<sk.cmeliak.app.gtfs.GtfsUpdateResult>) {
+        val app = getApplication<Application>()
         result.onSuccess { res ->
             timetableSet = res.timetableSet
             ticketRepo.freezeTicketsWithTimetableSet(res.timetableSet)
@@ -1542,22 +1604,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     czechRailEnabled = czEnabled,
                     isUpdatingCzechGtfs = false,
-                    feedInfoText = res.timetableSet.formatFeedInfoText(updatedJustNow = false),
-                    czechFeedInfoText = res.timetableSet.formatCzechFeedInfoText(czEnabled),
+                    feedInfoText = res.timetableSet.formatFeedInfoText(app, updatedJustNow = false),
+                    czechFeedInfoText = res.timetableSet.formatCzechFeedInfoText(app, czEnabled),
                     quickRoutes = displayedQuickRoutes(),
                     recentStops = savedRecentStops
                 )
             }
             refreshTicketsAndGroups()
-            CmeliakTicketWidget.refreshAll(getApplication())
+            CmeliakTicketWidget.refreshAll(app)
             runSearch()
             val snackbarMsg = if (res.stagedAsUpcoming) {
                 val upStart = formatGtfsYmdSk(res.downloadedGraph.feedStartDate)
                 val upEnd = formatGtfsYmdSk(res.downloadedGraph.feedEndDate)
-                "Nový český grafikon (platný od $upStart do $upEnd) bol pripravený do pamäte; aktuálny ostáva zachovaný."
+                app.getString(R.string.vm_cz_staged, upStart, upEnd)
             } else {
                 val endDisplay = formatGtfsYmdSk(res.downloadedGraph.feedEndDate)
-                "Český železničný grafikon stiahnutý (${res.downloadedGraph.stops.size} staníc, platný do $endDisplay)."
+                val stCount = res.downloadedGraph.stops.size
+                val stStr = app.resources.getQuantityString(R.plurals.common_station_count, stCount, stCount)
+                app.getString(R.string.vm_cz_downloaded, stStr, endDisplay)
             }
             _snackbarEvents.tryEmit(snackbarMsg)
         }.onFailure { err ->
@@ -1569,23 +1633,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     czechRailEnabled = czEnabled,
                     isUpdatingCzechGtfs = false,
-                    czechFeedInfoText = timetableSet?.formatCzechFeedInfoText(czEnabled)
-                        ?: if (czEnabled) "Zapnuté • čaká na stiahnutie" else "Vypnuté • zapnutím sa stiahne český železničný grafikon"
+                    czechFeedInfoText = timetableSet?.formatCzechFeedInfoText(app, czEnabled)
+                        ?: app.getString(if (czEnabled) R.string.gtfs_cz_waiting else R.string.gtfs_cz_disabled)
                 )
             }
-            _snackbarEvents.tryEmit("Stiahnutie českého grafikonu zlyhalo: ${err.message ?: "skontroluj pripojenie"}")
+            _snackbarEvents.tryEmit(
+                app.getString(R.string.vm_cz_failed, err.message ?: app.getString(R.string.vm_check_connection))
+            )
         }
     }
 
     fun setAutoPinNowBar(enabled: Boolean) {
-        AutoNowBarScheduler.setEnabled(getApplication(), enabled)
+        val app = getApplication<Application>()
+        AutoNowBarScheduler.setEnabled(app, enabled)
         _uiState.update { it.copy(autoPinNowBar = enabled) }
         if (enabled) {
             val st = _uiState.value
-            AutoNowBarScheduler.scheduleNext(getApplication(), st.tickets, st.tripGroups)
-            _snackbarEvents.tryEmit("Auto-pripnutie Now Bar (-15 min) zapnuté.")
+            AutoNowBarScheduler.scheduleNext(app, st.tickets, st.tripGroups)
+            _snackbarEvents.tryEmit(app.getString(R.string.vm_autopin_on))
         } else {
-            _snackbarEvents.tryEmit("Auto-pripnutie Now Bar vypnuté.")
+            _snackbarEvents.tryEmit(app.getString(R.string.vm_autopin_off))
         }
     }
 
@@ -1597,16 +1664,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setSmartDelayGpsEnabled(enabled: Boolean): Boolean {
-        if (enabled && !SmartDelayPrefs.hasAllRequiredPermissions(getApplication())) {
+        val app = getApplication<Application>()
+        if (enabled && !SmartDelayPrefs.hasAllRequiredPermissions(app)) {
             _uiState.update { it.copy(smartDelayGpsEnabled = false) }
             return false
         }
-        SmartDelayPrefs.setEnabled(getApplication(), enabled)
-        ActiveTripService.refreshGpsTracking(getApplication())
+        SmartDelayPrefs.setEnabled(app, enabled)
+        ActiveTripService.refreshGpsTracking(app)
         _uiState.update { it.copy(smartDelayGpsEnabled = enabled) }
         _snackbarEvents.tryEmit(
-            if (enabled) "GPS kontrola meškania na zastávkach zapnutá."
-            else "GPS kontrola meškania vypnutá."
+            app.getString(if (enabled) R.string.vm_smartdelay_on else R.string.vm_smartdelay_off)
         )
         return true
     }
@@ -1617,8 +1684,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ActiveTripService.refreshGpsTracking(app)
         _uiState.update { it.copy(smartDelayAllowInPowerSave = enabled) }
         _snackbarEvents.tryEmit(
-            if (enabled) "GPS kontrola meškania pobeží aj počas šetriča batérie."
-            else "GPS kontrola meškania sa počas šetriča batérie pozastaví."
+            app.getString(if (enabled) R.string.vm_smartdelay_powersave_on else R.string.vm_smartdelay_powersave_off)
         )
     }
 
@@ -1632,8 +1698,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ActiveTripService.refreshGpsTracking(app)
         _uiState.update { it.copy(smartDelayExactAlarmsEnabled = enabled) }
         _snackbarEvents.tryEmit(
-            if (enabled) "Presné načasovanie GPS kontrol zapnuté."
-            else "Presné načasovanie GPS kontrol vypnuté (použije sa štandardný režim)."
+            app.getString(if (enabled) R.string.vm_smartdelay_exact_on else R.string.vm_smartdelay_exact_off)
         )
         return true
     }
@@ -1644,8 +1709,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         ActiveTripService.refreshGpsTracking(app)
         _uiState.update { it.copy(smartDelayExactInPowerSave = enabled) }
         _snackbarEvents.tryEmit(
-            if (enabled) "Presné načasovanie GPS kontrol povolené aj počas šetriča batérie."
-            else "Presné načasovanie sa počas šetriča batérie nepoužije."
+            app.getString(if (enabled) R.string.vm_smartdelay_exact_ps_on else R.string.vm_smartdelay_exact_ps_off)
         )
     }
 
@@ -1689,85 +1753,126 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelTripAlarm(alarm: ScheduledTripAlarm) {
-        TripAlarmReceiver.cancelAlarm(getApplication(), alarm.id)
-        _snackbarEvents.tryEmit(
-            when (alarm.kind) {
-                TripAlarmKind.ARRIVAL_WAKEUP -> "Výstupový budík zrušený."
-                TripAlarmKind.DEPARTURE_REMINDER -> "Upozornenie pred odchodom zrušené."
+        val app = getApplication<Application>()
+        TripAlarmReceiver.cancelAlarm(app, alarm.id)
+        val commuterId = alarm.commuterSubscriptionId
+        if (commuterId != null) {
+            viewModelScope.launch {
+                val updated = withContext(Dispatchers.IO) {
+                    val existing = commuterTrainStore.loadAll().firstOrNull { it.id == commuterId }
+                    if (existing != null && existing.reminderLeadMinutes != null) {
+                        commuterTrainStore.updateSchedule(existing.id, existing.daysMask, null)
+                    } else {
+                        null
+                    }
+                }
+                if (updated != null) {
+                    _uiState.update { it.copy(commuterTrains = updated) }
+                }
             }
+        }
+        _snackbarEvents.tryEmit(
+            app.getString(
+                when (alarm.kind) {
+                    TripAlarmKind.ARRIVAL_WAKEUP -> R.string.vm_alarm_arrival_cancelled
+                    TripAlarmKind.DEPARTURE_REMINDER -> R.string.vm_alarm_dep_cancelled
+                }
+            )
         )
     }
 
     fun cancelAllTripAlarms() {
-        TripAlarmReceiver.cancelAllAlarms(getApplication())
-        _snackbarEvents.tryEmit("Všetky budíky a upozornenia boli zrušené.")
+        val app = getApplication<Application>()
+        TripAlarmReceiver.cancelAllAlarms(app)
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                val all = commuterTrainStore.loadAll()
+                var changed = false
+                all.filter { it.reminderLeadMinutes != null }.forEach { sub ->
+                    commuterTrainStore.updateSchedule(sub.id, sub.daysMask, null)
+                    changed = true
+                }
+                if (changed) commuterTrainStore.loadAll() else null
+            }
+            if (updated != null) {
+                _uiState.update { it.copy(commuterTrains = updated) }
+            }
+        }
+        _snackbarEvents.tryEmit(app.getString(R.string.vm_alarms_all_cancelled))
     }
 
     fun setPersonalStatsEnabled(enabled: Boolean) {
         val app = getApplication<Application>()
         PersonalStatsStore.setEnabled(app, enabled)
         _uiState.update { it.copy(personalStatsEnabled = enabled) }
-        _snackbarEvents.tryEmit(
-            if (enabled) "Sledovanie osobných štatistík zapnuté (iba lokálne v zariadení)."
-            else "Sledovanie osobných štatistík pozastavené."
-        )
+        _snackbarEvents.tryEmit(app.getString(if (enabled) R.string.vm_stats_on else R.string.vm_stats_off))
     }
 
     fun clearPersonalStats() {
         val app = getApplication<Application>()
         PersonalStatsStore.clearEvents(app)
         _uiState.update { it.copy(personalStatsEvents = emptyList()) }
-        _snackbarEvents.tryEmit("Zaznamenané osobné štatistiky boli vymazané.")
+        _snackbarEvents.tryEmit(app.getString(R.string.vm_stats_cleared))
     }
 
     fun setLockscreenPublicNowBar(enabled: Boolean) {
-        LiveNotificationPrefs.setLockscreenPublic(getApplication(), enabled)
+        val app = getApplication<Application>()
+        LiveNotificationPrefs.setLockscreenPublic(app, enabled)
         _uiState.update { it.copy(lockscreenPublicNowBar = enabled) }
-        ActiveTripService.refreshNotification(getApplication())
+        ActiveTripService.refreshNotification(app)
         _snackbarEvents.tryEmit(
-            if (enabled) "Trasa v živej notifikácii je viditeľná aj na zamknutej obrazovke."
-            else "Trasa na zamknutej obrazovke bude skrytá (súkromný režim)."
+            app.getString(if (enabled) R.string.vm_lockscreen_public_on else R.string.vm_lockscreen_public_off)
         )
     }
 
     fun setShowCarrierLinkInNowBar(enabled: Boolean) {
-        LiveNotificationPrefs.setShowCarrierLink(getApplication(), enabled)
+        val app = getApplication<Application>()
+        LiveNotificationPrefs.setShowCarrierLink(app, enabled)
         _uiState.update { it.copy(showCarrierLinkInNowBar = enabled) }
-        ActiveTripService.refreshNotification(getApplication())
+        ActiveTripService.refreshNotification(app)
         _snackbarEvents.tryEmit(
-            if (enabled) "Odkaz na aplikáciu dopravcu v notifikácii je zapnutý."
-            else "Odkaz na aplikáciu dopravcu v notifikácii bol skrytý."
+            app.getString(if (enabled) R.string.vm_carrier_link_on else R.string.vm_carrier_link_off)
         )
     }
 
     fun setShowHeaderZsskButton(enabled: Boolean) {
-        AppUiStyle.setShowHeaderZsskButton(getApplication(), enabled)
+        val app = getApplication<Application>()
+        AppUiStyle.setShowHeaderZsskButton(app, enabled)
         _uiState.update { it.copy(showHeaderZsskButton = enabled) }
         _snackbarEvents.tryEmit(
-            if (enabled) "Tlačidlo ZSSK v hlavičke je zobrazené."
-            else "Tlačidlo ZSSK v hlavičke bolo skryté."
+            app.getString(if (enabled) R.string.vm_header_zssk_on else R.string.vm_header_zssk_off)
         )
     }
 
     fun setShowWebShopTab(enabled: Boolean) {
-        AppUiStyle.setShowWebShopTab(getApplication(), enabled)
+        val app = getApplication<Application>()
+        AppUiStyle.setShowWebShopTab(app, enabled)
         _uiState.update { it.copy(showWebShopTab = enabled) }
         _snackbarEvents.tryEmit(
-            if (enabled) "Karta E-shop je zobrazená."
-            else "Karta E-shop bola skrytá."
+            app.getString(if (enabled) R.string.vm_shop_tab_on else R.string.vm_shop_tab_off)
         )
     }
 
     fun setShowPerLegAlarmButtons(enabled: Boolean) {
-        AppUiStyle.setShowPerLegAlarmButtons(getApplication(), enabled)
+        val app = getApplication<Application>()
+        AppUiStyle.setShowPerLegAlarmButtons(app, enabled)
         _uiState.update { it.copy(showPerLegAlarmButtons = enabled) }
         _snackbarEvents.tryEmit(
-            if (enabled) "Tlačidlá budíkov na kartách úsekov sú zobrazené."
-            else "Tlačidlá budíkov na kartách úsekov boli skryté."
+            app.getString(if (enabled) R.string.vm_per_leg_alarms_on else R.string.vm_per_leg_alarms_off)
+        )
+    }
+
+    fun setShowStationNavigationButtons(enabled: Boolean) {
+        val app = getApplication<Application>()
+        AppUiStyle.setShowStationNavigationButtons(app, enabled)
+        _uiState.update { it.copy(showStationNavigationButtons = enabled) }
+        _snackbarEvents.tryEmit(
+            app.getString(if (enabled) R.string.vm_station_nav_on else R.string.vm_station_nav_off)
         )
     }
 
     fun setNowBarDelay(context: Context, minutes: Int, segmentIndex: Int = -1) {
+        val app = getApplication<Application>()
         val clamped = minutes.coerceIn(0, LiveTripTimeline.MAX_DELAY_MINUTES)
         ActiveTripService.clearPreAnnouncedDelayPrompt()
         ActiveTripService.setDelay(context, clamped, segmentIndex)
@@ -1777,35 +1882,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val trainPart = _uiState.value.nowBarDelayTrainLabel?.let { " ($it)" }.orEmpty()
         _snackbarEvents.tryEmit(
-            if (clamped == 0) "Meškanie$trainPart vynulované."
-            else "Meškanie$trainPart nastavené na +$clamped min."
+            if (clamped == 0) app.getString(R.string.vm_delay_reset, trainPart)
+            else app.getString(R.string.vm_delay_set, trainPart, clamped)
         )
     }
 
     fun shiftNowBarDelay(context: Context, deltaMinutes: Int) {
+        val app = getApplication<Application>()
         ActiveTripService.shiftDelay(context, deltaMinutes)
         val next = (_uiState.value.nowBarDelayMinutes + deltaMinutes)
             .coerceIn(0, LiveTripTimeline.MAX_DELAY_MINUTES)
         _uiState.update { it.copy(nowBarDelayMinutes = next) }
         val trainPart = _uiState.value.nowBarDelayTrainLabel?.let { " ($it)" }.orEmpty()
         _snackbarEvents.tryEmit(
-            if (next == 0) "Meškanie$trainPart vynulované."
-            else "Meškanie$trainPart upravené na +$next min."
+            if (next == 0) app.getString(R.string.vm_delay_reset, trainPart)
+            else app.getString(R.string.vm_delay_adjusted, trainPart, next)
         )
     }
 
     fun resetNowBarDelay(context: Context) {
         ActiveTripService.resetDelay(context)
         _uiState.update { it.copy(nowBarDelayMinutes = 0) }
-        _snackbarEvents.tryEmit("Meškanie v Now Bar vynulované.")
+        _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_delay_nowbar_reset))
     }
 
     fun updateTicketSeatNote(ticketId: String, seatNote: String) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             ticketRepo.updateSeatNote(ticketId, seatNote)
             refreshTicketsAndGroups()
             _snackbarEvents.tryEmit(
-                if (seatNote.isBlank()) "Poznámka k miestu vymazaná." else "Uložené miesto: ${seatNote.trim()}"
+                if (seatNote.isBlank()) app.getString(R.string.vm_seat_cleared)
+                else app.getString(R.string.vm_seat_saved, seatNote.trim())
             )
         }
     }
@@ -1819,9 +1927,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveRailCard(card: StoredRailCard) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             railCardRepo.saveCard(card)
             refreshTicketsAndGroups()
-            _snackbarEvents.tryEmit("Preukaz „${card.displayTitle()}“ bol šifrovane uložený.")
+            _snackbarEvents.tryEmit(app.getString(R.string.vm_card_saved, card.displayTitle(app)))
         }
     }
 
@@ -1829,7 +1938,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             railCardRepo.deleteCard(cardId)
             refreshTicketsAndGroups()
-            _snackbarEvents.tryEmit("Preukaz bol odstránený.")
+            _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_card_deleted))
         }
     }
 
@@ -1837,6 +1946,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         railCardRepo.extractAztecFromUri(uri)
 
     fun applyRailCardDiscountToDefaults(discount: ZsskDiscountPreference) {
+        val app = getApplication<Application>()
         val currentPrefs = _uiState.value.zsskTicketPrefs
         val updatedAge = if (discount.studentOnly && !currentPrefs.ageCategory.isYouthOrChild) {
             ZsskAgeCategory.YOUTH_18_25
@@ -1855,7 +1965,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             runSearch()
         }
         _snackbarEvents.tryEmit(
-            "Zľava „${discount.labelSk}“ nastavená pre e-shop aj odhad cien (${tariffProfile.shortLabel})."
+            app.getString(
+                R.string.vm_discount_applied,
+                app.getString(discount.labelRes),
+                app.getString(tariffProfile.shortLabelRes)
+            )
         )
     }
 
@@ -1867,35 +1981,55 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         depTimeHint: String = ""
     ) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             val updated = withContext(Dispatchers.IO) {
-                commuterTrainStore.addOrUpdate(trainCode, fromStopName, toStopName, daysMask, depTimeHint)
+                val items = commuterTrainStore.addOrUpdate(trainCode, fromStopName, toStopName, daysMask, depTimeHint)
+                TripAlarmReceiver.syncCommuterAlarms(app)
+                items
             }
             _uiState.update { it.copy(commuterTrains = updated) }
-            _snackbarEvents.tryEmit("Vlak $trainCode pridaný medzi pravidelné dochádzkové vlaky.")
+            _snackbarEvents.tryEmit(app.getString(R.string.vm_commuter_added, trainCode))
+        }
+    }
+
+    fun updateCommuterTrainSchedule(
+        id: String,
+        daysMask: Int,
+        reminderLeadMinutes: Int?
+    ) {
+        viewModelScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                val items = commuterTrainStore.updateSchedule(id, daysMask, reminderLeadMinutes)
+                TripAlarmReceiver.syncCommuterAlarms(getApplication())
+                items
+            }
+            _uiState.update { it.copy(commuterTrains = updated) }
         }
     }
 
     fun removeCommuterTrain(id: String) {
         viewModelScope.launch {
             val updated = withContext(Dispatchers.IO) {
-                commuterTrainStore.remove(id)
+                val items = commuterTrainStore.remove(id)
+                TripAlarmReceiver.syncCommuterAlarms(getApplication())
+                items
             }
             _uiState.update { it.copy(commuterTrains = updated) }
-            _snackbarEvents.tryEmit("Sledovanie pravidelného vlaku odstránené.")
+            _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_commuter_removed))
         }
     }
 
     fun pinCommuterTrainToNowBar(context: Context, sub: CommuterTrainSubscription) {
         val g = graph
         if (g == null) {
-            _snackbarEvents.tryEmit("Grafikon sa ešte načítava.")
+            _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_gtfs_still_loading))
             return
         }
         val journey = CommuterTrainHelper.buildTodayJourney(sub, g, LocalDate.now())
         if (journey != null) {
             pinJourney(context, journey)
         } else {
-            _snackbarEvents.tryEmit("Vlak ${sub.trainCode} sa v dnešnom grafikone nepodarilo nájsť.")
+            _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_commuter_not_found_today, sub.trainCode))
         }
     }
 
@@ -1956,7 +2090,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             if (merged == null || merged.size == currentRes.journeys.size) {
-                _snackbarEvents.tryEmit("Skoršie spoje sa v grafikone nenašli.")
+                _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_earlier_not_found))
                 return@launch
             }
             val updatedRes = currentRes.copy(journeys = merged)
@@ -2038,7 +2172,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             if (merged == null || merged.size == currentRes.journeys.size) {
-                _snackbarEvents.tryEmit("Neskoršie spoje sa v grafikone nenašli.")
+                _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_later_not_found))
                 return@launch
             }
             val updatedRes = currentRes.copy(
@@ -2055,15 +2189,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveDisruptionSettings(settings: DisruptionSettings) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             withContext(Dispatchers.IO) { disruptionRepo.saveSettings(settings) }
             _uiState.update { it.copy(disruptionSettings = settings) }
             if (settings.activeSources().isEmpty()) {
                 _uiState.update { it.copy(disruptions = emptyList()) }
-                _snackbarEvents.tryEmit("Živé mimoriadnosti vypnuté.")
+                _snackbarEvents.tryEmit(app.getString(R.string.vm_disruptions_disabled))
             } else {
                 val items = disruptionRepo.fetchLatest(graph = graph, force = true)
                 _uiState.update { it.copy(disruptions = items) }
-                _snackbarEvents.tryEmit("Zdroje mimoriadností uložené (${items.size} hlásení).")
+                val countStr = app.resources.getQuantityString(R.plurals.common_report_count, items.size, items.size)
+                _snackbarEvents.tryEmit(app.getString(R.string.vm_disruptions_saved, countStr))
             }
         }
     }

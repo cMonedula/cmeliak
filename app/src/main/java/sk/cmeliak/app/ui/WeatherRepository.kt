@@ -1,8 +1,10 @@
 package sk.cmeliak.app.ui
 
+import androidx.annotation.StringRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import sk.cmeliak.app.R
 import sk.cmeliak.app.security.BoundedIo
 import sk.cmeliak.app.security.SecurityValidators
 import java.time.LocalDate
@@ -10,23 +12,24 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
-enum class WeatherCondition {
-    CLEAR,
-    PARTLY_CLOUDY,
-    CLOUDY,
-    FOG,
-    DRIZZLE,
-    RAIN,
-    SNOW,
-    THUNDERSTORM,
-    VARIABLE
+enum class WeatherCondition(@StringRes val descriptionRes: Int) {
+    CLEAR(R.string.weather_clear),
+    PARTLY_CLOUDY(R.string.weather_partly_cloudy),
+    CLOUDY(R.string.weather_cloudy),
+    FOG(R.string.weather_fog),
+    DRIZZLE(R.string.weather_drizzle),
+    RAIN(R.string.weather_rain),
+    SNOW(R.string.weather_snow),
+    THUNDERSTORM(R.string.weather_thunderstorm),
+    VARIABLE(R.string.weather_variable)
 }
 
 data class ArrivalWeather(
     val temperatureC: Int,
     val precipProbability: Int,
     val condition: WeatherCondition,
-    val descriptionSk: String
+    val descriptionSk: String,
+    @StringRes val descriptionRes: Int = condition.descriptionRes
 )
 
 /**

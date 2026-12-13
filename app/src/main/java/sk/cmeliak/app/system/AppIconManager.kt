@@ -5,20 +5,26 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import sk.cmeliak.app.R
 import java.time.LocalDate
 import java.time.Month
 
 /** Categories for grouping selectable launcher icons (extensible for future locos or seasonal sets). */
-enum class AppIconCategory(val label: String) {
-    CMELIAK("Čmeliak 770 / 771"),
-    CLASSIC("Klasická"),
+enum class AppIconCategory(
+    @StringRes val labelRes: Int,
+    val label: String
+) {
+    CMELIAK(R.string.icon_cat_cmeliak, "Čmeliak 770 / 771"),
+    CLASSIC(R.string.icon_cat_classic, "Klasická"),
 }
 
 /** Switchable adaptive launcher icons backed by manifest <activity-alias> entries. */
 enum class AppIconOption(
     val id: String,
     val aliasClassName: String,
+    @StringRes val titleRes: Int,
+    @StringRes val subtitleRes: Int,
     val title: String,
     val subtitle: String,
     val category: AppIconCategory,
@@ -30,6 +36,8 @@ enum class AppIconOption(
     CMELIAK_770_CLASSIC(
         id = "cmeliak_770_classic",
         aliasClassName = "sk.cmeliak.app.LauncherCmeliak770",
+        titleRes = R.string.icon_770_classic_title,
+        subtitleRes = R.string.icon_770_classic_sub,
         title = "Čmeliak 770 / 771",
         subtitle = "Zeleno-krémový (čelo)",
         category = AppIconCategory.CMELIAK,
@@ -40,6 +48,8 @@ enum class AppIconOption(
     CMELIAK_770_INDUSTRIAL(
         id = "cmeliak_770_industrial",
         aliasClassName = "sk.cmeliak.app.LauncherCmeliak770Industrial",
+        titleRes = R.string.icon_770_industrial_title,
+        subtitleRes = R.string.icon_770_industrial_sub,
         title = "Čmeliak 770 žltý",
         subtitle = "Priemyselný (770 602)",
         category = AppIconCategory.CMELIAK,
@@ -49,6 +59,8 @@ enum class AppIconOption(
     CMELIAK_771_SIDE(
         id = "cmeliak_771_side",
         aliasClassName = "sk.cmeliak.app.LauncherCmeliak771Side",
+        titleRes = R.string.icon_771_side_title,
+        subtitleRes = R.string.icon_771_side_sub,
         title = "Čmeliak 771 z boku",
         subtitle = "Technický profil Co'Co'",
         category = AppIconCategory.CMELIAK,
@@ -58,6 +70,8 @@ enum class AppIconOption(
     CMELIAK_770_WINTER(
         id = "cmeliak_770_winter",
         aliasClassName = "sk.cmeliak.app.LauncherCmeliak770Winter",
+        titleRes = R.string.icon_770_winter_title,
+        subtitleRes = R.string.icon_770_winter_sub,
         title = "Vianočný Čmeliak",
         subtitle = "Zimná edícia (dec – feb)",
         category = AppIconCategory.CMELIAK,
@@ -68,6 +82,8 @@ enum class AppIconOption(
     LEGACY_CLASSIC(
         id = "legacy_classic",
         aliasClassName = "sk.cmeliak.app.LauncherLegacy",
+        titleRes = R.string.icon_legacy_title,
+        subtitleRes = R.string.icon_legacy_sub,
         title = "Pôvodná ikonka",
         subtitle = "Prvá verzia Čmeliaka",
         category = AppIconCategory.CLASSIC,

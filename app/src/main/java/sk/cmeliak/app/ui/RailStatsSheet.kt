@@ -1,5 +1,6 @@
 package sk.cmeliak.app.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,10 +32,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import sk.cmeliak.app.R
 import sk.cmeliak.app.geo.RailTrackGraph
 import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.GtfsGraph
@@ -52,9 +55,9 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-internal enum class RailStatsScope(val label: String) {
-    ALL_RECORDED("Všetky zaznamenané cesty"),
-    CURRENT_TIMETABLE("Len tento grafikon")
+internal enum class RailStatsScope(@StringRes val labelRes: Int) {
+    ALL_RECORDED(R.string.stats_scope_all),
+    CURRENT_TIMETABLE(R.string.stats_scope_current)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,7 +101,7 @@ fun RailStatsSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "Železničný denník Čmeliaka",
+                text = stringResource(R.string.stats_sheet_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -134,20 +137,24 @@ fun RailStatsSheet(
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Čmeliak Wrapped • ${activeWrappedPeriod.label}",
+                                text = stringResource(R.string.stats_wrapped_banner_title, activeWrappedPeriod.label),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = wrappedPalette.primaryText
                             )
                             Text(
-                                text = "Súhrn grafikonu ${SlovakDateFormat.formatDate(activeWrappedPeriod.startDate)} – ${SlovakDateFormat.formatDate(activeWrappedPeriod.endDate)}",
+                                text = stringResource(
+                                    R.string.stats_wrapped_banner_subtitle,
+                                    SlovakDateFormat.formatDate(activeWrappedPeriod.startDate),
+                                    SlovakDateFormat.formatDate(activeWrappedPeriod.endDate)
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = wrappedPalette.secondaryText
                             )
                         }
                         Icon(
                             imageVector = Icons.Default.ChevronRight,
-                            contentDescription = "Otvoriť Čmeliak Wrapped",
+                            contentDescription = stringResource(R.string.stats_open_wrapped_cd),
                             tint = wrappedPalette.primaryText
                         )
                     }
@@ -156,13 +163,15 @@ fun RailStatsSheet(
 
             // Scope toggle: all recorded journeys vs current timetable only
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val scopeLabels = RailStatsScope.entries.map { stringResource(it.labelRes) }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(RailStatsScope.entries.size) { idx ->
                         val scope = RailStatsScope.entries[idx]
+                        val scopeLabel = scopeLabels[idx]
                         val isSelected = selectedScope == scope
                         if (isOneUi) {
                             OneUiChipPill(
-                                label = scope.label,
+                                label = scopeLabel,
                                 selected = isSelected,
                                 onClick = { selectedScope = scope }
                             )
@@ -170,7 +179,7 @@ fun RailStatsSheet(
                             FilterChip(
                                 selected = isSelected,
                                 onClick = { selectedScope = scope },
-                                label = { Text(scope.label, maxLines = 1, softWrap = false) }
+                                label = { Text(scopeLabel, maxLines = 1, softWrap = false) }
                             )
                         }
                     }
@@ -185,19 +194,24 @@ fun RailStatsSheet(
             }
 
             // High-contrast Device Care metric bars in One UI or metric cards in Material 3
+            val kmText = stringResource(R.string.stats_value_km, stats.totalKm)
+            val co2Formatted = String.format(Locale.getDefault(), "%.1f", stats.co2SavedKg)
+            val co2Text = stringResource(R.string.stats_value_kg, co2Formatted)
+            val distanceLabel = stringResource(R.string.stats_label_distance)
+            val ticketsLabel = stringResource(R.string.stats_label_tickets)
             if (isOneUi) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OneUiThickPillMetricBar(
                         icon = Icons.Default.Route,
-                        label = "Precestované",
-                        valueText = "${stats.totalKm} km",
+                        label = distanceLabel,
+                        valueText = kmText,
                         fraction = if (stats.totalKm <= 0) 0f else (stats.totalKm / 1000f).coerceIn(0.08f, 1f),
                         accentStart = Color(0xFF0E7490),
                         accentEnd = Color(0xFF1D4ED8)
                     )
                     OneUiThickPillMetricBar(
                         icon = Icons.Default.ConfirmationNumber,
-                        label = "Lístkov",
+                        label = ticketsLabel,
                         valueText = "${stats.totalTickets}",
                         fraction = if (stats.totalTickets <= 0) 0f else (stats.totalTickets / 30f).coerceIn(0.08f, 1f),
                         accentStart = Color(0xFF1D4ED8),
@@ -205,8 +219,8 @@ fun RailStatsSheet(
                     )
                     OneUiThickPillMetricBar(
                         icon = Icons.Default.Eco,
-                        label = "Úspora CO₂",
-                        valueText = String.format(Locale.forLanguageTag("sk-SK"), "%.1f kg", stats.co2SavedKg),
+                        label = stringResource(R.string.stats_label_co2_saved),
+                        valueText = co2Text,
                         fraction = if (stats.co2SavedKg <= 0.0) 0f else (stats.co2SavedKg.toFloat() / 150f).coerceIn(0.08f, 1f),
                         accentStart = Color(0xFF15803D),
                         accentEnd = Color(0xFF0F766E)
@@ -219,18 +233,18 @@ fun RailStatsSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     StatMetricCard(
-                        value = "${stats.totalKm} km",
-                        label = "Precestované",
+                        value = kmText,
+                        label = distanceLabel,
                         modifier = Modifier.weight(1f)
                     )
                     StatMetricCard(
                         value = "${stats.totalTickets}",
-                        label = "Lístkov",
+                        label = ticketsLabel,
                         modifier = Modifier.weight(1f)
                     )
                     StatMetricCard(
-                        value = String.format(Locale.forLanguageTag("sk-SK"), "%.1f kg", stats.co2SavedKg),
-                        label = "CO₂ vs auto",
+                        value = co2Text,
+                        label = stringResource(R.string.stats_label_co2_vs_car),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -247,7 +261,7 @@ fun RailStatsSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Najčastejšia stanica", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.stats_top_station), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -256,7 +270,7 @@ fun RailStatsSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Najčastejší vlak", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.stats_top_train), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -278,7 +292,7 @@ fun RailStatsSheet(
             }
 
             Text(
-                text = "Mapa tvojich trás po Slovensku",
+                text = stringResource(R.string.stats_map_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
