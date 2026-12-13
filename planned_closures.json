@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-13T19:23:17.268350+01:00",
+  "generatedAt": "2026-12-13T22:13:56.430494+01:00",
   "sources": [
-    {
-      "kind": "zsr_weekly_pdf",
-      "label": "povolené 50.pdf",
-      "url": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf",
-      "rows": "81"
-    },
     {
       "kind": "zsr_weekly_pdf",
       "label": "povolené_51.pdf",
       "url": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf",
       "rows": "59"
+    },
+    {
+      "kind": "zsr_weekly_pdf",
+      "label": "pov_vyl_bud_tyzden.pdf",
+      "url": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/1989003e-20b7-4d27-82ca-b3b7e19df6f5:6fdc12ff683141ed8a578c3f36c1f924e50802f9/pov_vyl_bud_tyzden.pdf",
+      "rows": "0"
     },
     {
       "kind": "zssk_vyluky",
@@ -27,7 +27,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Barca - Košice (15. 11. 2026 - 20. 12. 2026). NÁSTUP A VÝSTUP NA OPAČNEJ STRANE Barca - Košice 15. 11. – 20. 12. 2026 Pre spoľahlivejšiu a bezpečnejšiu dopravu bude na trati Barca - Košice prebiehať úprava infraštruktúry. V dôsledku výlukových prác sa bude na železničnej stanici: · Košice predmestie nastupovať a vystupovať z vlakov smerom do Košíc na opačnej strane, vľavo v smere jazdy.",
+      "text": "V dôsledku výlukových prác sa bude na železničnej stanici Košice predmestie nastupovať a vystupovať z vlakov smerom do Košíc na opačnej strane, vľavo v smere jazdy.",
       "endpoints": [
         "Barca",
         "Košice"
@@ -255,1796 +255,8 @@
         "OS 8816",
         "OS 8836"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
-    },
-    {
-      "id": "zsr:101:devinska-nova-ves-zohor:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Devínska Nová Ves - Zohor (7. 12. 2026 - 10. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Modernizácia.",
-      "endpoints": [
-        "Devínska Nová Ves",
-        "Zohor"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1796943600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:101:devinska-nova-ves:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Devínska Nová Ves (7. 12. 2026 - 10. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Modernizácia.",
-      "endpoints": [
-        "Devínska Nová Ves"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1796943600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:101:zohor-devinska-n-v-1:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zohor - Devínska N.V.1 (7. 12. 2026 - 10. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Modernizácia. Združenie JV ICM-VHS.",
-      "endpoints": [
-        "Zohor",
-        "Devínska N.V.1"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1796943600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:213:poprad-tatry:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Poprad-Tatry (7. 12. 2026 - 13. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Modernizácia. Združenie pod Dubinou. do 17.12.2026.",
-      "endpoints": [
-        "Poprad-Tatry"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-11",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-12",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-13",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1797202800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:240:kosice:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Košice (7. 12. 2026 - 13. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. KR nástupiska. do 30.11.2027.",
-      "endpoints": [
-        "Košice"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-11",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-12",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-13",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1797202800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:250:malacky-cast-kolaje-od-navesti:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Malacky časť koľaje od návesti (7. 12. 2026 - 13. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Modernizácia. do 16.03.2027.",
-      "endpoints": [
-        "Malacky časť koľaje od návesti"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-11",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-12",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-13",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1797202800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:250:malacky:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Malacky (7. 12. 2026 - 13. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Modernizácia. Združenie JV ICM-VHS. do 16.03.2027.",
-      "endpoints": [
-        "Malacky"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-11",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-12",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-13",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1797202800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:251:zohor:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zohor (7. 12. 2026 - 10. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Modernizácia. Združenie JV ICM-VHS.",
-      "endpoints": [
-        "Zohor"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1796943600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:258:zvolen-osobna-stanica-hronska-dubrava:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zvolen osobná stanica - Hronská Dúbrava (7. 12. 2026, 00:00 - 16:00). Práce na trati bez NAD. Rek.výhybky. 30.11.-4.12. +výrub porastu. do 07.12.2026.",
-      "endpoints": [
-        "Zvolen osobná stanica",
-        "Hronská Dúbrava"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 960
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1796655600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:265:kosice-barca:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Košice - Barca (7. 12. 2026 - 8. 12. 2026, trvanie 180 min). Práce na trati bez NAD. KRV.",
-      "endpoints": [
-        "Košice",
-        "Barca"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1796770800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:271:slovenske-nove-mesto-michalany:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Slovenské Nové Mesto - Michaľany (7. 12. 2026 - 10. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. KRŽZ. do 11.12.2026.",
-      "endpoints": [
-        "Slovenské Nové Mesto",
-        "Michaľany"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1796943600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:275:slanec:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Slanec (7. 12. 2026 - 8. 12. 2026, 00:00 - 04:00). Práce na trati bez NAD. KRTV.",
-      "endpoints": [
-        "Slanec"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 240
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 240
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1796698800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:280:markusovce-spisske-vlachy:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Markušovce - Spišské Vlachy (7. 12. 2026 - 13. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. KRŽZ. TSS a Tempra. do 21.12.2026.",
-      "endpoints": [
-        "Markušovce",
-        "Spišské Vlachy"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-11",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-12",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-13",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1797202800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:265:barca-kosice:2026-12-07:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "NAD",
-      "planned": true,
-      "minorTrackWork": false,
-      "text": "Plánovaná výluka Barca - Košice (7. 12. 2026 - 13. 12. 2026, 00:00 - 24:00). Opatrenia v osobnej doprave. KRV. TSS GRADE, AŽD, Lived, opatr.v OsD. do 20.12.2026.",
-      "endpoints": [
-        "Barca",
-        "Košice"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-11",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-12",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-13",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796598000000,
-      "validUntilMs": 1797202800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:250:velke-levare-malacky:2026-12-07:45",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Veľké Leváre - Malacky (7. 12. 2026 - 11. 12. 2026, 00:45 - 04:05). Práce na trati bez NAD. Modernizácia.",
-      "endpoints": [
-        "Veľké Leváre",
-        "Malacky"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 45,
-          "endMin": 245
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 45,
-          "endMin": 245
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 45,
-          "endMin": 245
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 45,
-          "endMin": 245
-        },
-        {
-          "date": "2026-12-11",
-          "startMin": 45,
-          "endMin": 245
-        }
-      ],
-      "validFromMs": 1796600700000,
-      "validUntilMs": 1796958300000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:240:kosice:2026-12-07:450",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Košice (7. 12. 2026 - 11. 12. 2026, 07:30 - 17:00). Práce na trati bez NAD. KR nástupiska. HG STAV, s.r.o. Bardejov.",
-      "endpoints": [
-        "Košice"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 450,
-          "endMin": 1020
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 450,
-          "endMin": 1020
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 450,
-          "endMin": 1020
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 450,
-          "endMin": 1020
-        },
-        {
-          "date": "2026-12-11",
-          "startMin": 450,
-          "endMin": 1020
-        }
-      ],
-      "validFromMs": 1796625000000,
-      "validUntilMs": 1797004800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:275:ruskov-slanec:2026-12-07:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Ruskov - Slanec (7. 12. 2026, 08:00 - 10:00). Práce na trati bez NAD. KRTV. LIVED, s.r.o.",
-      "endpoints": [
-        "Ruskov",
-        "Slanec"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 480,
-          "endMin": 600
-        }
-      ],
-      "validFromMs": 1796626800000,
-      "validUntilMs": 1796634000000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:30019:turany-kralovany:2026-12-07:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Turany - Kraľovany (7. 12. 2026, 08:00 - 11:55). Práce na trati bez NAD. Výmena koľajníc.",
-      "endpoints": [
-        "Turany",
-        "Kraľovany"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 480,
-          "endMin": 715
-        }
-      ],
-      "validFromMs": 1796626800000,
-      "validUntilMs": 1796640900000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:41074:zohor:2026-12-07:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zohor (7. 12. 2026 - 11. 12. 2026, 08:00 - 15:00). Práce na trati bez NAD. Modernizácia. Združenie JV ICM-VHS.",
-      "endpoints": [
-        "Zohor"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 480,
-          "endMin": 900
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 480,
-          "endMin": 900
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 480,
-          "endMin": 900
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 480,
-          "endMin": 900
-        },
-        {
-          "date": "2026-12-11",
-          "startMin": 480,
-          "endMin": 900
-        }
-      ],
-      "validFromMs": 1796626800000,
-      "validUntilMs": 1796997600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:44042:trnovec-nad-vahom:2026-12-07:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Trnovec nad Váhom (7. 12. 2026, 08:00 - 12:00). Práce na trati bez NAD. ÚTV + ÚÚO.",
-      "endpoints": [
-        "Trnovec nad Váhom"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 480,
-          "endMin": 720
-        }
-      ],
-      "validFromMs": 1796626800000,
-      "validUntilMs": 1796641200000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:1046:presov-drienovska-nova-ves:2026-12-07:495",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "NAD",
-      "planned": true,
-      "minorTrackWork": false,
-      "text": "Plánovaná výluka Prešov - Drienovská Nová Ves (7. 12. 2026, 08:15 - 13:15). Náhradná autobusová doprava (NAD). Strojný výrub porastu.",
-      "endpoints": [
-        "Prešov",
-        "Drienovská Nová Ves"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 495,
-          "endMin": 795
-        }
-      ],
-      "validFromMs": 1796627700000,
-      "validUntilMs": 1796645700000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:2077:dobra-niva-sasa-pliesovce:2026-12-07:510",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Dobrá Niva - Sása-Pliešovce (7. 12. 2026 - 9. 12. 2026, 08:30 - 13:00). Práce na trati bez NAD. OGPK.",
-      "endpoints": [
-        "Dobrá Niva",
-        "Sása-Pliešovce"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 510,
-          "endMin": 780
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 510,
-          "endMin": 780
-        }
-      ],
-      "validFromMs": 1796628600000,
-      "validUntilMs": 1796817600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:43020:bratislava-hlavna-stanicaok:2026-12-07:510",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Bratislava hlavná stanicaOK (7. 12. 2026, 08:30 - 13:30). Práce na trati bez NAD. VVS.",
-      "endpoints": [
-        "Bratislava hlavná stanicaOK"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 510,
-          "endMin": 810
-        }
-      ],
-      "validFromMs": 1796628600000,
-      "validUntilMs": 1796646600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:4013:prievidza:2026-12-07:510",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "NAD",
-      "planned": true,
-      "minorTrackWork": false,
-      "text": "Plánovaná výluka Prievidza (7. 12. 2026 - 9. 12. 2026, 08:30 - 13:20). Náhradná autobusová doprava (NAD). Výstavba mosta, výrub. EUROVIA.",
-      "endpoints": [
-        "Prievidza"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 510,
-          "endMin": 800
-        },
-        {
-          "date": "2026-12-08",
-          "startMin": 510,
-          "endMin": 800
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 510,
-          "endMin": 800
-        }
-      ],
-      "validFromMs": 1796628600000,
-      "validUntilMs": 1796818800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:30009:liptovsky-mikulas:2026-12-07:515",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Liptovský Mikuláš (7. 12. 2026, 08:35 - 14:20). Práce na trati bez NAD. Údržba.",
-      "endpoints": [
-        "Liptovský Mikuláš"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 515,
-          "endMin": 860
-        }
-      ],
-      "validFromMs": 1796628900000,
-      "validUntilMs": 1796649600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:30503:cadca:2026-12-07:545",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Čadca (7. 12. 2026, 09:05 - 13:05). Práce na trati bez NAD. Údržba koľaje. brúsenie dilatačných zariadení.",
-      "endpoints": [
-        "Čadca"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-07",
-          "startMin": 545,
-          "endMin": 785
-        }
-      ],
-      "validFromMs": 1796630700000,
-      "validUntilMs": 1796645100000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:10026:barca-krasna-nad-hornadom:2026-12-08:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Barca - Krásna nad Hornádom (8. 12. 2026, 00:00 - 04:00). Práce na trati bez NAD. zaistenie pracoviska. zaistenie pracoviska pre VSD.",
-      "endpoints": [
-        "Barca",
-        "Krásna nad Hornádom"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 240
-        }
-      ],
-      "validFromMs": 1796684400000,
-      "validUntilMs": 1796698800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:10026:krasna-nad-hornadom-barca:2026-12-08:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Krásna nad Hornádom - Barca (8. 12. 2026, 00:00 - 04:00). Práce na trati bez NAD. zaistenie pracoviska. zaistenie pracoviska pre VSD.",
-      "endpoints": [
-        "Krásna nad Hornádom",
-        "Barca"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 0,
-          "endMin": 240
-        }
-      ],
-      "validFromMs": 1796684400000,
-      "validUntilMs": 1796698800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:31136:kysucke-nove-mesto:2026-12-08:430",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Kysucké Nové Mesto (8. 12. 2026, 07:10 - 13:50). Práce na trati bez NAD. Navár.srdcovky.",
-      "endpoints": [
-        "Kysucké Nové Mesto"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 430,
-          "endMin": 830
-        }
-      ],
-      "validFromMs": 1796710200000,
-      "validUntilMs": 1796734200000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:10125:poprad-tatry:2026-12-08:450",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Poprad-Tatry (8. 12. 2026, 07:30 - 12:30). Práce na trati bez NAD. Navár.srdcovky.",
-      "endpoints": [
-        "Poprad-Tatry"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 450,
-          "endMin": 750
-        }
-      ],
-      "validFromMs": 1796711400000,
-      "validUntilMs": 1796729400000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:10125:svit-poprad-tatry:2026-12-08:450",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Svit - Poprad-Tatry (8. 12. 2026, 07:30 - 12:30). Práce na trati bez NAD. Navár.srdcovky.",
-      "endpoints": [
-        "Svit",
-        "Poprad-Tatry"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 450,
-          "endMin": 750
-        }
-      ],
-      "validFromMs": 1796711400000,
-      "validUntilMs": 1796729400000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:1048:sabinov-velky-saris:2026-12-08:465",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "NAD",
-      "planned": true,
-      "minorTrackWork": false,
-      "text": "Plánovaná výluka Sabinov - Veľký Šariš (8. 12. 2026, 07:45 - 13:10). Náhradná autobusová doprava (NAD). Údržba koľaje.",
-      "endpoints": [
-        "Sabinov",
-        "Veľký Šariš"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 465,
-          "endMin": 790
-        }
-      ],
-      "validFromMs": 1796712300000,
-      "validUntilMs": 1796731800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:2076:zvolen-osobna-stanica-dobra-niva:2026-12-08:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zvolen osobná stanica - Dobrá Niva (8. 12. 2026, 08:00 - 13:00). Práce na trati bez NAD. OGPK. v pokračovaní po ZV č. 4 v ŽST Zvolen OS.",
-      "endpoints": [
-        "Zvolen osobná stanica",
-        "Dobrá Niva"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 480,
-          "endMin": 780
-        }
-      ],
-      "validFromMs": 1796713200000,
-      "validUntilMs": 1796731200000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:258:zvolen-osobna-stanica:2026-12-08:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zvolen osobná stanica (8. 12. 2026, 08:00 - 24:00). Práce na trati bez NAD. Rekonšrukcia výhybky.",
-      "endpoints": [
-        "Zvolen osobná stanica"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 480,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796713200000,
-      "validUntilMs": 1796770800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:31107:zilina:2026-12-08:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Žilina (8. 12. 2026 - 10. 12. 2026, 08:00 - 16:00). Práce na trati bez NAD. Zabezp. prac. napínanie lán mostného nadjazdu (Modernizácia).",
-      "endpoints": [
-        "Žilina"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 480,
-          "endMin": 960
-        },
-        {
-          "date": "2026-12-09",
-          "startMin": 480,
-          "endMin": 960
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 480,
-          "endMin": 960
-        }
-      ],
-      "validFromMs": 1796713200000,
-      "validUntilMs": 1796914800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:44037:tvrdosovce:2026-12-08:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Tvrdošovce (8. 12. 2026, 08:00 - 12:00). Práce na trati bez NAD. ÚTV + ÚÚO.",
-      "endpoints": [
-        "Tvrdošovce"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 480,
-          "endMin": 720
-        }
-      ],
-      "validFromMs": 1796713200000,
-      "validUntilMs": 1796727600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:30010:liptovsky-mikulas:2026-12-08:505",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Liptovský Mikuláš (8. 12. 2026, 08:25 - 14:15). Práce na trati bez NAD. Údržba.",
-      "endpoints": [
-        "Liptovský Mikuláš"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 505,
-          "endMin": 855
-        }
-      ],
-      "validFromMs": 1796714700000,
-      "validUntilMs": 1796735700000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:43020:bratislava-hlavna-stanicaok:2026-12-08:510",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Bratislava hlavná stanicaOK (8. 12. 2026, 08:30 - 13:30). Práce na trati bez NAD. Výmena podv.",
-      "endpoints": [
-        "Bratislava hlavná stanicaOK"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 510,
-          "endMin": 810
-        }
-      ],
-      "validFromMs": 1796715000000,
-      "validUntilMs": 1796733000000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:2308:zarnovica-nova-bana:2026-12-08:1260",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Žarnovica - Nová Baňa (8. 12. 2026, 21:00 - 23:50). Práce na trati bez NAD. Zab.prac.pre OZT. v pokrač. úsek od vch. náv. S po ZV č. 14 v ŽST Žar.",
-      "endpoints": [
-        "Žarnovica",
-        "Nová Baňa"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 1260,
-          "endMin": 1430
-        }
-      ],
-      "validFromMs": 1796760000000,
-      "validUntilMs": 1796770200000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:2308:zarnovica:2026-12-08:1260",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Žarnovica (8. 12. 2026, 21:00 - 23:50). Práce na trati bez NAD. Zab.prac.pre OZT.",
-      "endpoints": [
-        "Žarnovica"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-08",
-          "startMin": 1260,
-          "endMin": 1430
-        }
-      ],
-      "validFromMs": 1796760000000,
-      "validUntilMs": 1796770200000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:13201:barca:2026-12-09:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Barca (9. 12. 2026, 00:00 - 04:00). Práce na trati bez NAD. Zaistenie pracoviska. zaistenie pracoviska pre VSD.",
-      "endpoints": [
-        "Barca"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 240
-        }
-      ],
-      "validFromMs": 1796770800000,
-      "validUntilMs": 1796785200000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:258:zvolen-osobna-stanica:2026-12-09:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zvolen osobná stanica (9. 12. 2026 - 10. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Rekonšrukcia výhybky.",
-      "endpoints": [
-        "Zvolen osobná stanica"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-09",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-10",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1796770800000,
-      "validUntilMs": 1796943600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:31135:kysucke-nove-mesto:2026-12-09:430",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Kysucké Nové Mesto (9. 12. 2026, 07:10 - 13:50). Práce na trati bez NAD. Navár.srdcovky.",
-      "endpoints": [
-        "Kysucké Nové Mesto"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-09",
-          "startMin": 430,
-          "endMin": 830
-        }
-      ],
-      "validFromMs": 1796796600000,
-      "validUntilMs": 1796820600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:11264:poprad-tatry:2026-12-09:450",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Poprad-Tatry (9. 12. 2026, 07:30 - 12:30). Práce na trati bez NAD. Navár.srdcovky.",
-      "endpoints": [
-        "Poprad-Tatry"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-09",
-          "startMin": 450,
-          "endMin": 750
-        }
-      ],
-      "validFromMs": 1796797800000,
-      "validUntilMs": 1796815800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:30005:liptovsky-hradok-kralova-lehota:2026-12-09:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Liptovský Hrádok - Kráľova Lehota (9. 12. 2026, 08:00 - 12:50). Práce na trati bez NAD. Údržba.",
-      "endpoints": [
-        "Liptovský Hrádok",
-        "Kráľova Lehota"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-09",
-          "startMin": 480,
-          "endMin": 770
-        }
-      ],
-      "validFromMs": 1796799600000,
-      "validUntilMs": 1796817000000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:41080:sekule-2-od-s2-po-namedznik:2026-12-09:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Sekule 2 od S2 po námedzník (9. 12. 2026, 08:00 - 13:00). Práce na trati bez NAD. Naváranie srdcovky.",
-      "endpoints": [
-        "Sekule 2 od S2 po námedzník"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-09",
-          "startMin": 480,
-          "endMin": 780
-        }
-      ],
-      "validFromMs": 1796799600000,
-      "validUntilMs": 1796817600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:44035:tvrdosovce:2026-12-09:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Tvrdošovce (9. 12. 2026, 08:00 - 12:00). Práce na trati bez NAD. ÚTV + ÚÚO.",
-      "endpoints": [
-        "Tvrdošovce"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-09",
-          "startMin": 480,
-          "endMin": 720
-        }
-      ],
-      "validFromMs": 1796799600000,
-      "validUntilMs": 1796814000000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:43020:bratislava-hlavna-stanicaok:2026-12-09:510",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Bratislava hlavná stanicaOK (9. 12. 2026, 08:30 - 13:30). Práce na trati bez NAD. Výmena podv.",
-      "endpoints": [
-        "Bratislava hlavná stanicaOK"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-09",
-          "startMin": 510,
-          "endMin": 810
-        }
-      ],
-      "validFromMs": 1796801400000,
-      "validUntilMs": 1796819400000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:101:devinska-nova-ves-zohor:2026-12-11:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Devínska Nová Ves - Zohor (11. 12. 2026, 00:00 - 16:00). Práce na trati bez NAD. Modernizácia.",
-      "endpoints": [
-        "Devínska Nová Ves",
-        "Zohor"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-11",
-          "startMin": 0,
-          "endMin": 960
-        }
-      ],
-      "validFromMs": 1796943600000,
-      "validUntilMs": 1797001200000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:101:devinska-nova-ves:2026-12-11:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Devínska Nová Ves (11. 12. 2026, 00:00 - 16:00). Práce na trati bez NAD. Modernizácia.",
-      "endpoints": [
-        "Devínska Nová Ves"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-11",
-          "startMin": 0,
-          "endMin": 960
-        }
-      ],
-      "validFromMs": 1796943600000,
-      "validUntilMs": 1797001200000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:101:zohor-devinska-n-v-1:2026-12-11:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zohor - Devínska N.V.1 (11. 12. 2026, 00:00 - 16:00). Práce na trati bez NAD. Modernizácia.",
-      "endpoints": [
-        "Zohor",
-        "Devínska N.V.1"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-11",
-          "startMin": 0,
-          "endMin": 960
-        }
-      ],
-      "validFromMs": 1796943600000,
-      "validUntilMs": 1797001200000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:251:zohor:2026-12-11:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zohor (11. 12. 2026, 00:00 - 17:00). Práce na trati bez NAD. Modernizácia.",
-      "endpoints": [
-        "Zohor"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-11",
-          "startMin": 0,
-          "endMin": 1020
-        }
-      ],
-      "validFromMs": 1796943600000,
-      "validUntilMs": 1797004800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:258:zvolen-osobna-stanica:2026-12-11:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zvolen osobná stanica (11. 12. 2026, 00:00 - 16:00). Práce na trati bez NAD. Rekonšrukcia výhybky.",
-      "endpoints": [
-        "Zvolen osobná stanica"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-11",
-          "startMin": 0,
-          "endMin": 960
-        }
-      ],
-      "validFromMs": 1796943600000,
-      "validUntilMs": 1797001200000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:271:slovenske-nove-mesto-michalany:2026-12-11:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Slovenské Nové Mesto - Michaľany (11. 12. 2026, 00:00 - 17:30). Práce na trati bez NAD. KRŽZ. do 11.12.2026.",
-      "endpoints": [
-        "Slovenské Nové Mesto",
-        "Michaľany"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-11",
-          "startMin": 0,
-          "endMin": 1050
-        }
-      ],
-      "validFromMs": 1796943600000,
-      "validUntilMs": 1797006600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:101:devinska-nova-ves-zohor:2026-12-11:90",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Devínska Nová Ves - Zohor (11. 12. 2026, 01:30 - 04:00). Práce na trati bez NAD. Modernizácia.",
-      "endpoints": [
-        "Devínska Nová Ves",
-        "Zohor"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-11",
-          "startMin": 90,
-          "endMin": 240
-        }
-      ],
-      "validFromMs": 1796949000000,
-      "validUntilMs": 1796958000000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:101:zohor:2026-12-11:90",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zohor (11. 12. 2026, 01:30 - 04:00). Práce na trati bez NAD. Modernizácia.",
-      "endpoints": [
-        "Zohor"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-11",
-          "startMin": 90,
-          "endMin": 240
-        }
-      ],
-      "validFromMs": 1796949000000,
-      "validUntilMs": 1796958000000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:469:poprad-tatry-vydrnik:2026-12-11:90",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Poprad-Tatry - Vydrník (11. 12. 2026, 01:30 - 02:00). Práce na trati bez NAD. Výmena SW a HW. Združenie pod Dubinou.",
-      "endpoints": [
-        "Poprad-Tatry",
-        "Vydrník"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-11",
-          "startMin": 90,
-          "endMin": 120
-        }
-      ],
-      "validFromMs": 1796949000000,
-      "validUntilMs": 1796950800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:469:poprad-tatry:2026-12-11:120",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Poprad-Tatry (11. 12. 2026, 02:00 - 04:00). Práce na trati bez NAD. Výmena SW a HW. v odchylnom čase.",
-      "endpoints": [
-        "Poprad-Tatry"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-11",
-          "startMin": 120,
-          "endMin": 240
-        }
-      ],
-      "validFromMs": 1796950800000,
-      "validUntilMs": 1796958000000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:101:devinska-nova-ves-zohor:2026-12-11:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Devínska Nová Ves - Zohor (11. 12. 2026, 08:00 - 13:00). Práce na trati bez NAD. Modernizácia.",
-      "endpoints": [
-        "Devínska Nová Ves",
-        "Zohor"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-11",
-          "startMin": 480,
-          "endMin": 780
-        }
-      ],
-      "validFromMs": 1796972400000,
-      "validUntilMs": 1796990400000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:251:zohor:2026-12-11:1020",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zohor (11. 12. 2026, 17:00 - 24:00). Práce na trati bez NAD. Modernizácia. do 20.04.2027.",
-      "endpoints": [
-        "Zohor"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-11",
-          "startMin": 1020,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1797004800000,
-      "validUntilMs": 1797030000000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
-    },
-    {
-      "id": "zsr:251:zohor:2026-12-12:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Zohor (12. 12. 2026 - 13. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Modernizácia. do 20.04.2027.",
-      "endpoints": [
-        "Zohor"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-12",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-13",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1797030000000,
-      "validUntilMs": 1797202800000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/aa430cb3-e171-4b03-a989-7072c081cd2d:d4c6ee5b6f928c6a8c8372095cd7c28031c8f874/povolen%C3%A9%2050.pdf"
     },
     {
       "id": "zssk_vyluky:kosice-spisske-vlachy:2026-12-13:0:cancelled",
@@ -2052,7 +264,7 @@
       "severity": "CANCELLED",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Košice - Spišské Vlachy (13. 12. 2026 - 20. 12. 2026). Zmena organizácie osobnej dopravy Spišské Vlachy – Spišská Nová Ves 13. 12. - 21. 12. 2026 Pre spoľahlivejšiu a bezpečnejšiu železničnú dopravu bude na trati Spišské Vlachy - Markušovce pokračovať úprava infraštruktúry. V dôsledku týchto výlukových prác dochádza k odriekaniu vybraných osobných vlakov Os 78xx Košice – Spišské Vlachy – Spišská Nová Ves Vlaky, ktoré budú…",
+      "text": "V dôsledku týchto výlukových prác dochádza k odriekaniu vybraných osobných vlakov Os 78xx Košice – Spišské Vlachy – Spišská Nová Ves.",
       "endpoints": [
         "Košice",
         "Spišské Vlachy"
@@ -2119,7 +331,7 @@
         "OS 7829",
         "OS 7833"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -2128,7 +340,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Spišské Vlachy - Markušovce (13. 12. 2026 - 20. 12. 2026). NÁSTUP A VÝSTUP NA OPAČNEJ STRANE Spišské Vlachy - Markušovce 13. 12. – 21. 12. 2026 Pre spoľahlivejšiu a bezpečnejšiu dopravu bude na trati Spišské Vlachy - Markušovce prebiehať úprava infraštruktúry. V dôsledku výlukových prác sa bude na železničných zastávkach: · Olcnava · Vítkovce · Chrasť nad Hornádom · Matejovce nad Hornádom nastupovať a vystupovať z vlakov smerom do…",
+      "text": "V dôsledku výlukových prác sa bude na železničných zastávkach Olcnava, Vítkovce, Chrasť nad Hornádom, Matejovce nad Hornádom nastupovať a vystupovať z vlakov smerom do Košíc na opačnej strane, vľavo v smere jazdy.",
       "endpoints": [
         "Spišské Vlachy",
         "Markušovce"
@@ -2190,7 +402,7 @@
         "OS 7835",
         "OS 7873"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -2199,7 +411,7 @@
       "severity": "NAD",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Kúty - Brodské (13. 12. 2026 - 11. 12. 2027). NÁHRADNÁ AUTOBUSOVÁ DOPRAVA KÚTY – BRODSKÉ 13.12.2026 – 11.12.2027 Z prevádzkových dôvodov bude na trati Kúty – Brodské na vlakoch zavedená náhradná autobusová doprava (NAD). Vlaky, ktoré budú nahradené NAD : Zastávky NAD:.",
+      "text": "Z prevádzkových dôvodov bude na trati Kúty – Brodské na vlakoch zavedená náhradná autobusová doprava (NAD).",
       "endpoints": [
         "Kúty",
         "Brodské"
@@ -2528,7 +740,7 @@
         "OS 14294",
         "OS 14295"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -2537,7 +749,7 @@
       "severity": "NAD",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Kúty - Skalica na Slovensku (13. 12. 2026 - 11. 12. 2027). NÁHRADNÁ AUTOBUSOVÁ DOPRAVA KÚTY – SKALICA NA SLOVENSKU 13.12.2026 – 11.12.2027 Z prevádzkových dôvodov bude na trati Kúty – Skalica na Slovensku na vlakoch zavedená náhradná autobusová doprava (NAD). Vlaky, ktoré budú nahradené NAD : Zastávky NAD:.",
+      "text": "Z prevádzkových dôvodov bude na trati Kúty – Skalica na Slovensku na vlakoch zavedená náhradná autobusová doprava (NAD).",
       "endpoints": [
         "Kúty",
         "Skalica na Slovensku"
@@ -2874,7 +1086,7 @@
         "OS 2433",
         "OS 2434"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -2883,7 +1095,7 @@
       "severity": "NAD",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Košice - Čaňa št. hr. (13. 12. 2026 - 20. 12. 2026, 11:00 - 22:00). ZMENA ORGANIZÁCIE DOPRAVY KOŠICE – HIDASNÉMETI (HU) 13. 12. – 20. 12. 2026 (pokračovanie výluky) Pre spoľahlivejšiu a bezpečnejšiu železničnú dopravu bude na trati Košice – Hidasnémeti (smer Budapešť Keleti) prebiehať úprava infraštruktúry. V dôsledku pokračujúcich výlukových prác v ŽST Košice budú na uvedenom úseku vybrané vlaky vedené náhradnou autobusovou dopravou podľa…",
+      "text": "V dôsledku pokračujúcich výlukových prác v ŽST Košice budú na uvedenom úseku vybrané vlaky vedené náhradnou autobusovou dopravou podľa osobitného cestovného poriadku.",
       "endpoints": [
         "Košice",
         "Čaňa št. hr."
@@ -2940,7 +1152,7 @@
         "EC 191",
         "EC 193"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -2949,7 +1161,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Poprad-Tatry (14. 12. 2026 - 16. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Modernizácia. do 17.12.2026.",
+      "text": "Práce na trati bez NAD. Modernizácia. Plánované trvanie do 17. 12. 2026.",
       "endpoints": [
         "Poprad-Tatry"
       ],
@@ -2973,7 +1185,7 @@
       "validFromMs": 1797202800000,
       "validUntilMs": 1797462000000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2982,7 +1194,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Košice (14. 12. 2026 - 20. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. KR nástupiska. do 30.11.2027.",
+      "text": "Práce na trati bez NAD. Komplexná rekonštrukcia nástupiska. Plánované trvanie do 30. 11. 2027.",
       "endpoints": [
         "Košice"
       ],
@@ -3026,7 +1238,7 @@
       "validFromMs": 1797202800000,
       "validUntilMs": 1797807600000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3035,7 +1247,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Malacky časť koľaje od návesti (14. 12. 2026 - 20. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Modernizácia. do 16.03.2027.",
+      "text": "Práce na trati bez NAD. Modernizácia. Plánované trvanie do 16. 3. 2027.",
       "endpoints": [
         "Malacky časť koľaje od návesti"
       ],
@@ -3079,7 +1291,7 @@
       "validFromMs": 1797202800000,
       "validUntilMs": 1797807600000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3088,7 +1300,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Malacky (14. 12. 2026 - 20. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Modernizácia. do 16.03.2027.",
+      "text": "Práce na trati bez NAD. Modernizácia. Plánované trvanie do 16. 3. 2027.",
       "endpoints": [
         "Malacky"
       ],
@@ -3132,7 +1344,7 @@
       "validFromMs": 1797202800000,
       "validUntilMs": 1797807600000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3141,7 +1353,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Zohor (14. 12. 2026 - 20. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. Modernizácia. do 20.04.2027.",
+      "text": "Práce na trati bez NAD. Modernizácia. Plánované trvanie do 20. 4. 2027.",
       "endpoints": [
         "Zohor"
       ],
@@ -3185,213 +1397,7 @@
       "validFromMs": 1797202800000,
       "validUntilMs": 1797807600000,
       "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
-    },
-    {
-      "id": "zsr:265:barca-kosice:2026-12-14:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Barca - Košice (14. 12. 2026 - 19. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. KRV. do 20.12.2026.",
-      "endpoints": [
-        "Barca",
-        "Košice"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-14",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-15",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-16",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-17",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-18",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-19",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1797202800000,
-      "validUntilMs": 1797721200000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
-    },
-    {
-      "id": "zsr:265:kosice-barca:2026-12-14:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Košice - Barca (14. 12. 2026 - 20. 12. 2026, trvanie 180 min). Práce na trati bez NAD. KRV.",
-      "endpoints": [
-        "Košice",
-        "Barca"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-14",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-15",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-16",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-17",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-18",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-19",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-20",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1797202800000,
-      "validUntilMs": 1797807600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
-    },
-    {
-      "id": "zsr:280:markusovce-spisske-vlachy:2026-12-14:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Markušovce - Spišské Vlachy (14. 12. 2026 - 20. 12. 2026, 00:00 - 24:00). Práce na trati bez NAD. KRŽZ. do 21.12.2026.",
-      "endpoints": [
-        "Markušovce",
-        "Spišské Vlachy"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-14",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-15",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-16",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-17",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-18",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-19",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-20",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1797202800000,
-      "validUntilMs": 1797807600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
-    },
-    {
-      "id": "zsr:280:spisske-vlachy-markusovce:2026-12-14:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Spišské Vlachy - Markušovce (14. 12. 2026 - 19. 12. 2026, trvanie 120 min). Práce na trati bez NAD. KRŽZ.",
-      "endpoints": [
-        "Spišské Vlachy",
-        "Markušovce"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-14",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-15",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-16",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-17",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-18",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-19",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1797202800000,
-      "validUntilMs": 1797721200000,
-      "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3400,7 +1406,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Poprad-Tatry (14. 12. 2026, 08:00 - 24:00). Práce na trati bez NAD. Modernizácia. do 16.12.2026.",
+      "text": "Práce na trati bez NAD. Modernizácia. Plánované trvanie do 16. 12. 2026.",
       "endpoints": [
         "Poprad-Tatry"
       ],
@@ -3414,7 +1420,7 @@
       "validFromMs": 1797231600000,
       "validUntilMs": 1797289200000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3423,7 +1429,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Vydrník (15. 12. 2026, 00:00 - 04:05). Práce na trati bez NAD. Modernizácia.",
+      "text": "Práce na trati bez NAD. Modernizácia.",
       "endpoints": [
         "Vydrník"
       ],
@@ -3437,7 +1443,7 @@
       "validFromMs": 1797289200000,
       "validUntilMs": 1797303900000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3446,7 +1452,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Poprad-Tatry (15. 12. 2026, 00:00 - 04:05). Práce na trati bez NAD. Modernizácia.",
+      "text": "Práce na trati bez NAD. Modernizácia.",
       "endpoints": [
         "Poprad-Tatry"
       ],
@@ -3460,7 +1466,7 @@
       "validFromMs": 1797289200000,
       "validUntilMs": 1797303900000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3469,7 +1475,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Barca (15. 12. 2026 - 19. 12. 2026, 00:00 - 04:00). Práce na trati bez NAD. Rekonštr. napáj. ZZ.",
+      "text": "Práce na trati bez NAD. Rekonštr. napáj. ZZ.",
       "endpoints": [
         "Barca"
       ],
@@ -3488,7 +1494,7 @@
       "validFromMs": 1797289200000,
       "validUntilMs": 1797649200000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3497,7 +1503,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Veľké Leváre - Malacky (15. 12. 2026 - 18. 12. 2026, 00:45 - 04:05). Práce na trati bez NAD. Modernizácia.",
+      "text": "Práce na trati bez NAD. Modernizácia.",
       "endpoints": [
         "Veľké Leváre",
         "Malacky"
@@ -3527,7 +1533,7 @@
       "validFromMs": 1797291900000,
       "validUntilMs": 1797563100000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3536,7 +1542,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Žilina - Kysucké Nové Mesto (15. 12. 2026, 07:45 - 13:45). Práce na trati bez NAD. Prekládka káblov ZZ.",
+      "text": "Práce na trati bez NAD. Prekládka káblov ZZ.",
       "endpoints": [
         "Žilina",
         "Kysucké Nové Mesto"
@@ -3551,7 +1557,7 @@
       "validFromMs": 1797317100000,
       "validUntilMs": 1797338700000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3560,7 +1566,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Žilina (15. 12. 2026 - 20. 12. 2026, 08:00 - 16:00). Práce na trati bez NAD. Zabezp. prac. napínanie lán mostného nadjazdu.",
+      "text": "Práce na trati bez NAD. Zabezp. prac. napínanie lán mostného nadjazdu.",
       "endpoints": [
         "Žilina"
       ],
@@ -3599,7 +1605,7 @@
       "validFromMs": 1797318000000,
       "validUntilMs": 1797778800000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3608,7 +1614,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Malacky - Velké Leváre (15. 12. 2026, 08:00 - 15:00). Práce na trati bez NAD. Modernizácia.",
+      "text": "Práce na trati bez NAD. Modernizácia.",
       "endpoints": [
         "Malacky",
         "Velké Leváre"
@@ -3623,7 +1629,7 @@
       "validFromMs": 1797318000000,
       "validUntilMs": 1797343200000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3632,7 +1638,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Malacky (15. 12. 2026, 08:00 - 15:00). Práce na trati bez NAD. Modernizácia.",
+      "text": "Práce na trati bez NAD. Modernizácia.",
       "endpoints": [
         "Malacky"
       ],
@@ -3646,7 +1652,7 @@
       "validFromMs": 1797318000000,
       "validUntilMs": 1797343200000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3655,7 +1661,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Púchov - Považská Bystrica (15. 12. 2026, 08:05 - 08:45). NÁSTUP A VÝSTUP NA OPAČNEJ STRANE PÚCHOV – POVAŽSKÁ BYSTRICA 15.12.2026 Pre spoľahlivejšiu a bezpečnejšiu dopravu bude na trati Púchov – Považská Bystrica prebiehať úprava infraštruktúry. V dôsledku výlukových prác sa bude na železničnej zastávke: · Nosice v čase od 08:05 hod do 08:45 hod nastupovať a vystupovať do/z vlakov v smere do Považskej Bystrice na opačnej strane…",
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Nosice v čase od 08:05 do 08:45 nastupovať a vystupovať do/z vlakov v smere do Považskej Bystrice na opačnej strane, vľavo v smere jazdy vlaku.",
       "endpoints": [
         "Púchov",
         "Považská Bystrica"
@@ -3672,7 +1678,7 @@
       "trains": [
         "OS 3309"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -3681,7 +1687,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Liptovský Hrádok (15. 12. 2026, 08:10 - 11:05). Práce na trati bez NAD. Ú TV.",
+      "text": "Práce na trati bez NAD. Údržba trakčného vedenia.",
       "endpoints": [
         "Liptovský Hrádok"
       ],
@@ -3695,7 +1701,7 @@
       "validFromMs": 1797318600000,
       "validUntilMs": 1797329100000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3704,7 +1710,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Vrútky nákladná stanica - Turany (15. 12. 2026 - 16. 12. 2026, 08:20 - 13:20). NÁSTUP A VÝSTUP NA OPAČNEJ STRANE Vrútky nákladná stanica – Turany 15. - 16.12.2026 Pre spoľahlivejšiu a bezpečnejšiu železničnú dopravu bude na trati Vrútky nákladná stanica – Turany prebiehať úprava infraštruktúry. V dôsledku výlukových prác sa bude na železničnej zastávke: · Sučany v čase od 08:20 hod do 13:20 hod vystupovať a nastupovať z/do vlakov v smere do Turian na…",
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Sučany v čase od 08:20 do 13:20 vystupovať a nastupovať z/do vlakov v smere do Turian na opačnej strane.",
       "endpoints": [
         "Vrútky nákladná stanica",
         "Turany"
@@ -3730,7 +1736,7 @@
         "OS 3447",
         "OS 3449"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -3739,7 +1745,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Hronský Beňadik - Kozárovce (15. 12. 2026, 10:50 - 11:40). Práce na trati bez NAD. Ú TV.",
+      "text": "Práce na trati bez NAD. Údržba trakčného vedenia.",
       "endpoints": [
         "Hronský Beňadik",
         "Kozárovce"
@@ -3754,7 +1760,7 @@
       "validFromMs": 1797328200000,
       "validUntilMs": 1797331200000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3763,7 +1769,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Poprad-Tatry (16. 12. 2026, 00:00 - 16:00). Práce na trati bez NAD. Modernizácia. do 16.12.2026.",
+      "text": "Práce na trati bez NAD. Modernizácia.",
       "endpoints": [
         "Poprad-Tatry"
       ],
@@ -3777,7 +1783,7 @@
       "validFromMs": 1797375600000,
       "validUntilMs": 1797433200000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3786,7 +1792,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Liptovský Hrádok (16. 12. 2026, 07:55 - 10:50). Práce na trati bez NAD. Ú TV.",
+      "text": "Práce na trati bez NAD. Údržba trakčného vedenia.",
       "endpoints": [
         "Liptovský Hrádok"
       ],
@@ -3800,7 +1806,7 @@
       "validFromMs": 1797404100000,
       "validUntilMs": 1797414600000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3809,7 +1815,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Bratislava-Lamač (16. 12. 2026, 08:00 - 14:00). Práce na trati bez NAD. VVS. SEE.",
+      "text": "Práce na trati bez NAD. VVS. SEE.",
       "endpoints": [
         "Bratislava-Lamač"
       ],
@@ -3823,7 +1829,7 @@
       "validFromMs": 1797404400000,
       "validUntilMs": 1797426000000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3832,7 +1838,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Devínska Nová Ves - Bratislava-Lamač (16. 12. 2026, 08:00 - 14:00). Práce na trati bez NAD. VVS.",
+      "text": "Práce na trati bez NAD. VVS.",
       "endpoints": [
         "Devínska Nová Ves",
         "Bratislava-Lamač"
@@ -3847,7 +1853,7 @@
       "validFromMs": 1797404400000,
       "validUntilMs": 1797426000000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3856,7 +1862,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Palárikovo (16. 12. 2026, 08:00 - 12:00). Práce na trati bez NAD. ÚTV + ÚÚO.",
+      "text": "Práce na trati bez NAD. ÚTV + ÚÚO.",
       "endpoints": [
         "Palárikovo"
       ],
@@ -3870,7 +1876,7 @@
       "validFromMs": 1797404400000,
       "validUntilMs": 1797418800000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3879,7 +1885,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Kuzmice - Slanec (16. 12. 2026, 08:35 - 13:35). Práce na trati bez NAD. Údržba koľaje.",
+      "text": "Práce na trati bez NAD. Údržba koľaje.",
       "endpoints": [
         "Kuzmice",
         "Slanec"
@@ -3894,7 +1900,7 @@
       "validFromMs": 1797406500000,
       "validUntilMs": 1797424500000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3903,7 +1909,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Hronský Beňadik (16. 12. 2026, 09:10 - 11:10). Práce na trati bez NAD. Ú TV.",
+      "text": "Práce na trati bez NAD. Údržba trakčného vedenia.",
       "endpoints": [
         "Hronský Beňadik"
       ],
@@ -3917,7 +1923,7 @@
       "validFromMs": 1797408600000,
       "validUntilMs": 1797415800000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3926,7 +1932,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Poprad-Tatry (17. 12. 2026, 00:00 - 18:00). Práce na trati bez NAD. Modernizácia. do 17.12.2026.",
+      "text": "Práce na trati bez NAD. Modernizácia.",
       "endpoints": [
         "Poprad-Tatry"
       ],
@@ -3940,7 +1946,7 @@
       "validFromMs": 1797462000000,
       "validUntilMs": 1797526800000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3949,7 +1955,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Poprad-Tatry (17. 12. 2026, 08:00 - 18:00). Práce na trati bez NAD. Modernizácia.",
+      "text": "Práce na trati bez NAD. Modernizácia.",
       "endpoints": [
         "Poprad-Tatry"
       ],
@@ -3963,7 +1969,7 @@
       "validFromMs": 1797490800000,
       "validUntilMs": 1797526800000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3972,7 +1978,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Palárikovo (17. 12. 2026, 08:00 - 12:00). Práce na trati bez NAD. ÚTV + ÚÚO.",
+      "text": "Práce na trati bez NAD. ÚTV + ÚÚO.",
       "endpoints": [
         "Palárikovo"
       ],
@@ -3986,7 +1992,7 @@
       "validFromMs": 1797490800000,
       "validUntilMs": 1797505200000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -3995,7 +2001,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Turany - Vrútky nákladná stanica (17. 12. 2026 - 18. 12. 2026, 08:15 - 13:15). NÁSTUP A VÝSTUP NA OPAČNEJ STRANE Turany - Vrútky nákladná stanica 17. - 18.12.2026 Pre spoľahlivejšiu a bezpečnejšiu železničnú dopravu bude na trati Turany - Vrútky nákladná stanica prebiehať úprava infraštruktúry. V dôsledku výlukových prác sa bude na železničnej zastávke: • Sučany v čase od 08:15 hod. do 13:15 hod. vystupovať a nastupovať z/do vlakov v smere do Vrútok na…",
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Sučany v čase od 08:15 do 13:15 vystupovať a nastupovať z/do vlakov v smere do Vrútok na opačnej strane.",
       "endpoints": [
         "Turany",
         "Vrútky nákladná stanica"
@@ -4021,7 +2027,7 @@
         "OS 3912",
         "OS 3916"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -4030,7 +2036,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Bratislava hlavná stanica - Bratislava-Lamač (17. 12. 2026, 08:45 - 13:45). Práce na trati bez NAD. Výmena LIS. SEE.",
+      "text": "Práce na trati bez NAD. Výmena LIS. SEE.",
       "endpoints": [
         "Bratislava hlavná stanica",
         "Bratislava-Lamač"
@@ -4045,7 +2051,7 @@
       "validFromMs": 1797493500000,
       "validUntilMs": 1797511500000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -4054,7 +2060,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Bratislava hlavná stanica (17. 12. 2026, 08:45 - 13:45). Práce na trati bez NAD. Výmena LIS.",
+      "text": "Práce na trati bez NAD. Výmena LIS.",
       "endpoints": [
         "Bratislava hlavná stanica"
       ],
@@ -4068,7 +2074,7 @@
       "validFromMs": 1797493500000,
       "validUntilMs": 1797511500000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -4077,7 +2083,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Považská Bystrica - Púchov (17. 12. 2026, 13:00 - 13:40). NÁSTUP A VÝSTUP NA OPAČNEJ STRANE POVAŽSKÁ BYSTRICA – PÚCHOV 17.12.2026 Pre spoľahlivejšiu a bezpečnejšiu dopravu bude na trati Považská Bystrica – Púchov prebiehať úprava infraštruktúry. V dôsledku výlukových prác sa bude na železničnej zastávke: · Nosice v čase od 13:00 hod do 13:40 hod nastupovať a vystupovať do/z vlakov v smere do Púchova na opačnej strane, vľavo v smere…",
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Nosice v čase od 13:00 do 13:40 nastupovať a vystupovať do/z vlakov v smere do Púchova na opačnej strane, vľavo v smere jazdy vlaku.",
       "endpoints": [
         "Považská Bystrica",
         "Púchov"
@@ -4094,7 +2100,7 @@
       "trains": [
         "OS 3318"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -4103,7 +2109,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Kúty - Štátna hranica CZ (18. 12. 2026, 08:00 - 13:00). Práce na trati bez NAD. Naváranie srdcovky.",
+      "text": "Práce na trati bez NAD. Naváranie srdcovky.",
       "endpoints": [
         "Kúty",
         "Štátna hranica CZ"
@@ -4118,7 +2124,7 @@
       "validFromMs": 1797577200000,
       "validUntilMs": 1797595200000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -4127,7 +2133,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Kúty (18. 12. 2026, 08:00 - 13:00). Práce na trati bez NAD. Naváranie srdcovky.",
+      "text": "Práce na trati bez NAD. Naváranie srdcovky.",
       "endpoints": [
         "Kúty"
       ],
@@ -4141,31 +2147,7 @@
       "validFromMs": 1797577200000,
       "validUntilMs": 1797595200000,
       "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
-    },
-    {
-      "id": "zsr:40013:palarikovo-nove-zamky:2026-12-19:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Palárikovo - Nové Zámky (19. 12. 2026, 08:00 - 12:00). Práce na trati bez NAD. Ú TV.",
-      "endpoints": [
-        "Palárikovo",
-        "Nové Zámky"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-19",
-          "startMin": 480,
-          "endMin": 720
-        }
-      ],
-      "validFromMs": 1797663600000,
-      "validUntilMs": 1797678000000,
-      "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -4174,7 +2156,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Palárikovo - Nové Zámky (19. 12. 2026, 08:00 - 12:00). NÁSTUP A VÝSTUP NA OPAČNEJ STRANE palárikovo - Nové zámky 19.12.2026 Pre spoľahlivejšiu a bezpečnejšiu železničnú dopravu bude na trati Palárikovo – Nová Zámky prebiehať úprava infraštruktúry. V dôsledku výlukových prác sa bude na železničnej zastávke: · Ľudovítov v čase od 08:00hod. do 12:00 hod. vystupovať a nastupovať z/do vlakov v smere do Nových Zámkov na opačnej strane.",
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Ľudovítov v čase od 08:00 do 12:00 vystupovať a nastupovať z/do vlakov v smere do Nových Zámkov na opačnej strane.",
       "endpoints": [
         "Palárikovo",
         "Nové Zámky"
@@ -4192,56 +2174,8 @@
         "OS 4707",
         "OS 4711"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
-    },
-    {
-      "id": "zsr:265:barca-kosice:2026-12-20:0",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Barca - Košice (20. 12. 2026, 00:00 - 16:30). Práce na trati bez NAD. KRV. do 20.12.2026.",
-      "endpoints": [
-        "Barca",
-        "Košice"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-20",
-          "startMin": 0,
-          "endMin": 990
-        }
-      ],
-      "validFromMs": 1797721200000,
-      "validUntilMs": 1797780600000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
-    },
-    {
-      "id": "zsr:40014:nove-zamky-palarikovo:2026-12-20:480",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": true,
-      "text": "Plánovaná výluka Nové Zámky - Palárikovo (20. 12. 2026, 08:00 - 12:00). Práce na trati bez NAD. Ú TV.",
-      "endpoints": [
-        "Nové Zámky",
-        "Palárikovo"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-20",
-          "startMin": 480,
-          "endMin": 720
-        }
-      ],
-      "validFromMs": 1797750000000,
-      "validUntilMs": 1797764400000,
-      "trains": [],
-      "epochMs": 1797186186681,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
       "id": "zssk_vyluky:nove-zamky-palarikovo:2026-12-20:480:info",
@@ -4249,7 +2183,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Nové Zámky - Palárikovo (20. 12. 2026, 08:00 - 12:00). NÁSTUP A VÝSTUP NA OPAČNEJ STRANE Nové zámky - palárikovo 20.12.2026 Pre spoľahlivejšiu a bezpečnejšiu železničnú dopravu bude na trati Nová Zámky – Palárikovo prebiehať úprava infraštruktúry. V dôsledku výlukových prác sa bude na železničnej zastávke: · Ľudovítov v čase od 08:00 hod. do 12:00 hod. vystupovať a nastupovať z/do vlakov v smere do Šale na opačnej strane.",
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Ľudovítov v čase od 08:00 do 12:00 vystupovať a nastupovať z/do vlakov v smere do Šale na opačnej strane.",
       "endpoints": [
         "Nové Zámky",
         "Palárikovo"
@@ -4267,7 +2201,7 @@
         "OS 4712",
         "OS 4716"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -4276,7 +2210,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": true,
-      "text": "Plánovaná výluka Košice (20. 12. 2026, 11:00 - 16:30). Práce na trati bez NAD. KRV.",
+      "text": "Práce na trati bez NAD. Komplexná rekonštrukcia výhybiek.",
       "endpoints": [
         "Košice"
       ],
@@ -4290,7 +2224,7 @@
       "validFromMs": 1797760800000,
       "validUntilMs": 1797780600000,
       "trains": [],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -4299,7 +2233,7 @@
       "severity": "CANCELLED",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Košice - Spišské Vlachy (21. 12. 2026, 00:00 - 15:30). Zmena organizácie osobnej dopravy Spišské Vlachy – Spišská Nová Ves 13. 12. - 21. 12. 2026 Pre spoľahlivejšiu a bezpečnejšiu železničnú dopravu bude na trati Spišské Vlachy - Markušovce pokračovať úprava infraštruktúry. V dôsledku týchto výlukových prác dochádza k odriekaniu vybraných osobných vlakov Os 78xx Košice – Spišské Vlachy – Spišská Nová Ves Vlaky, ktoré budú…",
+      "text": "V dôsledku týchto výlukových prác dochádza k odriekaniu vybraných osobných vlakov Os 78xx Košice – Spišské Vlachy – Spišská Nová Ves.",
       "endpoints": [
         "Košice",
         "Spišské Vlachy"
@@ -4325,7 +2259,7 @@
         "OS 7817",
         "OS 7821"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -4334,7 +2268,7 @@
       "severity": "INFO",
       "planned": true,
       "minorTrackWork": false,
-      "text": "Plánovaná výluka Spišské Vlachy - Markušovce (21. 12. 2026, 00:00 - 15:00). NÁSTUP A VÝSTUP NA OPAČNEJ STRANE Spišské Vlachy - Markušovce 13. 12. – 21. 12. 2026 Pre spoľahlivejšiu a bezpečnejšiu dopravu bude na trati Spišské Vlachy - Markušovce prebiehať úprava infraštruktúry. V dôsledku výlukových prác sa bude na železničných zastávkach: · Olcnava · Vítkovce · Chrasť nad Hornádom · Matejovce nad Hornádom nastupovať a vystupovať z vlakov smerom do…",
+      "text": "V dôsledku výlukových prác sa bude na železničných zastávkach Olcnava, Vítkovce, Chrasť nad Hornádom, Matejovce nad Hornádom nastupovať a vystupovať z vlakov smerom do Košíc na opačnej strane, vľavo v smere jazdy.",
       "endpoints": [
         "Spišské Vlachy",
         "Markušovce"
@@ -4356,7 +2290,7 @@
         "OS 7815",
         "OS 7819"
       ],
-      "epochMs": 1797186186681,
+      "epochMs": 1797196429236,
       "link": "https://www.zssk.sk/vyluky/"
     }
   ]
