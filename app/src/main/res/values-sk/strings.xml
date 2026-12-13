@@ -203,9 +203,11 @@
     <string name="share_fmt_markdown_label">Markdown</string>
     <string name="share_fmt_markdown_desc">Formát do poznámok a na Discord</string>
     <string name="share_delay_suffix">+%1$d min meškanie</string>
-    <string name="share_trains_prefix">Vlaky: </string>
+    <string name="share_trains_prefix">"Vlaky: "</string>
     <string name="share_transfer_wait">Prestup v stanici %1$s: %2$d min</string>
     <string name="share_transfer_plain">Prestup v stanici %1$s</string>
+    <string name="share_break_wait">Prestávka v stanici %1$s: %2$s</string>
+    <string name="share_break_plain">Prestávka v stanici %1$s</string>
     <string name="share_current_delay">Aktuálne meškanie: +%1$d min</string>
     <string name="share_summary_label">Súhrn:</string>
     <string name="share_duration_hm">%1$d h %2$d min</string>
@@ -470,7 +472,7 @@
     <string name="vm_import_no_code">V súbore sa nepodarilo nájsť platný kód lístka (Aztec alebo QR).</string>
     <string name="vm_card_verb_updated">aktualizovaný</string>
     <string name="vm_card_verb_saved">uložený</string>
-    <string name="vm_card_account_suffix"> aj ZSSK konto %1$s</string>
+    <string name="vm_card_account_suffix">" aj ZSSK konto %1$s"</string>
     <string name="vm_card_imported_single">Preukaz %1$s %2$s%3$s.</string>
     <string name="vm_card_imported_multi">Načítaných %1$s.</string>
     <string name="vm_backup_saved">Záloha uložená (%1$s, obľúbené trasy a nastavenia).</string>
@@ -735,6 +737,13 @@
     <string name="settings_license_gtfs_cz_title">Voliteľný český grafikon (ČR)</string>
     <string name="settings_license_weather_title">Predpoveď počasia v cieli</string>
     <string name="settings_license_weather_sub">Open-Meteo • licencia CC BY 4.0</string>
+    <string name="settings_license_closures_title">Mimoriadnosti a plánované výluky</string>
+    <string name="settings_license_closures_sub">ŽSR (plan-vyluk), ZSSK, ČD • verejné oznamy</string>
+    <string name="settings_oss_header">Open-source knižnice</string>
+    <string name="settings_oss_haze_sub">Chris Banes • rozmazanie pozadia (Apache-2.0)</string>
+    <string name="settings_oss_zxing_sub">Autori ZXing • oprava Aztec a QR matíc (Apache-2.0)</string>
+    <string name="settings_oss_compose_sub">Google • rozhranie, Material 3 a ikony (Apache-2.0)</string>
+    <string name="settings_oss_kotlin_sub">JetBrains • štandardná knižnica a korutíny (Apache-2.0)</string>
     <string name="settings_disclaimer">Čmeliak je nezávislá aplikácia a nie je oficiálnym produktom ŽSR, ZSSK ani iného dopravcu.</string>
     <string name="cd_selected_icon">Vybratá ikonka</string>
     <string name="settings_icon_change_hint">Pri zmene ikonky sa domovská obrazovka na chvíľu obnoví.</string>
@@ -863,9 +872,9 @@
     <string name="search_action_itinerary">Rozpis</string>
     <string name="search_action_buy">Kúpiť</string>
     <plurals name="search_commuter_extra">
-        <item quantity="one"> (+%1$d ďalšia)</item>
-        <item quantity="few"> (+%1$d ďalšie)</item>
-        <item quantity="other"> (+%1$d ďalších)</item>
+        <item quantity="one">" (+%1$d ďalšia)"</item>
+        <item quantity="few">" (+%1$d ďalšie)"</item>
+        <item quantity="other">" (+%1$d ďalších)"</item>
     </plurals>
     <string name="search_commuter_banner">Pravidelný vlak %1$s: %2$s%3$s</string>
     <string name="search_stop_picker_hint">Zadaj názov stanice (aj bez dĺžňov a mäkčeňov)…</string>
@@ -919,14 +928,14 @@
         <item quantity="other">%1$d lístkov</item>
     </plurals>
     <string name="tickets_archive_header">Archív / uplynuté (%1$d)</string>
-    <string name="tickets_a11y_in_progress">Práve prebiehajúca cesta. </string>
-    <string name="tickets_a11y_next_trip">Najbližšia cesta. </string>
-    <string name="tickets_a11y_archived">Archivovaný lístok. </string>
+    <string name="tickets_a11y_in_progress">"Práve prebiehajúca cesta. "</string>
+    <string name="tickets_a11y_next_trip">"Najbližšia cesta. "</string>
+    <string name="tickets_a11y_archived">"Archivovaný lístok. "</string>
     <string name="tickets_a11y_route_to">do</string>
-    <string name="tickets_a11y_ticket">Lístok %1$s. </string>
-    <string name="tickets_a11y_validity">Platnosť %1$s. </string>
-    <string name="tickets_a11y_trains">Vlaky %1$s. </string>
-    <string name="tickets_a11y_seat">Miesto %1$s. </string>
+    <string name="tickets_a11y_ticket">"Lístok %1$s. "</string>
+    <string name="tickets_a11y_validity">"Platnosť %1$s. "</string>
+    <string name="tickets_a11y_trains">"Vlaky %1$s. "</string>
+    <string name="tickets_a11y_seat">"Miesto %1$s. "</string>
     <string name="tickets_a11y_disruption">Pozor, mimoriadnosť na trati.</string>
     <string name="tickets_badge_in_progress">Práve prebieha</string>
     <string name="tickets_badge_next_trip">Najbližšia cesta</string>
@@ -948,10 +957,10 @@
     <string name="cd_discard_file">Zahodiť súbor</string>
     <string name="common_retry">Skúsiť znova</string>
     <string name="common_open">Otvoriť</string>
-    <string name="tickets_group_a11y_in_progress">Práve prebiehajúca zlúčená trasa. </string>
-    <string name="tickets_group_a11y_next">Najbližšia zlúčená trasa. </string>
-    <string name="tickets_group_a11y_archived">Archivovaná trasa. </string>
-    <string name="tickets_group_a11y_default">Zlúčená trasa. </string>
+    <string name="tickets_group_a11y_in_progress">"Práve prebiehajúca zlúčená trasa. "</string>
+    <string name="tickets_group_a11y_next">"Najbližšia zlúčená trasa. "</string>
+    <string name="tickets_group_a11y_archived">"Archivovaná trasa. "</string>
+    <string name="tickets_group_a11y_default">"Zlúčená trasa. "</string>
     <plurals name="tickets_group_ticket_count">
         <item quantity="one">%1$d lístok</item>
         <item quantity="few">%1$d lístky</item>
@@ -960,8 +969,10 @@
     <string name="cd_show_aztec_codes">Zobraziť Aztec kódy</string>
     <string name="cd_pin_route_nowbar">Pripnúť trasu do Now Bar</string>
     <string name="cd_dissolve_route">Rozdeliť trasu späť na samostatné lístky</string>
-    <string name="tickets_layover_at_dur">   ↓ prestoj v stanici %1$s: %2$s</string>
-    <string name="tickets_transfer_at">   ↓ prestup v stanici %1$s</string>
+    <string name="tickets_layover_at_dur">"   ↓ prestoj v stanici %1$s: %2$s"</string>
+    <string name="tickets_transfer_at">"   ↓ prestup v stanici %1$s"</string>
+    <string name="tickets_break_at_dur">"   ↓ prestávka v stanici %1$s: %2$s"</string>
+    <string name="tickets_break_at">"   ↓ prestávka v stanici %1$s"</string>
     <string name="cd_ticket_code_fullscreen">%1$s kód lístka %2$s. Ťuknutím zobrazíš na celú obrazovku.</string>
     <string name="tickets_back_to_res">Späť na miestenku</string>
     <string name="tickets_back_to_ticket">Späť na cestovný lístok</string>
@@ -993,7 +1004,7 @@
     <string name="cards_add_cta_full">Pridať zákaznícky preukaz (ZSSK, konto, KLASIK)</string>
     <string name="cards_add_cta_short">Pridať zákaznícky preukaz</string>
     <string name="cards_section_header">Zákaznícke preukazy</string>
-    <string name="cards_valid_until_prefix"> • do </string>
+    <string name="cards_valid_until_prefix">" • do "</string>
     <string name="cards_add_short">Pridať preukaz</string>
     <string name="common_add">Pridať</string>
     <string name="cd_back">Späť</string>
@@ -1011,7 +1022,7 @@
     <string name="cards_code_kind_qr">QR kód</string>
     <string name="cards_code_kind_aztec">originálny Aztec</string>
     <string name="cards_aztec_loaded_kind">Načítaný %1$s (%2$d × %3$d modulov)</string>
-    <string name="cards_aztec_loaded_pass_suffix"> • preukaz </string>
+    <string name="cards_aztec_loaded_pass_suffix">" • preukaz "</string>
     <string name="cards_aztec_not_found">V obrázku alebo PDF sa nenašiel čitateľný Aztec kód. Exportuj PDF kartičku zo ZSSK konta.</string>
     <string name="cards_editor_add_title">Pridať zákaznícky preukaz</string>
     <string name="cards_editor_edit_title">Upraviť zákaznícky preukaz</string>
@@ -1069,7 +1080,7 @@
     <string name="disruption_feed_more_trains">+%1$d ďalších</string>
     <string name="disruption_feed_show_more">Zobraziť viac</string>
     <string name="disruption_feed_show_less">Skryť</string>
-    <string name="disruption_feed_alarm_badge"> • Budík %1$d min</string>
+    <string name="disruption_feed_alarm_badge">" • Budík %1$d min"</string>
     <string name="disruption_feed_schedule_btn">Plán</string>
     <string name="disruption_feed_remove_watch_cd">Odstrániť sledovanie</string>
     <string name="disruption_feed_active_weekdays">Aktívne dni v týždni</string>
@@ -1102,7 +1113,7 @@
     <string name="alarms_clear_keep">Ponechať</string>
     <string name="alarm_kind_wakeup">Výstupový budík</string>
     <string name="alarm_kind_departure">Upozornenie pred odchodom</string>
-    <string name="alarms_recurring_suffix"> • Pravidelne (%1$s)</string>
+    <string name="alarms_recurring_suffix">" • Pravidelne (%1$s)"</string>
     <string name="alarms_target_arrival">Príchod do %1$s o %2$s • %3$d min vopred%4$s</string>
     <string name="alarms_target_departure">Odchod z %1$s o %2$s • %3$d min vopred%4$s</string>
     <string name="alarms_activates_at">Aktivuje sa: %1$s</string>
@@ -1195,7 +1206,7 @@
     <string name="itin_alarm_target_transfer_dep">Odchod prestupného spoja z %1$s: %2$s</string>
     <string name="itin_alarm_target_dep">Odchod zo stanice %1$s: %2$s</string>
     <string name="itin_alarm_segment_label">Úsek cesty</string>
-    <string name="itin_alarm_segment_transfer_suffix"> • prestup</string>
+    <string name="itin_alarm_segment_transfer_suffix">" • prestup"</string>
     <string name="itin_alarm_when_label">Kedy aktivovať</string>
     <string name="itin_alarm_lead_option">%1$d min (%2$s)</string>
     <string name="itin_alarm_no_exact_time">Pre tento spoj nie je k dispozícii presný čas.</string>
@@ -1233,6 +1244,7 @@
     <string name="itin_weather_at_station">%1$d °C • %2$s v %3$s</string>
     <string name="itin_weather_arrival_forecast">Predpoveď na príchod (%1$s) • zrážky %2$d %%</string>
     <string name="itin_weather_layover_forecast">Počas prestoja (%1$s → %2$s) • zrážky %3$d %%</string>
+    <string name="itin_weather_break_forecast">Počas prestávky (%1$s → %2$s) • zrážky %3$d %%</string>
     <string name="itin_connections_header">Spojenia</string>
     <string name="itin_full_schedule_btn">ROZPIS CESTY</string>
 
@@ -1255,7 +1267,7 @@
     <string name="itin_gps_on">GPS zapnuté</string>
     <string name="itin_gps_off">Kde som? (GPS)</string>
     <string name="itin_gps_searching">Hľadám satelity…</string>
-    <string name="itin_gps_kmh_prefix">%1$d km/h • </string>
+    <string name="itin_gps_kmh_prefix">"%1$d km/h • "</string>
     <string name="itin_gps_km">%1$s km</string>
     <string name="itin_gps_m">%1$d m</string>
     <string name="itin_full_schedule_title">Rozpis cesty</string>
@@ -1279,6 +1291,9 @@
         <item quantity="other">%1$d minút</item>
     </plurals>
     <string name="itin_transfer_wait_full">Prestup %1$s</string>
+    <string name="itin_break_hm">Prestávka %1$s</string>
+    <string name="itin_break_named">Prestávka (%1$s)</string>
+    <string name="itin_break_plain">Prestávka</string>
 
     <!-- Wave 4C: Čmeliak Wrapped & Poster Export -->
     <string name="wrapped_day_full_mon">Pondelok</string>
@@ -1472,5 +1487,5 @@
     <string name="wrapped_exporter_personal_hdr">OSOBNÉ ŠTATISTIKY</string>
     <string name="wrapped_exporter_on_time_badge">NAČAS %1$d %%</string>
     <string name="wrapped_exporter_arrival_delays">Meškania pri príchode: %1$s</string>
-    <string name="wrapped_exporter_delay_record_suffix"> (rekord +%1$d min)</string>
+    <string name="wrapped_exporter_delay_record_suffix">" (rekord +%1$d min)"</string>
 </resources>

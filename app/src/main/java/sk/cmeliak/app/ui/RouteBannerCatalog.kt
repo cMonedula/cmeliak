@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import sk.cmeliak.app.R
+import sk.cmeliak.app.gtfs.normalizeSk
+import sk.cmeliak.app.trip.Carrier
 
 enum class BannerSeason {
     ANY,
@@ -25,6 +27,15 @@ enum class BannerTraction {
     ELECTRIC
 }
 
+enum class BannerServiceClass {
+    LOCAL_BRANCH,
+    DIESEL_LOCO,
+    ELECTRIC_LOCAL,
+    ELECTRIC_MAINLINE,
+    EXPRESS_CORRIDOR,
+    NEUTRAL
+}
+
 data class RouteBannerAsset(
     val id: String,
     @DrawableRes val drawableRes: Int,
@@ -32,15 +43,16 @@ data class RouteBannerAsset(
     val title: String,
     val season: BannerSeason = BannerSeason.ANY,
     val timeOfDay: BannerTimeOfDay = BannerTimeOfDay.ANY,
-    val traction: BannerTraction = BannerTraction.ANY
+    val traction: BannerTraction = BannerTraction.ANY,
+    val serviceClass: BannerServiceClass = BannerServiceClass.NEUTRAL
 ) {
     fun localizedTitle(context: Context): String = context.getString(titleRes)
 }
 
 /**
  * Bank of stylized railway route illustrations shown in [RouteItineraryDialog].
- * Small banks rotate deterministically per trip across every asset; once 5+ illustrations
- * are present, trips automatically prefer matching season, daylight, and traction.
+ * Small banks rotate deterministically per trip across every asset; full banks hard-filter
+ * by train service tier and traction first, then score by time of day and season.
  */
 object RouteBannerCatalog {
 
@@ -52,7 +64,8 @@ object RouteBannerCatalog {
             title = "Bardotky v zime",
             season = BannerSeason.WINTER,
             timeOfDay = BannerTimeOfDay.SUNSET_TWILIGHT,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO
         ),
         RouteBannerAsset(
             id = "persing_163",
@@ -61,7 +74,8 @@ object RouteBannerCatalog {
             title = "Peršing 163 na trati",
             season = BannerSeason.SPRING_AUTUMN,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.ELECTRIC_MAINLINE
         ),
         RouteBannerAsset(
             id = "zvolen_812",
@@ -70,7 +84,8 @@ object RouteBannerCatalog {
             title = "Motorák 812 vo Zvolene",
             season = BannerSeason.WINTER,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.LOCAL_BRANCH
         ),
         RouteBannerAsset(
             id = "vectron_383",
@@ -79,7 +94,8 @@ object RouteBannerCatalog {
             title = "Vectron 383 na koridore",
             season = BannerSeason.SPRING_AUTUMN,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.EXPRESS_CORRIDOR
         ),
         RouteBannerAsset(
             id = "okuliarnik_754",
@@ -88,7 +104,8 @@ object RouteBannerCatalog {
             title = "Okuliarnik 754 v mrazivom ráne",
             season = BannerSeason.WINTER,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO
         ),
         RouteBannerAsset(
             id = "bageta_913",
@@ -97,7 +114,8 @@ object RouteBannerCatalog {
             title = "Bageta 913 v údolí",
             season = BannerSeason.SPRING_AUTUMN,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.LOCAL_BRANCH
         ),
         RouteBannerAsset(
             id = "zvolen_castle_757",
@@ -106,7 +124,8 @@ object RouteBannerCatalog {
             title = "Okuliarnik 757 pod Zvolenským zámkom",
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO
         ),
         RouteBannerAsset(
             id = "motorak_812_summer",
@@ -115,7 +134,8 @@ object RouteBannerCatalog {
             title = "Motorák 812 v zelenej doline",
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.LOCAL_BRANCH
         ),
         RouteBannerAsset(
             id = "motorak_913_stop",
@@ -124,7 +144,8 @@ object RouteBannerCatalog {
             title = "Motorák 913 na letnej zastávke",
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.LOCAL_BRANCH
         ),
         RouteBannerAsset(
             id = "gorge_frost",
@@ -133,7 +154,8 @@ object RouteBannerCatalog {
             title = "Vlak v zasneženej tiesňave",
             season = BannerSeason.WINTER,
             timeOfDay = BannerTimeOfDay.SUNSET_TWILIGHT,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO
         ),
         RouteBannerAsset(
             id = "zvolen_754_sunset",
@@ -142,7 +164,8 @@ object RouteBannerCatalog {
             title = "Okuliarnik 754 pri západe slnka",
             season = BannerSeason.ANY,
             timeOfDay = BannerTimeOfDay.SUNSET_TWILIGHT,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO
         ),
         RouteBannerAsset(
             id = "eso_362_blue_fog_night",
@@ -151,7 +174,8 @@ object RouteBannerCatalog {
             title = "Modré Eso 362 v nočnej hmle",
             season = BannerSeason.WINTER,
             timeOfDay = BannerTimeOfDay.NIGHT,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.ELECTRIC_MAINLINE
         ),
         RouteBannerAsset(
             id = "zilina_eso_362_night",
@@ -160,7 +184,8 @@ object RouteBannerCatalog {
             title = "Eso 362 v nočnej Žiline",
             season = BannerSeason.ANY,
             timeOfDay = BannerTimeOfDay.NIGHT,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.ELECTRIC_MAINLINE
         ),
         RouteBannerAsset(
             id = "zilina_banan_gorila_night",
@@ -169,7 +194,8 @@ object RouteBannerCatalog {
             title = "Banán 151 a Gorila 350 v nočnej Žiline",
             season = BannerSeason.ANY,
             timeOfDay = BannerTimeOfDay.NIGHT,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.EXPRESS_CORRIDOR
         ),
         RouteBannerAsset(
             id = "zilina_vectron_night",
@@ -178,7 +204,8 @@ object RouteBannerCatalog {
             title = "Vectron 193 a 151 v nočnej Žiline",
             season = BannerSeason.ANY,
             timeOfDay = BannerTimeOfDay.NIGHT,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.EXPRESS_CORRIDOR
         ),
         RouteBannerAsset(
             id = "foggy_night_tail_lights",
@@ -187,7 +214,8 @@ object RouteBannerCatalog {
             title = "Odchádzajúci vlak v nočnej hmle",
             season = BannerSeason.ANY,
             timeOfDay = BannerTimeOfDay.NIGHT,
-            traction = BannerTraction.ANY
+            traction = BannerTraction.ANY,
+            serviceClass = BannerServiceClass.NEUTRAL
         ),
         RouteBannerAsset(
             id = "eso_362_platform",
@@ -196,7 +224,8 @@ object RouteBannerCatalog {
             title = "Eso 362 pri príchode na nástupište",
             season = BannerSeason.SPRING_AUTUMN,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.ELECTRIC_MAINLINE
         ),
         RouteBannerAsset(
             id = "zvolen_754_dispatch",
@@ -205,7 +234,8 @@ object RouteBannerCatalog {
             title = "Výprava Okuliarnika 754 vo Zvolene",
             season = BannerSeason.SPRING_AUTUMN,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO
         ),
         RouteBannerAsset(
             id = "zvolen_754_golden_backlight",
@@ -214,7 +244,8 @@ object RouteBannerCatalog {
             title = "Okuliarnik 754 vo Zvolene v protisvetle",
             season = BannerSeason.SPRING_AUTUMN,
             timeOfDay = BannerTimeOfDay.SUNSET_TWILIGHT,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO
         ),
         RouteBannerAsset(
             id = "zvolen_754_twilight_platform",
@@ -223,7 +254,8 @@ object RouteBannerCatalog {
             title = "Okuliarnik 754 pri súmraku vo Zvolene",
             season = BannerSeason.SPRING_AUTUMN,
             timeOfDay = BannerTimeOfDay.SUNSET_TWILIGHT,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO
         ),
         RouteBannerAsset(
             id = "bageta_813_meadow_curve",
@@ -232,7 +264,8 @@ object RouteBannerCatalog {
             title = "Bageta 813 v letnom oblúku",
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.LOCAL_BRANCH
         ),
         RouteBannerAsset(
             id = "bageta_813_village_twilight",
@@ -241,7 +274,8 @@ object RouteBannerCatalog {
             title = "Bageta 813 pri dedinskom kostole",
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.SUNSET_TWILIGHT,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.LOCAL_BRANCH
         ),
         RouteBannerAsset(
             id = "motorak_812_overgrown_rails",
@@ -250,7 +284,8 @@ object RouteBannerCatalog {
             title = "Motorák 812 na zarastenej lokálke",
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.LOCAL_BRANCH
         ),
         RouteBannerAsset(
             id = "motorak_812_branch_meadow",
@@ -259,7 +294,8 @@ object RouteBannerCatalog {
             title = "Motorák 812 v zlatej tráve pri zastávke",
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.SUNSET_TWILIGHT,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.LOCAL_BRANCH
         ),
         RouteBannerAsset(
             id = "zilina_banan_151_dusk",
@@ -268,7 +304,8 @@ object RouteBannerCatalog {
             title = "Banán 151 na stanici pri súmraku",
             season = BannerSeason.SPRING_AUTUMN,
             timeOfDay = BannerTimeOfDay.SUNSET_TWILIGHT,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.EXPRESS_CORRIDOR
         ),
         RouteBannerAsset(
             id = "zehlicka_210_yard",
@@ -277,7 +314,8 @@ object RouteBannerCatalog {
             title = "Modrá Žehlička 210 v stanici",
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.ELECTRIC_LOCAL
         ),
         RouteBannerAsset(
             id = "motorak_812_overcast",
@@ -286,7 +324,8 @@ object RouteBannerCatalog {
             title = "Motorák 812 pod zamračenou oblohou",
             season = BannerSeason.SPRING_AUTUMN,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.LOCAL_BRANCH
         ),
         RouteBannerAsset(
             id = "okuliarnik_757_dispatcher",
@@ -295,7 +334,8 @@ object RouteBannerCatalog {
             title = "Okuliarnik 757 pri výprave v zlatom svetle",
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.SUNSET_TWILIGHT,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO
         ),
         RouteBannerAsset(
             id = "river_bridge_express",
@@ -304,7 +344,8 @@ object RouteBannerCatalog {
             title = "Rýchlik na riečnom moste",
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.EXPRESS_CORRIDOR
         ),
         RouteBannerAsset(
             id = "historic_zehlicka_city",
@@ -313,7 +354,8 @@ object RouteBannerCatalog {
             title = "Historická Žehlička v meste",
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.ELECTRIC_LOCAL
         ),
         RouteBannerAsset(
             id = "vectron_switches_aerial",
@@ -322,7 +364,8 @@ object RouteBannerCatalog {
             title = "Vectron na koľajových výhybkách",
             season = BannerSeason.SPRING_AUTUMN,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.EXPRESS_CORRIDOR
         ),
         RouteBannerAsset(
             id = "vectron_peach_sunset",
@@ -331,7 +374,8 @@ object RouteBannerCatalog {
             title = "Vectron pri západe slnka na nástupišti",
             season = BannerSeason.SPRING_AUTUMN,
             timeOfDay = BannerTimeOfDay.SUNSET_TWILIGHT,
-            traction = BannerTraction.ELECTRIC
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.EXPRESS_CORRIDOR
         ),
         RouteBannerAsset(
             id = "okuliarnik_754_mountain_station",
@@ -340,9 +384,34 @@ object RouteBannerCatalog {
             title = "Okuliarnik 754 pod letnými horami",
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
-            traction = BannerTraction.DIESEL
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO
         )
     )
+
+    internal enum class TripServiceProfile {
+        LONG_DISTANCE_EXPRESS,
+        FAST_ELECTRIC,
+        FAST_DIESEL,
+        LOCAL_ELECTRIC,
+        LOCAL_RURAL,
+        UNKNOWN
+    }
+
+    private val DIESEL_CORRIDOR_TOKENS = setOf(
+        "prievidza", "topolcany", "partizanske", "nitra", "lucenec", "filakovo",
+        "rimavska sobota", "roznava", "plesivec", "brezno", "tisovec", "cervena skala",
+        "kremnica", "horna stubna", "turcianske teplice"
+    )
+
+    private val ELECTRIC_CORRIDOR_HUBS = setOf(
+        "bratislava", "pezinok", "trnava", "leopoldov", "piestany", "nove mesto nad vahom",
+        "trencin", "puchov", "povazska bystrica", "zilina", "vrutky", "ruzomberok",
+        "liptovsky mikulas", "poprad", "spisska nova ves", "kysak", "kosice", "presov",
+        "kuty", "malacky", "senec", "galanta", "sala", "nove zamky", "sturovo", "cadca"
+    )
+
+    private val SUMMARY_KM_REGEX = Regex("""(\d+)\s*km""", RegexOption.IGNORE_CASE)
 
     fun selectBanner(model: ItineraryModel): RouteBannerAsset =
         selectBannerFromPool(model, entries)
@@ -353,7 +422,8 @@ object RouteBannerCatalog {
     ): RouteBannerAsset {
         require(pool.isNotEmpty()) { "Route banner pool must not be empty" }
 
-        val firstTrain = model.legs.firstOrNull()?.trainCode?.trim().orEmpty()
+        val domLeg = dominantLeg(model)
+        val firstTrain = (domLeg?.trainCode ?: model.legs.firstOrNull()?.trainCode)?.trim().orEmpty()
         val seed = "${model.routeTitle.trim()}|${model.tripDate}|$firstTrain"
         val hash = stableHash(seed)
 
@@ -363,28 +433,186 @@ object RouteBannerCatalog {
         }
 
         val tripSeason = seasonForMonth(model.tripDate.monthValue)
-        val tripHour = parseDepartureHour(model) ?: model.arrivalHour
+        val tripHour = parseDepartureHour(domLeg?.depTime)
+            ?: parseDepartureHour(model.legs.firstOrNull()?.depTime)
+            ?: model.arrivalHour
         val tripTime = timeOfDayForHour(tripHour)
-        val tripTraction = tractionHintForTrainCode(firstTrain)
+        val profile = classifyTripProfile(model, domLeg)
 
-        val scored = pool.map { asset ->
-            var score = 0
-            if (asset.season == tripSeason || asset.season == BannerSeason.ANY) score += 3
+        val classWeights = classWeightsForProfile(profile, tripTime)
+        val filteredPool = if (classWeights.isNotEmpty()) {
+            val matched = pool.filter { it.serviceClass in classWeights }
+            if (matched.isNotEmpty()) matched else pool
+        } else {
+            pool
+        }
+
+        val scored = filteredPool.map { asset ->
+            var score = classWeights[asset.serviceClass] ?: 0
             if (asset.timeOfDay == tripTime || asset.timeOfDay == BannerTimeOfDay.ANY) {
-                score += 3
+                score += 5
             } else if (tripTime == BannerTimeOfDay.NIGHT && asset.timeOfDay == BannerTimeOfDay.SUNSET_TWILIGHT) {
-                score += 1
+                score += 2
             }
-            if (tripTraction != BannerTraction.ANY && asset.traction == tripTraction) score += 1
+            if (asset.season == tripSeason) {
+                score += 3
+            } else if (asset.season == BannerSeason.ANY) {
+                score += 2
+            }
             asset to score
         }
+
         val maxScore = scored.maxOf { it.second }
-        val topCandidates = scored
-            .filter { it.second >= maxScore - 1 }
-            .map { it.first }
+        val exactMax = scored.filter { it.second == maxScore }.map { it.first }
+        val topCandidates = if (exactMax.size >= 3) {
+            exactMax
+        } else {
+            scored.filter { it.second >= maxScore - 1 }.map { it.first }
+        }
 
         val idx = Math.floorMod(hash, topCandidates.size)
         return topCandidates[idx]
+    }
+
+    internal fun dominantLeg(model: ItineraryModel): ItineraryLegModel? {
+        if (model.legs.isEmpty()) return null
+        return model.legs.maxWithOrNull(
+            compareBy<ItineraryLegModel> { it.durationMinutes ?: -1 }
+                .thenBy { tierRank(it.trainCode, it.carrier) }
+        )
+    }
+
+    private fun tierRank(trainCode: String, carrier: Carrier): Int {
+        if (carrier == Carrier.REGIOJET || carrier == Carrier.LEO_EXPRESS) return 4
+        val prefix = trainCodePrefix(trainCode)
+        return when (prefix) {
+            "SC", "IC", "EC", "EN", "EX", "RJ", "RJX", "LE", "NJ" -> 4
+            "R", "RR", "RRR", "REX", "ZR" -> 3
+            "OS" -> 1
+            else -> 2
+        }
+    }
+
+    private fun trainCodePrefix(trainCode: String): String {
+        val m = Regex("""^\s*([A-Za-z]+)""").find(trainCode) ?: return ""
+        return m.groupValues[1].uppercase()
+    }
+
+    internal fun classifyTripProfile(
+        model: ItineraryModel,
+        domLeg: ItineraryLegModel?
+    ): TripServiceProfile {
+        val carrier = domLeg?.carrier ?: Carrier.ZSSK
+        if (carrier == Carrier.REGIOJET || carrier == Carrier.LEO_EXPRESS) {
+            return TripServiceProfile.LONG_DISTANCE_EXPRESS
+        }
+        val prefix = trainCodePrefix(domLeg?.trainCode.orEmpty())
+        when (prefix) {
+            "SC", "IC", "EC", "EN", "EX", "RJ", "RJX", "LE", "NJ" -> {
+                return TripServiceProfile.LONG_DISTANCE_EXPRESS
+            }
+            "R", "RR", "RRR", "REX", "ZR" -> {
+                val contextText = buildRouteContextText(model, domLeg)
+                val isDiesel = DIESEL_CORRIDOR_TOKENS.any { tok -> containsStationToken(contextText, tok) } ||
+                    (
+                        containsStationToken(contextText, "banska bystrica") &&
+                            listOf("zvolen", "zilina", "vrutky", "margecany").any {
+                                containsStationToken(contextText, it)
+                            }
+                        )
+                return if (isDiesel) TripServiceProfile.FAST_DIESEL else TripServiceProfile.FAST_ELECTRIC
+            }
+            "OS" -> {
+                val (fromEndpoint, toEndpoint) = extractEndpointsForProfile(model, domLeg)
+                val bothElectricHubs = isElectricHub(fromEndpoint) && isElectricHub(toEndpoint)
+                return if (bothElectricHubs) TripServiceProfile.LOCAL_ELECTRIC else TripServiceProfile.LOCAL_RURAL
+            }
+            else -> {
+                val km = SUMMARY_KM_REGEX.find(model.summaryRight)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                return when {
+                    km != null && km >= 120 -> TripServiceProfile.FAST_ELECTRIC
+                    km != null && km in 1..45 -> TripServiceProfile.LOCAL_RURAL
+                    else -> TripServiceProfile.UNKNOWN
+                }
+            }
+        }
+    }
+
+    private fun classWeightsForProfile(
+        profile: TripServiceProfile,
+        tripTime: BannerTimeOfDay
+    ): Map<BannerServiceClass, Int> = when (profile) {
+        TripServiceProfile.LONG_DISTANCE_EXPRESS -> buildMap {
+            put(BannerServiceClass.EXPRESS_CORRIDOR, 4)
+            put(BannerServiceClass.ELECTRIC_MAINLINE, 3)
+            if (tripTime == BannerTimeOfDay.NIGHT) put(BannerServiceClass.NEUTRAL, 1)
+        }
+        TripServiceProfile.FAST_ELECTRIC -> buildMap {
+            put(BannerServiceClass.ELECTRIC_MAINLINE, 4)
+            put(BannerServiceClass.EXPRESS_CORRIDOR, 4)
+            if (tripTime == BannerTimeOfDay.NIGHT) put(BannerServiceClass.NEUTRAL, 1)
+        }
+        TripServiceProfile.FAST_DIESEL -> buildMap {
+            put(BannerServiceClass.DIESEL_LOCO, 4)
+            if (tripTime == BannerTimeOfDay.NIGHT) put(BannerServiceClass.NEUTRAL, 2)
+        }
+        TripServiceProfile.LOCAL_ELECTRIC -> buildMap {
+            put(BannerServiceClass.ELECTRIC_LOCAL, 4)
+            put(BannerServiceClass.ELECTRIC_MAINLINE, 3)
+            put(BannerServiceClass.LOCAL_BRANCH, 2)
+            if (tripTime == BannerTimeOfDay.NIGHT) put(BannerServiceClass.NEUTRAL, 2)
+        }
+        TripServiceProfile.LOCAL_RURAL -> buildMap {
+            put(BannerServiceClass.LOCAL_BRANCH, 4)
+            put(BannerServiceClass.DIESEL_LOCO, 3)
+            if (tripTime == BannerTimeOfDay.NIGHT) put(BannerServiceClass.NEUTRAL, 3)
+        }
+        TripServiceProfile.UNKNOWN -> emptyMap()
+    }
+
+    private fun buildRouteContextText(model: ItineraryModel, domLeg: ItineraryLegModel?): String =
+        normalizeSk(
+            buildString {
+                append(model.routeTitle)
+                if (domLeg != null) {
+                    append(' ')
+                    append(domLeg.fromName)
+                    append(' ')
+                    append(domLeg.toName)
+                    append(' ')
+                    append(domLeg.finalTerminal)
+                    for (stop in domLeg.allStops) {
+                        append(' ')
+                        append(stop.name)
+                    }
+                }
+            }
+        )
+
+    private fun extractEndpointsForProfile(model: ItineraryModel, domLeg: ItineraryLegModel?): Pair<String, String> {
+        if (domLeg != null && domLeg.fromName.isNotBlank() && domLeg.toName.isNotBlank()) {
+            return normalizeSk(domLeg.fromName) to normalizeSk(domLeg.toName)
+        }
+        val parts = model.routeTitle.split(Regex("""\s*(?:->|→|–|-)\s*"""), limit = 2)
+        return if (parts.size == 2) {
+            normalizeSk(parts[0]) to normalizeSk(parts[1])
+        } else {
+            "" to ""
+        }
+    }
+
+    private fun isElectricHub(normalizedStation: String): Boolean {
+        if (normalizedStation.isBlank()) return false
+        return ELECTRIC_CORRIDOR_HUBS.any { hub ->
+            normalizedStation == hub ||
+                normalizedStation.startsWith("$hub ") ||
+                containsStationToken(normalizedStation, hub)
+        }
+    }
+
+    private fun containsStationToken(haystack: String, token: String): Boolean {
+        if (haystack.isBlank() || token.isBlank()) return false
+        return Regex("""(?<![a-z0-9])${Regex.escape(token)}(?![a-z0-9])""").containsMatchIn(haystack)
     }
 
     internal fun stableHash(input: String): Int {
@@ -402,8 +630,8 @@ object RouteBannerCatalog {
         else -> BannerSeason.SPRING_AUTUMN
     }
 
-    private fun parseDepartureHour(model: ItineraryModel): Int? {
-        val raw = model.legs.firstOrNull()?.depTime?.trim().orEmpty()
+    private fun parseDepartureHour(depTime: String?): Int? {
+        val raw = depTime?.trim().orEmpty()
         val colonIdx = raw.indexOf(':')
         if (colonIdx <= 0) return null
         return raw.substring(0, colonIdx).toIntOrNull()?.coerceIn(0, 23)
@@ -413,21 +641,5 @@ object RouteBannerCatalog {
         in 7..15 -> BannerTimeOfDay.DAY
         in 16..19, in 5..6 -> BannerTimeOfDay.SUNSET_TWILIGHT
         else -> BannerTimeOfDay.NIGHT
-    }
-
-    private fun tractionHintForTrainCode(trainCode: String): BannerTraction {
-        val upper = trainCode.uppercase()
-        return when {
-            upper.startsWith("SC") ||
-                upper.startsWith("IC") ||
-                upper.startsWith("EC") ||
-                upper.startsWith("EN") ||
-                upper.startsWith("EX") ||
-                upper.startsWith("REX") ||
-                upper.startsWith("RR") ||
-                upper.startsWith("R ") -> BannerTraction.ELECTRIC
-            upper.startsWith("OS") -> BannerTraction.DIESEL
-            else -> BannerTraction.ANY
-        }
     }
 }

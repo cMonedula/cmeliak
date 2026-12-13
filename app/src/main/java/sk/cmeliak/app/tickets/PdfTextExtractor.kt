@@ -8,6 +8,12 @@ import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
+data class ExtractedPdfBitmap(
+    val width: Int,
+    val height: Int,
+    val argbPixels: IntArray
+)
+
 /**
  * Zero-dependency bounded PDF text extractor supporting uncompressed streams,
  * FlateDecode content streams, `/ToUnicode` CID CMaps (both `beginbfchar` and
@@ -38,6 +44,89 @@ object PdfTextExtractor {
     private val HEX_PAIR_REGEX = Regex("""<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>""")
     private val HEX_TRIPLE_REGEX = Regex("""<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>""")
     private val HEX_ONLY_REGEX = Regex("""[0-9A-Fa-f]+""")
+    private val WIDTH_REGEX = Regex("""/Width\s+(\d+)\b""")
+    private val HEIGHT_REGEX = Regex("""/Height\s+(\d+)\b""")
+    private val BPC_REGEX = Regex("""/BitsPerComponent\s+(\d+)\b""")
+    private val PREDICTOR_REGEX = Regex("""/Predictor\s+(\d+)\b""")
+
+    fun extractSquareFlateBarcodeImages(pdfBytes: ByteArray): List<ExtractedPdfBitmap> {
+        if (pdfBytes.size < 16) return emptyList()
+        val latin = String(pdfBytes, StandardCharsets.ISO_8859_1)
+        val fileKey = deriveV4EmptyPasswordKey(pdfBytes, latin)
+        val out = ArrayList<ExtractedPdfBitmap>(4)
+
+        for (om in OBJ_HEADER_REGEX.findAll(latin)) {
+            if (out.size >= 4) break
+            val objNum = om.groupValues[1].toIntOrNull() ?: continue
+            val genNum = om.groupValues[2].toIntOrNull() ?: continue
+            val bodyStart = om.range.last + 1
+            val endObj = latin.indexOf("endobj", bodyStart).takeIf { it >= 0 } ?: continue
+            val stRel = findStreamKeyword(latin, bodyStart, endObj) ?: continue
+            val dict = latin.substring(bodyStart, stRel)
+
+            if (!dict.contains("/Image")) continue
+            if (!dict.contains("/FlateDecode") || dict.contains("/DCTDecode")) continue
+            if (Regex("""/ImageMask\s+true\b""").containsMatchIn(dict)) continue
+
+            val w = WIDTH_REGEX.find(dict)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: continue
+            val h = HEIGHT_REGEX.find(dict)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: continue
+            if (w != h || w !in 80..1024) continue
+
+            val bpc = BPC_REGEX.find(dict)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 8
+            if (bpc != 8) continue
+            val predictor = PREDICTOR_REGEX.find(dict)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 1
+            if (predictor != 1) continue
+
+            val channels = when {
+                dict.contains("/DeviceRGB") -> 3
+                dict.contains("/DeviceGray") -> 1
+                else -> continue
+            }
+
+            var dataStart = stRel + 6
+            if (dataStart < pdfBytes.size && pdfBytes[dataStart] == '\r'.code.toByte()) dataStart++
+            if (dataStart < pdfBytes.size && pdfBytes[dataStart] == '\n'.code.toByte()) {
+                dataStart++
+            } else {
+                continue
+            }
+            val endStream = latin.indexOf("endstream", dataStart)
+            if (endStream < 0 || endStream > endObj) continue
+
+            var dataEnd = endStream
+            if (dataEnd > dataStart && pdfBytes[dataEnd - 1] == '\n'.code.toByte()) dataEnd--
+            if (dataEnd > dataStart && pdfBytes[dataEnd - 1] == '\r'.code.toByte()) dataEnd--
+            if (dataEnd <= dataStart) continue
+            if (dataEnd - dataStart > MAX_STREAM_INFLATED_BYTES * 2) continue
+
+            var streamData = pdfBytes.copyOfRange(dataStart, dataEnd)
+            if (fileKey != null) {
+                streamData = decryptAesV2OrNull(fileKey, objNum, genNum, streamData) ?: continue
+            }
+            val expectedBytes = w * h * channels
+            val pixelsRaw = inflateBounded(streamData, expectedBytes + 64) ?: continue
+            if (pixelsRaw.size < expectedBytes) continue
+
+            val argb = IntArray(w * h)
+            if (channels == 3) {
+                var p = 0
+                for (i in argb.indices) {
+                    val r = pixelsRaw[p].toInt() and 0xFF
+                    val g = pixelsRaw[p + 1].toInt() and 0xFF
+                    val b = pixelsRaw[p + 2].toInt() and 0xFF
+                    argb[i] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                    p += 3
+                }
+            } else {
+                for (i in argb.indices) {
+                    val v = pixelsRaw[i].toInt() and 0xFF
+                    argb[i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+                }
+            }
+            out.add(ExtractedPdfBitmap(width = w, height = h, argbPixels = argb))
+        }
+        return out
+    }
 
     fun extractText(pdfBytes: ByteArray): String {
         if (pdfBytes.size < 16) return ""

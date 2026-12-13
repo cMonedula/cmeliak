@@ -728,14 +728,6 @@ object CmeliakWrappedEngine {
                 }
             }
 
-            val unitTransfers = (itinerary.legs.size - 1).coerceAtLeast(0)
-            if (unitTransfers == 0) {
-                directCount++
-            } else {
-                transferCount++
-                totalTransfers += unitTransfers
-            }
-
             val firstOrigin = unitTickets.firstOrNull()?.origin?.takeIf { it.isNotBlank() }
                 ?: itinerary.legs.firstOrNull()?.fromName.orEmpty()
             val lastDest = unitTickets.lastOrNull()?.destination?.takeIf { it.isNotBlank() }
@@ -746,24 +738,36 @@ object CmeliakWrappedEngine {
                 itinerary.routeTitle
             }
 
+            var unitRealTransfers = 0
             var unitWaitingMin = 0
             for (i in 0 until itinerary.legs.lastIndex) {
                 val leg = itinerary.legs[i]
                 val next = itinerary.legs[i + 1]
                 val waitMin = leg.transferWaitMinutesAfter
                     ?: ItineraryBuilder.computeTransferWaitMinutes(leg.arrTime, next.depTime)
-                if (waitMin != null && waitMin in 1..720) {
-                    unitWaitingMin += waitMin
-                    val prevMax = longestLayoverStat
-                    if (prevMax == null || waitMin > prevMax.waitMinutes) {
-                        longestLayoverStat = LongestLayoverStat(
-                            stationName = leg.toName.ifBlank { next.fromName },
-                            waitMinutes = waitMin,
-                            date = unitDate,
-                            routeTitle = routeTitle
-                        )
+                val isBreak = ItineraryBuilder.isBreakBetweenLegs(leg, next, waitMin)
+                if (!isBreak) {
+                    unitRealTransfers++
+                    if (waitMin != null && waitMin in 1 until ItineraryBuilder.BREAK_THRESHOLD_MINUTES) {
+                        unitWaitingMin += waitMin
+                        val prevMax = longestLayoverStat
+                        if (prevMax == null || waitMin > prevMax.waitMinutes) {
+                            longestLayoverStat = LongestLayoverStat(
+                                stationName = leg.toName.ifBlank { next.fromName },
+                                waitMinutes = waitMin,
+                                date = unitDate,
+                                routeTitle = routeTitle
+                            )
+                        }
                     }
                 }
+            }
+
+            if (unitRealTransfers == 0) {
+                directCount++
+            } else {
+                transferCount++
+                totalTransfers += unitRealTransfers
             }
 
             totalOnTrainMinutes += unitOnTrainMin

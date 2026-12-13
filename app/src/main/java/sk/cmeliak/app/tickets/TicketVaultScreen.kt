@@ -103,6 +103,7 @@ import sk.cmeliak.app.trip.formatDisruptionBodyForDisplay
 import sk.cmeliak.app.trip.formatPlannedClosureWindow
 import sk.cmeliak.app.webview.ZsskDiscountPreference
 import sk.cmeliak.app.ui.CompatPredictiveBackHandler
+import sk.cmeliak.app.ui.ItineraryBuilder
 import sk.cmeliak.app.ui.ZsskDiscountPickerDialog
 import sk.cmeliak.app.ui.badgeIcon
 import sk.cmeliak.app.ui.isExpandedWidthScreen
@@ -137,6 +138,7 @@ fun TicketVaultScreen(
     railCards: List<StoredRailCard> = emptyList(),
     pendingImports: List<PendingTicketImport> = emptyList(),
     tripGroups: List<ResolvedTripGroup>,
+    ticketRouteOverrides: Map<String, CompactRoutePreview> = emptyMap(),
     mergeSuggestion: MergeSuggestion?,
     disruptions: List<TrainDisruption> = emptyList(),
     activeTripSnapshot: ActiveTripSnapshot? = null,
@@ -200,28 +202,34 @@ fun TicketVaultScreen(
     // Unified chronological ordering:
     // - Active trips: soonest upcoming first -> furthest future last
     // - Archived trips: most recent past first -> oldest last
-    val activeEntries = remember(activeGroups, activeStandalone) {
+    val activeEntries = remember(activeGroups, activeStandalone, ticketRouteOverrides) {
         val entries = buildList<Pair<Long, Any>> {
             activeGroups.forEach { g ->
-                val dep = g.tickets.minOfOrNull { t -> if (t.departureEpochMillis > 0L) t.departureEpochMillis else Long.MAX_VALUE }
+                val dep = g.overridePreview?.departureEpochMillis?.takeIf { it > 0L }
+                    ?: g.tickets.minOfOrNull { t -> if (t.departureEpochMillis > 0L) t.departureEpochMillis else Long.MAX_VALUE }
                     ?: Long.MAX_VALUE
                 add(dep to g)
             }
             activeStandalone.forEach { t ->
-                val dep = if (t.departureEpochMillis > 0L) t.departureEpochMillis else Long.MAX_VALUE
+                val ovDep = ticketRouteOverrides[t.id]?.departureEpochMillis?.takeIf { it > 0L }
+                val dep = ovDep ?: if (t.departureEpochMillis > 0L) t.departureEpochMillis else Long.MAX_VALUE
                 add(dep to t)
             }
         }
         entries.sortedBy { it.first }.map { it.second }
     }
-    val archivedEntries = remember(archivedGroups, archivedStandalone) {
+    val archivedEntries = remember(archivedGroups, archivedStandalone, ticketRouteOverrides) {
         val entries = buildList<Pair<Long, Any>> {
             archivedGroups.forEach { g ->
-                val dep = g.tickets.maxOfOrNull { it.departureEpochMillis } ?: 0L
+                val dep = g.overridePreview?.departureEpochMillis?.takeIf { it > 0L }
+                    ?: g.tickets.maxOfOrNull { it.departureEpochMillis }
+                    ?: 0L
                 add(dep to g)
             }
             archivedStandalone.forEach { t ->
-                add(t.departureEpochMillis to t)
+                val dep = ticketRouteOverrides[t.id]?.departureEpochMillis?.takeIf { it > 0L }
+                    ?: t.departureEpochMillis
+                add(dep to t)
             }
         }
         entries.sortedByDescending { it.first }.map { it.second }
@@ -571,7 +579,8 @@ fun TicketVaultScreen(
                                 onPinToNowBar = { onPinTicketToNowBar(ticket) },
                                 onDelete = { onDeleteTicket(ticket) },
                                 disruptions = disruptions,
-                                dayAccentColor = dayColor
+                                dayAccentColor = dayColor,
+                                overridePreview = ticketRouteOverrides[ticket.id]
                             )
                         }
                     }
@@ -589,7 +598,9 @@ fun TicketVaultScreen(
                         val isNextTrip = idx == 0
                         when (entry) {
                             is ResolvedTripGroup -> {
-                                val firstDep = entry.tickets.minOfOrNull { it.departureEpochMillis } ?: 0L
+                                val firstDep = entry.overridePreview?.departureEpochMillis?.takeIf { it > 0L }
+                                    ?: entry.tickets.minOfOrNull { it.departureEpochMillis }
+                                    ?: 0L
                                 val isInProgress = isNextTrip && firstDep in 1L..now
                                 val isPinnedGroup = activeTripSnapshot?.matchesTickets(entry.tickets.map { it.id }) == true
                                 TripGroupCard(
@@ -607,7 +618,10 @@ fun TicketVaultScreen(
                                 )
                             }
                             is StoredTicket -> {
-                                val isInProgress = isNextTrip && entry.departureEpochMillis in 1L..now
+                                val overridePreview = ticketRouteOverrides[entry.id]
+                                val effectiveDep = overridePreview?.departureEpochMillis?.takeIf { it > 0L }
+                                    ?: entry.departureEpochMillis
+                                val isInProgress = isNextTrip && effectiveDep in 1L..now
                                 val pairedRes = SeatReservationMatcher.findReservationsForTicket(entry, tickets, rawGroups)
                                 val unpairedRes = SeatReservationMatcher.isUnpairedSeatReservation(entry, tickets, rawGroups)
                                 val pairedTicketExists = entry.isSeatReservation && !unpairedRes
@@ -630,7 +644,8 @@ fun TicketVaultScreen(
                                     isInProgress = isInProgress,
                                     isArchived = false,
                                     nowMs = now,
-                                    activeDelayMinutes = if (isPinnedTicket) activeTripSnapshot?.delayMinutes ?: 0 else 0
+                                    activeDelayMinutes = if (isPinnedTicket) activeTripSnapshot?.delayMinutes ?: 0 else 0,
+                                    overridePreview = overridePreview
                                 )
                             }
                         }
@@ -718,7 +733,8 @@ fun TicketVaultScreen(
                                         hasPairedTravelTicket = pairedTicketExists,
                                         isNextTrip = false,
                                         isInProgress = false,
-                                        isArchived = true
+                                        isArchived = true,
+                                        overridePreview = ticketRouteOverrides[entry.id]
                                     )
                                 }
                             }
@@ -806,24 +822,41 @@ private fun StandaloneTicketCard(
     isArchived: Boolean = false,
     isPinnedToNowBar: Boolean = false,
     nowMs: Long = System.currentTimeMillis(),
-    activeDelayMinutes: Int = 0
+    activeDelayMinutes: Int = 0,
+    overridePreview: CompactRoutePreview? = null
 ) {
     val context = LocalContext.current
+    val displayTitle = remember(ticket.title, overridePreview) {
+        overridePreview?.takeIf { it.origin.isNotBlank() && it.destination.isNotBlank() }
+            ?.let { "${it.origin} → ${it.destination}" }
+            ?: ticket.title
+    }
+    val displayValidFrom = remember(ticket.validFromDisplay, overridePreview) {
+        overridePreview?.firstDepartureDisplay?.takeIf { it.isNotBlank() } ?: ticket.validFromDisplay
+    }
+    val displayTrains = remember(ticket.trainsSummary, overridePreview) {
+        overridePreview?.legs?.mapNotNull { it.trainCode.takeIf { c -> c.isNotBlank() } }
+            ?.joinToString(", ")
+            ?.takeIf { it.isNotBlank() }
+            ?: ticket.trainsSummary
+    }
+    val effectiveDepMs = overridePreview?.departureEpochMillis?.takeIf { it > 0L } ?: ticket.departureEpochMillis
+    val effectiveArrMs = overridePreview?.arrivalEpochMillis?.takeIf { it > 0L } ?: ticket.arrivalEpochMillis
     val matchedDisruptions = remember(ticket, disruptions) {
         DisruptionMatcher.matchForTicket(ticket, disruptions)
     }
     val countdownStrings = remember(context) { TicketCountdownStrings.fromContext(context) }
     val countdown = remember(
-        ticket.departureEpochMillis,
-        ticket.arrivalEpochMillis,
+        effectiveDepMs,
+        effectiveArrMs,
         nowMs,
         activeDelayMinutes,
         isArchived,
         countdownStrings
     ) {
         TicketCountdownFormatter.format(
-            departureEpochMillis = ticket.departureEpochMillis,
-            arrivalEpochMillis = ticket.arrivalEpochMillis,
+            departureEpochMillis = effectiveDepMs,
+            arrivalEpochMillis = effectiveArrMs,
             nowMs = nowMs,
             activeDelayMinutes = activeDelayMinutes,
             isArchived = isArchived,
@@ -856,9 +889,9 @@ private fun StandaloneTicketCard(
             )
         }
         if (isArchived) append(stringResource(R.string.tickets_a11y_archived))
-        append(stringResource(R.string.tickets_a11y_ticket, ticket.title.replace("→", routeToWord)))
-        if (ticket.validFromDisplay.isNotBlank()) append(stringResource(R.string.tickets_a11y_validity, ticket.validFromDisplay))
-        if (ticket.trainsSummary.isNotBlank()) append(stringResource(R.string.tickets_a11y_trains, ticket.trainsSummary))
+        append(stringResource(R.string.tickets_a11y_ticket, displayTitle.replace("→", routeToWord)))
+        if (displayValidFrom.isNotBlank()) append(stringResource(R.string.tickets_a11y_validity, displayValidFrom))
+        if (displayTrains.isNotBlank()) append(stringResource(R.string.tickets_a11y_trains, displayTrains))
         if (ticket.seatNote.isNotBlank()) append(stringResource(R.string.tickets_a11y_seat, ticket.seatNote))
         if (matchedDisruptions.isNotEmpty()) append(stringResource(R.string.tickets_a11y_disruption))
     }
@@ -1052,14 +1085,14 @@ private fun StandaloneTicketCard(
                         }
                 ) {
                     Text(
-                        text = ticket.title,
+                        text = displayTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = fgMain
                     )
                     val meta = listOfNotNull(
-                        ticket.validFromDisplay.takeIf { it.isNotBlank() },
-                        ticket.trainsSummary.takeIf { it.isNotBlank() },
+                        displayValidFrom.takeIf { it.isNotBlank() },
+                        displayTrains.takeIf { it.isNotBlank() },
                         ticket.travelClass.takeIf { it.isNotBlank() }
                     ).joinToString(" • ")
                     if (meta.isNotBlank()) {
@@ -1443,6 +1476,30 @@ private fun TicketCountdownPill(
 }
 
 @Composable
+private fun formatCompactGapLabel(hub: String, layoverMin: Int?, isBreak: Boolean): String {
+    return if (layoverMin != null) {
+        val h = layoverMin / 60
+        val m = layoverMin % 60
+        val dur = if (h > 0) {
+            stringResource(R.string.search_duration_hm, h, m)
+        } else {
+            stringResource(R.string.search_duration_m, m)
+        }
+        if (isBreak) {
+            stringResource(R.string.tickets_break_at_dur, hub, dur)
+        } else {
+            stringResource(R.string.tickets_layover_at_dur, hub, dur)
+        }
+    } else {
+        if (isBreak) {
+            stringResource(R.string.tickets_break_at, hub)
+        } else {
+            stringResource(R.string.tickets_transfer_at, hub)
+        }
+    }
+}
+
+@Composable
 private fun TripGroupCard(
     resolved: ResolvedTripGroup,
     isNextTrip: Boolean = false,
@@ -1457,11 +1514,15 @@ private fun TripGroupCard(
     onDissolve: () -> Unit
 ) {
     val context = LocalContext.current
-    val firstDepMs = remember(resolved.tickets) {
-        resolved.tickets.map { it.departureEpochMillis }.filter { it > 0L }.minOrNull() ?: 0L
+    val firstDepMs = remember(resolved.tickets, resolved.overridePreview) {
+        resolved.overridePreview?.departureEpochMillis?.takeIf { it > 0L }
+            ?: resolved.tickets.map { it.departureEpochMillis }.filter { it > 0L }.minOrNull()
+            ?: 0L
     }
-    val lastArrMs = remember(resolved.tickets) {
-        resolved.tickets.map { it.arrivalEpochMillis }.filter { it > 0L }.maxOrNull() ?: 0L
+    val lastArrMs = remember(resolved.tickets, resolved.overridePreview) {
+        resolved.overridePreview?.arrivalEpochMillis?.takeIf { it > 0L }
+            ?: resolved.tickets.map { it.arrivalEpochMillis }.filter { it > 0L }.maxOrNull()
+            ?: 0L
     }
     val countdownStrings = remember(context) { TicketCountdownStrings.fromContext(context) }
     val countdown = remember(firstDepMs, lastArrMs, nowMs, activeDelayMinutes, isArchived, countdownStrings) {
@@ -1632,35 +1693,64 @@ private fun TripGroupCard(
             HorizontalDivider(color = fgMain.copy(alpha = 0.14f))
             Spacer(Modifier.height(8.dp))
 
-            resolved.tickets.forEachIndexed { idx, t ->
-                val timePart = SlovakDateFormat.extractTimePart(t.validFromDisplay, fallback = t.validFromDisplay)
-                Text(
-                    text = "${idx + 1}. ${t.title}  •  $timePart (${t.trainsSummary.ifBlank { t.travelClass }})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = fgMain
-                )
-                if (idx < resolved.tickets.lastIndex) {
-                    val next = resolved.tickets[idx + 1]
-                    val layoverMin = resolved.layoverMinutesBetweenTickets.getOrNull(idx)
-                    val hub = t.destination.ifBlank { next.origin }
-                    val layoverText = if (layoverMin != null) {
-                        val h = layoverMin / 60
-                        val m = layoverMin % 60
-                        val dur = if (h > 0) {
-                            stringResource(R.string.search_duration_hm, h, m)
-                        } else {
-                            stringResource(R.string.search_duration_m, m)
+            val preview = resolved.overridePreview
+            if (preview != null && preview.legs.isNotEmpty()) {
+                preview.legs.forEachIndexed { idx, leg ->
+                    val lineText = buildString {
+                        append("${idx + 1}. ${leg.fromName} → ${leg.toName}")
+                        if (leg.depTime.isNotBlank()) {
+                            append("  •  ${leg.depTime}")
                         }
-                        stringResource(R.string.tickets_layover_at_dur, hub, dur)
-                    } else {
-                        stringResource(R.string.tickets_transfer_at, hub)
+                        if (leg.trainCode.isNotBlank()) {
+                            append(" (${leg.trainCode})")
+                        }
                     }
                     Text(
-                        text = layoverText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = fgSub,
-                        modifier = Modifier.padding(vertical = 2.dp)
+                        text = lineText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = fgMain
                     )
+                    if (idx < preview.legs.lastIndex) {
+                        val nextLeg = preview.legs[idx + 1]
+                        val hub = leg.toName.ifBlank { nextLeg.fromName }
+                        val layoverText = formatCompactGapLabel(
+                            hub = hub,
+                            layoverMin = leg.waitMinutesAfter,
+                            isBreak = leg.isBreakAfter
+                        )
+                        Text(
+                            text = layoverText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = fgSub,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
+                }
+            } else {
+                resolved.tickets.forEachIndexed { idx, t ->
+                    val timePart = SlovakDateFormat.extractTimePart(t.validFromDisplay, fallback = t.validFromDisplay)
+                    Text(
+                        text = "${idx + 1}. ${t.title}  •  $timePart (${t.trainsSummary.ifBlank { t.travelClass }})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = fgMain
+                    )
+                    if (idx < resolved.tickets.lastIndex) {
+                        val next = resolved.tickets[idx + 1]
+                        val layoverMin = resolved.layoverMinutesBetweenTickets.getOrNull(idx)
+                        val isBreak = ItineraryBuilder.isBreakBetweenTickets(t, next, layoverMin)
+                        val hub = t.destination.ifBlank { next.origin }
+                        val layoverText = formatCompactGapLabel(
+                            hub = hub,
+                            layoverMin = layoverMin,
+                            isBreak = isBreak
+                        )
+                        Text(
+                            text = layoverText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = fgSub,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }

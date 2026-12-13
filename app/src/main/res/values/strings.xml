@@ -194,9 +194,11 @@
     <string name="share_fmt_markdown_label">Markdown</string>
     <string name="share_fmt_markdown_desc">Formatted for notes and Discord</string>
     <string name="share_delay_suffix">+%1$d min delay</string>
-    <string name="share_trains_prefix">Trains: </string>
+    <string name="share_trains_prefix">"Trains: "</string>
     <string name="share_transfer_wait">Transfer at %1$s: %2$d min</string>
     <string name="share_transfer_plain">Transfer at %1$s</string>
+    <string name="share_break_wait">Break at %1$s: %2$s</string>
+    <string name="share_break_plain">Break at %1$s</string>
     <string name="share_current_delay">Current delay: +%1$d min</string>
     <string name="share_summary_label">Summary:</string>
     <string name="share_duration_hm">%1$d h %2$d min</string>
@@ -462,7 +464,7 @@
     <string name="vm_import_no_code">No valid ticket barcode (Aztec or QR) found in file.</string>
     <string name="vm_card_verb_updated">updated</string>
     <string name="vm_card_verb_saved">saved</string>
-    <string name="vm_card_account_suffix"> and ZSSK account %1$s</string>
+    <string name="vm_card_account_suffix">" and ZSSK account %1$s"</string>
     <string name="vm_card_imported_single">Rail card %1$s %2$s%3$s.</string>
     <string name="vm_card_imported_multi">Imported %1$s.</string>
     <string name="vm_backup_saved">Backup saved (%1$s, favorites and settings).</string>
@@ -730,6 +732,17 @@
     <string name="settings_license_gtfs_cz_sub" translatable="false">CIS JŘ (MD ČR) / tangero/jizdni-rady-czech-republic</string>
     <string name="settings_license_weather_title">Destination weather forecast</string>
     <string name="settings_license_weather_sub">Open-Meteo • CC BY 4.0 license</string>
+    <string name="settings_license_closures_title">Disruptions and planned closures</string>
+    <string name="settings_license_closures_sub">ŽSR (plan-vyluk), ZSSK, ČD • public notices</string>
+    <string name="settings_oss_header">Open-source libraries</string>
+    <string name="settings_oss_haze_title" translatable="false">Haze</string>
+    <string name="settings_oss_haze_sub">Chris Banes • backdrop blur (Apache-2.0)</string>
+    <string name="settings_oss_zxing_title" translatable="false">ZXing Core</string>
+    <string name="settings_oss_zxing_sub">ZXing authors • Aztec &amp; QR matrix repair (Apache-2.0)</string>
+    <string name="settings_oss_compose_title" translatable="false">AndroidX &amp; Jetpack Compose</string>
+    <string name="settings_oss_compose_sub">Google • UI, Material 3 &amp; icons (Apache-2.0)</string>
+    <string name="settings_oss_kotlin_title" translatable="false">Kotlin &amp; kotlinx.coroutines</string>
+    <string name="settings_oss_kotlin_sub">JetBrains • standard library &amp; coroutines (Apache-2.0)</string>
     <string name="settings_disclaimer">Čmeliak is an independent app and is not an official product of ŽSR, ZSSK or any other carrier.</string>
     <string name="cd_selected_icon">Selected icon</string>
     <string name="settings_icon_change_hint">Your home screen may refresh briefly when changing the icon.</string>
@@ -854,8 +867,8 @@
     <string name="search_action_itinerary">Itinerary</string>
     <string name="search_action_buy">Buy</string>
     <plurals name="search_commuter_extra">
-        <item quantity="one"> (+%1$d more)</item>
-        <item quantity="other"> (+%1$d more)</item>
+        <item quantity="one">" (+%1$d more)"</item>
+        <item quantity="other">" (+%1$d more)"</item>
     </plurals>
     <string name="search_commuter_banner">Regular train %1$s: %2$s%3$s</string>
     <string name="search_stop_picker_hint">Enter station name (with or without accents)…</string>
@@ -907,14 +920,14 @@
         <item quantity="other">%1$d tickets</item>
     </plurals>
     <string name="tickets_archive_header">Archive / expired (%1$d)</string>
-    <string name="tickets_a11y_in_progress">Active trip. </string>
-    <string name="tickets_a11y_next_trip">Next trip. </string>
-    <string name="tickets_a11y_archived">Archived ticket. </string>
+    <string name="tickets_a11y_in_progress">"Active trip. "</string>
+    <string name="tickets_a11y_next_trip">"Next trip. "</string>
+    <string name="tickets_a11y_archived">"Archived ticket. "</string>
     <string name="tickets_a11y_route_to">to</string>
-    <string name="tickets_a11y_ticket">Ticket %1$s. </string>
-    <string name="tickets_a11y_validity">Valid %1$s. </string>
-    <string name="tickets_a11y_trains">Trains %1$s. </string>
-    <string name="tickets_a11y_seat">Seat %1$s. </string>
+    <string name="tickets_a11y_ticket">"Ticket %1$s. "</string>
+    <string name="tickets_a11y_validity">"Valid %1$s. "</string>
+    <string name="tickets_a11y_trains">"Trains %1$s. "</string>
+    <string name="tickets_a11y_seat">"Seat %1$s. "</string>
     <string name="tickets_a11y_disruption">Disruption reported on this route.</string>
     <string name="tickets_badge_in_progress">In progress</string>
     <string name="tickets_badge_next_trip">Next trip</string>
@@ -935,10 +948,10 @@
     <string name="cd_discard_file">Discard file</string>
     <string name="common_retry">Retry</string>
     <string name="common_open">Open</string>
-    <string name="tickets_group_a11y_in_progress">Active merged route. </string>
-    <string name="tickets_group_a11y_next">Next merged route. </string>
-    <string name="tickets_group_a11y_archived">Archived route. </string>
-    <string name="tickets_group_a11y_default">Merged route. </string>
+    <string name="tickets_group_a11y_in_progress">"Active merged route. "</string>
+    <string name="tickets_group_a11y_next">"Next merged route. "</string>
+    <string name="tickets_group_a11y_archived">"Archived route. "</string>
+    <string name="tickets_group_a11y_default">"Merged route. "</string>
     <plurals name="tickets_group_ticket_count">
         <item quantity="one">%1$d ticket</item>
         <item quantity="other">%1$d tickets</item>
@@ -946,8 +959,10 @@
     <string name="cd_show_aztec_codes">Show Aztec codes</string>
     <string name="cd_pin_route_nowbar">Pin route to Now Bar</string>
     <string name="cd_dissolve_route">Split route back into individual tickets</string>
-    <string name="tickets_layover_at_dur">   ↓ wait at %1$s: %2$s</string>
-    <string name="tickets_transfer_at">   ↓ transfer at %1$s</string>
+    <string name="tickets_layover_at_dur">"   ↓ wait at %1$s: %2$s"</string>
+    <string name="tickets_transfer_at">"   ↓ transfer at %1$s"</string>
+    <string name="tickets_break_at_dur">"   ↓ break at %1$s: %2$s"</string>
+    <string name="tickets_break_at">"   ↓ break at %1$s"</string>
     <string name="cd_ticket_code_fullscreen">%1$s code for ticket %2$s. Tap for fullscreen.</string>
     <string name="tickets_back_to_res">Back to seat reservation</string>
     <string name="tickets_back_to_ticket">Back to travel ticket</string>
@@ -979,7 +994,7 @@
     <string name="cards_add_cta_full">Add customer pass (ZSSK, account, KLASIK)</string>
     <string name="cards_add_cta_short">Add customer pass</string>
     <string name="cards_section_header">Customer passes</string>
-    <string name="cards_valid_until_prefix"> • until </string>
+    <string name="cards_valid_until_prefix">" • until "</string>
     <string name="cards_add_short">Add pass</string>
     <string name="common_add">Add</string>
     <string name="cd_back">Back</string>
@@ -997,7 +1012,7 @@
     <string name="cards_code_kind_qr">QR code</string>
     <string name="cards_code_kind_aztec">original Aztec</string>
     <string name="cards_aztec_loaded_kind">Loaded %1$s (%2$d × %3$d modules)</string>
-    <string name="cards_aztec_loaded_pass_suffix"> • pass </string>
+    <string name="cards_aztec_loaded_pass_suffix">" • pass "</string>
     <string name="cards_aztec_not_found">No readable Aztec code found in the image or PDF. Export the PDF card from your ZSSK account.</string>
     <string name="cards_editor_add_title">Add customer pass</string>
     <string name="cards_editor_edit_title">Edit customer pass</string>
@@ -1054,7 +1069,7 @@
     <string name="disruption_feed_more_trains">+%1$d more</string>
     <string name="disruption_feed_show_more">Show more</string>
     <string name="disruption_feed_show_less">Show less</string>
-    <string name="disruption_feed_alarm_badge"> • Alarm %1$d min</string>
+    <string name="disruption_feed_alarm_badge">" • Alarm %1$d min"</string>
     <string name="disruption_feed_schedule_btn">Schedule</string>
     <string name="disruption_feed_remove_watch_cd">Remove watch</string>
     <string name="disruption_feed_active_weekdays">Active days of the week</string>
@@ -1087,7 +1102,7 @@
     <string name="alarms_clear_keep">Keep</string>
     <string name="alarm_kind_wakeup">Alight alarm</string>
     <string name="alarm_kind_departure">Departure reminder</string>
-    <string name="alarms_recurring_suffix"> • Recurring (%1$s)</string>
+    <string name="alarms_recurring_suffix">" • Recurring (%1$s)"</string>
     <string name="alarms_target_arrival">Arriving at %1$s at %2$s • %3$d min before%4$s</string>
     <string name="alarms_target_departure">Departing %1$s at %2$s • %3$d min before%4$s</string>
     <string name="alarms_activates_at">Triggers: %1$s</string>
@@ -1179,7 +1194,7 @@
     <string name="itin_alarm_target_transfer_dep">Connecting train departure from %1$s: %2$s</string>
     <string name="itin_alarm_target_dep">Departure from %1$s: %2$s</string>
     <string name="itin_alarm_segment_label">Trip leg</string>
-    <string name="itin_alarm_segment_transfer_suffix"> • transfer</string>
+    <string name="itin_alarm_segment_transfer_suffix">" • transfer"</string>
     <string name="itin_alarm_when_label">When to trigger</string>
     <string name="itin_alarm_lead_option">%1$d min (%2$s)</string>
     <string name="itin_alarm_no_exact_time">Exact time is unavailable for this train.</string>
@@ -1217,6 +1232,7 @@
     <string name="itin_weather_at_station">%1$d °C • %2$s in %3$s</string>
     <string name="itin_weather_arrival_forecast">Arrival forecast (%1$s) • precip. %2$d%%</string>
     <string name="itin_weather_layover_forecast">During layover (%1$s → %2$s) • precip. %3$d%%</string>
+    <string name="itin_weather_break_forecast">During break (%1$s → %2$s) • precip. %3$d%%</string>
     <string name="itin_connections_header">Connections</string>
     <string name="itin_full_schedule_btn">ROUTE SCHEDULE</string>
 
@@ -1239,7 +1255,7 @@
     <string name="itin_gps_on">GPS on</string>
     <string name="itin_gps_off">Where am I? (GPS)</string>
     <string name="itin_gps_searching">Searching for satellites…</string>
-    <string name="itin_gps_kmh_prefix">%1$d km/h • </string>
+    <string name="itin_gps_kmh_prefix">"%1$d km/h • "</string>
     <string name="itin_gps_km">%1$s km</string>
     <string name="itin_gps_m">%1$d m</string>
     <string name="itin_full_schedule_title">Route schedule</string>
@@ -1262,6 +1278,9 @@
         <item quantity="other">%1$d minutes</item>
     </plurals>
     <string name="itin_transfer_wait_full">Transfer %1$s</string>
+    <string name="itin_break_hm">Break %1$s</string>
+    <string name="itin_break_named">Break (%1$s)</string>
+    <string name="itin_break_plain">Break</string>
 
     <!-- Wave 4C: Čmeliak Wrapped & Poster Export -->
     <string name="wrapped_day_full_mon">Monday</string>
@@ -1456,5 +1475,5 @@
     <string name="wrapped_exporter_personal_hdr">PERSONAL STATS</string>
     <string name="wrapped_exporter_on_time_badge">ON TIME %1$d%%</string>
     <string name="wrapped_exporter_arrival_delays">Arrival delays: %1$s</string>
-    <string name="wrapped_exporter_delay_record_suffix"> (record +%1$d min)</string>
+    <string name="wrapped_exporter_delay_record_suffix">" (record +%1$d min)"</string>
 </resources>

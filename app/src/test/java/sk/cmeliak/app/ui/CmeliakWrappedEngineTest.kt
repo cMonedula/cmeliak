@@ -672,4 +672,84 @@ class CmeliakWrappedEngineTest {
         assertTrue(stats.travelClassBreakdown.any { it.label == "1st class" && it.count == 1 })
         assertTrue(stats.travelClassBreakdown.any { it.label == "2nd class" && it.count == 1 })
     }
+
+    @Test
+    fun excludesBreaksOver90MinAndReturnTurnaroundsFromWaitingAndTransfers() {
+        // 1) Merged day commute with 6 h work gap: 06:30->08:30 (120m) + 14:30->16:30 (120m)
+        val outMorning = sampleTicket(
+            "w1",
+            epoch(2026, 5, 10, 6, 30),
+            epoch(2026, 5, 10, 8, 30),
+            "Žilina", "Bratislava hl.st.", 200,
+            listOf(frozenLeg("Ex 654", "", "Žilina", "Bratislava hl.st.", "06:30", "08:30", 120))
+        )
+        val backEvening = sampleTicket(
+            "w2",
+            epoch(2026, 5, 10, 14, 30),
+            epoch(2026, 5, 10, 16, 30),
+            "Bratislava hl.st.", "Žilina", 200,
+            listOf(frozenLeg("Ex 627", "", "Bratislava hl.st.", "Žilina", "14:30", "16:30", 120))
+        )
+        val groupWork = ResolvedTripGroup(
+            group = TicketTripGroup("g_work", listOf("w1", "w2"), 1L),
+            tickets = listOf(outMorning, backEvening),
+            layoverMinutesBetweenTickets = listOf(360)
+        )
+
+        // 2) Short return trip (45 min turnaround) ZA -> BB and BB -> ZA
+        val shortOut = sampleTicket(
+            "r1",
+            epoch(2026, 5, 12, 9, 0),
+            epoch(2026, 5, 12, 10, 0),
+            "Žilina", "Banská Bystrica", 90,
+            listOf(frozenLeg("R 933", "", "Žilina", "Banská Bystrica", "09:00", "10:00", 60))
+        )
+        val shortBack = sampleTicket(
+            "r2",
+            epoch(2026, 5, 12, 10, 45),
+            epoch(2026, 5, 12, 11, 45),
+            "Banská Bystrica", "Žilina", 90,
+            listOf(frozenLeg("R 934", "", "Banská Bystrica", "Žilina", "10:45", "11:45", 60))
+        )
+        val groupReturn = ResolvedTripGroup(
+            group = TicketTripGroup("g_ret", listOf("r1", "r2"), 2L),
+            tickets = listOf(shortOut, shortBack),
+            layoverMinutesBetweenTickets = listOf(45)
+        )
+
+        // 3) Merged continuation with a 95 min break (>= 90 min threshold -> treated as Break, not Wait)
+        val contA = sampleTicket(
+            "b1",
+            epoch(2026, 5, 14, 10, 0),
+            epoch(2026, 5, 14, 11, 0),
+            "Žilina", "Vrútky", 20,
+            listOf(frozenLeg("Os 3411", "", "Žilina", "Vrútky", "10:00", "11:00", 60))
+        )
+        val contB = sampleTicket(
+            "b2",
+            epoch(2026, 5, 14, 12, 35),
+            epoch(2026, 5, 14, 13, 35),
+            "Vrútky", "Košice", 220,
+            listOf(frozenLeg("Ex 605", "", "Vrútky", "Košice", "12:35", "13:35", 60))
+        )
+        val groupBreak95 = ResolvedTripGroup(
+            group = TicketTripGroup("g_95", listOf("b1", "b2"), 3L),
+            tickets = listOf(contA, contB),
+            layoverMinutesBetweenTickets = listOf(95)
+        )
+
+        val stats = CmeliakWrappedEngine.compute(
+            tickets = listOf(outMorning, backEvening, shortOut, shortBack, contA, contB),
+            tripGroups = listOf(groupWork, groupReturn, groupBreak95),
+            graph = null,
+            period = WrappedPeriod.GVD_2025_2026
+        )
+
+        assertEquals(0, stats.waitingMinutes)
+        assertEquals(null, stats.longestLayover)
+        assertEquals(0, stats.totalTransfersCount)
+        assertEquals(3, stats.directJourneysCount)
+        assertEquals(480, stats.onTrainMinutes)
+        assertEquals(480, stats.totalTravelMinutes)
+    }
 }

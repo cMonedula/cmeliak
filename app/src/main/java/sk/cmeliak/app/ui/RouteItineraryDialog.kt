@@ -176,10 +176,47 @@ data class ItineraryModel(
 
 object ItineraryBuilder {
 
+    const val BREAK_THRESHOLD_MINUTES = 90
+
     private val KM_REGEX = Regex("""Km:\s*(\d+)""", RegexOption.IGNORE_CASE)
     private val CLASS_REGEX = Regex("""([12])\.\s*tr\.?""", RegexOption.IGNORE_CASE)
     private val SINGLE_TRAIN_CODE_REGEX = Regex("""^\p{L}{1,6}\s*\d{1,6}\p{L}?$""")
     private val EXPLICIT_TIME_RANGE_REGEX = Regex("""\d{1,2}:\d{2}\s*(?:→|->|-)\s*\d{1,2}:\d{2}""")
+
+    fun isReturnLegPair(prev: ItineraryLegModel, next: ItineraryLegModel): Boolean {
+        if (prev.fromName.isNotBlank() && prev.toName.isNotBlank() &&
+            next.fromName.isNotBlank() && next.toName.isNotBlank() &&
+            sameStationName(prev.fromName, next.toName) &&
+            sameStationName(prev.toName, next.fromName)
+        ) {
+            return true
+        }
+        val activePrev = prev.allStops.filter { it.isActiveSegment }.map { normalizeSk(it.name) }.distinct()
+        val activeNext = next.allStops.filter { it.isActiveSegment }.map { normalizeSk(it.name) }.distinct()
+        if (activePrev.size < 2 || activeNext.size < 2) return false
+        val nextIndexByName = HashMap<String, Int>(activeNext.size)
+        activeNext.forEachIndexed { idx, name -> nextIndexByName.putIfAbsent(name, idx) }
+        val sharedIndices = activePrev.mapNotNull { name -> nextIndexByName[name] }
+        return sharedIndices.size >= 2 && sharedIndices.first() > sharedIndices.last()
+    }
+
+    fun isBreakBetweenLegs(
+        prev: ItineraryLegModel,
+        next: ItineraryLegModel,
+        waitMinutes: Int?
+    ): Boolean = (waitMinutes != null && waitMinutes >= BREAK_THRESHOLD_MINUTES) || isReturnLegPair(prev, next)
+
+    fun isBreakBetweenTickets(
+        prev: StoredTicket,
+        next: StoredTicket,
+        waitMinutes: Int?
+    ): Boolean {
+        if (waitMinutes != null && waitMinutes >= BREAK_THRESHOLD_MINUTES) return true
+        return prev.origin.isNotBlank() && prev.destination.isNotBlank() &&
+            next.origin.isNotBlank() && next.destination.isNotBlank() &&
+            sameStationName(prev.origin, next.destination) &&
+            sameStationName(prev.destination, next.origin)
+    }
 
     internal fun computeTransferWaitMinutes(prevArrTime: String, nextDepTime: String): Int? {
         if (!prevArrTime.contains(':') || !nextDepTime.contains(':')) return null
@@ -220,8 +257,17 @@ object ItineraryBuilder {
     }
 
     private fun sameStationName(a: String, b: String): Boolean {
-        return normalizeSk(a) == normalizeSk(b) ||
-            StationNameMatcher.canonicalize(a) == StationNameMatcher.canonicalize(b)
+        if (normalizeSk(a) == normalizeSk(b)) return true
+        val ca = StationNameMatcher.canonicalize(a)
+        val cb = StationNameMatcher.canonicalize(b)
+        if (ca == cb) return true
+        if (StationNameMatcher.wantsMainStation(ca) && StationNameMatcher.wantsMainStation(cb)) {
+            val baseA = StationNameMatcher.extractCityBase(ca)
+            if (baseA.isNotEmpty() && baseA == StationNameMatcher.extractCityBase(cb)) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun canMergeCoupledFallbackLegs(
@@ -481,7 +527,9 @@ object ItineraryBuilder {
             } else leg
         }
 
-        val transfers = (finalLegs.size - 1).coerceAtLeast(0)
+        val transfers = (0 until finalLegs.lastIndex).count { idx ->
+            !isBreakBetweenLegs(finalLegs[idx], finalLegs[idx + 1], finalLegs[idx].transferWaitMinutesAfter)
+        }
         val firstDep = finalLegs.firstOrNull()?.depTime.orEmpty()
         val lastArr = finalLegs.lastOrNull()?.arrTime.orEmpty()
 
@@ -502,7 +550,10 @@ object ItineraryBuilder {
         } ?: finalLegs.lastOrNull()?.allStops?.lastOrNull { it.lat != 0.0 && it.lon != 0.0 }
         val arrHour = if (lastArr.contains(':')) (parseGtfsTimeToSec(lastArr) / 3600).coerceIn(0, 23) else 12
 
-        val summaryLeftText = if (transfers == 0) {
+        val summaryLeftText = if (transfers == 0 && tickets.size > 1) {
+            context?.resources?.getQuantityString(R.plurals.common_ticket_count, tickets.size, tickets.size)
+                ?: "${tickets.size} lístky"
+        } else if (transfers == 0) {
             context?.getString(R.string.itin_direct_connection) ?: "Priamy spoj"
         } else if (context != null) {
             val ticketStr = context.resources.getQuantityString(R.plurals.common_ticket_count, tickets.size, tickets.size)
@@ -2926,9 +2977,12 @@ private fun RouteOverviewScreen(
                 }
                 if (idx < model.legs.lastIndex) {
                     val wait = leg.transferWaitMinutesAfter
+                    val isBreak = ItineraryBuilder.isBreakBetweenLegs(leg, model.legs[idx + 1], wait)
+                    val gapIcon = if (isBreak) Icons.Default.FreeBreakfast else Icons.AutoMirrored.Filled.DirectionsWalk
                     val layoverTarget = longLayoverTargets.firstOrNull { it.legIndex == idx }
                     val layoverWeather = layoverWeatherByLeg[idx]
                     item(key = "wait_$idx") {
+                        val gapTint = if (isBreak) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -2941,16 +2995,16 @@ private fun RouteOverviewScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    Icons.AutoMirrored.Filled.DirectionsWalk,
+                                    gapIcon,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = gapTint,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = formatTransferWaitText(context, wait, leg.toName, compact = false),
+                                    text = formatTransferWaitText(context, wait, leg.toName, compact = false, isBreak = isBreak),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = gapTint,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -2981,7 +3035,7 @@ private fun RouteOverviewScreen(
                                             )
                                             Text(
                                                 text = stringResource(
-                                                    R.string.itin_weather_layover_forecast,
+                                                    if (isBreak) R.string.itin_weather_break_forecast else R.string.itin_weather_layover_forecast,
                                                     layoverTarget.arrivalTimeDisplay,
                                                     layoverTarget.nextDepartureTimeDisplay,
                                                     layoverWeather.precipProbability
@@ -3768,7 +3822,10 @@ private fun FullScheduleScreen(
                 }
                 if (idx < model.legs.lastIndex) {
                     val wait = leg.transferWaitMinutesAfter
+                    val isBreak = ItineraryBuilder.isBreakBetweenLegs(leg, model.legs[idx + 1], wait)
+                    val gapIcon = if (isBreak) Icons.Default.FreeBreakfast else Icons.AutoMirrored.Filled.DirectionsWalk
                     item(key = "sched_wait_$idx") {
+                        val gapTint = if (isBreak) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -3777,16 +3834,16 @@ private fun FullScheduleScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.DirectionsWalk,
+                                gapIcon,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = gapTint,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = formatTransferWaitText(context, wait, leg.toName, compact = true),
+                                text = formatTransferWaitText(context, wait, leg.toName, compact = true, isBreak = isBreak),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = gapTint,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -4778,8 +4835,24 @@ private fun formatTransferWaitText(
     context: Context,
     waitMinutes: Int?,
     transferStation: String,
-    compact: Boolean
+    compact: Boolean,
+    isBreak: Boolean = false
 ): String {
+    if (isBreak) {
+        if (waitMinutes == null) {
+            return if (transferStation.isNotBlank()) {
+                context.getString(R.string.itin_break_named, transferStation)
+            } else {
+                context.getString(R.string.itin_break_plain)
+            }
+        }
+        val dur = if (waitMinutes >= 60) {
+            context.getString(R.string.search_duration_hm, waitMinutes / 60, waitMinutes % 60)
+        } else {
+            context.resources.getQuantityString(R.plurals.itin_transfer_wait_minutes, waitMinutes, waitMinutes)
+        }
+        return if (compact) dur else context.getString(R.string.itin_break_hm, dur)
+    }
     if (waitMinutes == null) {
         return if (transferStation.isNotBlank()) {
             context.getString(R.string.itin_transfer_named, transferStation)

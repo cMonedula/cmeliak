@@ -46,6 +46,8 @@ object StationNameMatcher {
         " hl.st.",
         " hl.n.",
         " os.st.",
+        " hl.",
+        " os.",
         " glowny",
         " mesto",
         " hbf",
@@ -198,6 +200,8 @@ object StationNameMatcher {
             canonical.endsWith(" hl.st.") ||
             canonical.endsWith(" hl.n.") ||
             canonical.endsWith(" os.st.") ||
+            canonical.endsWith(" hl.") ||
+            canonical.endsWith(" os.") ||
             canonical.endsWith(" hbf") ||
             canonical.endsWith(" hlavna stanica") ||
             canonical.endsWith(" hlavni nadrazi") ||

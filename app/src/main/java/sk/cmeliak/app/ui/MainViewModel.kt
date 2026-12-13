@@ -29,6 +29,7 @@ import sk.cmeliak.app.gtfs.*
 import sk.cmeliak.app.system.AppShortcutsManager
 import sk.cmeliak.app.system.CmeliakBackupManager
 import sk.cmeliak.app.system.CmeliakTicketWidget
+import sk.cmeliak.app.tickets.CompactRoutePreview
 import sk.cmeliak.app.tickets.ExtractedRailCardImport
 import sk.cmeliak.app.tickets.ImportedRailCardBatch
 import sk.cmeliak.app.tickets.MergeSuggestion
@@ -128,6 +129,7 @@ data class MainUiState(
     val commuterTrains: List<CommuterTrainSubscription> = emptyList(),
     val pendingImports: List<PendingTicketImport> = emptyList(),
     val tripGroups: List<ResolvedTripGroup> = emptyList(),
+    val ticketRouteOverrides: Map<String, CompactRoutePreview> = emptyMap(),
     val mergeSuggestion: MergeSuggestion? = null,
     val pinnedTripLabel: String? = null,
     val nowBarDelayMinutes: Int = 0,
@@ -405,9 +407,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val rawGroups = ticketRepo.listTripGroups()
         val personalStatsOn = PersonalStatsStore.isEnabled(getApplication())
         val personalEvents = withContext(Dispatchers.IO) { PersonalStatsStore.loadEvents(getApplication()) }
+        val app = getApplication<Application>()
         val byId = loadedTickets.associateBy { it.id }
-        val resolved = withContext(Dispatchers.Default) {
-            rawGroups.mapNotNull { grp ->
+        val (resolved, standaloneOverrides) = withContext(Dispatchers.Default) {
+            val resolvedGroups = rawGroups.mapNotNull { grp ->
                 val resolvedTickets = grp.ticketIds.mapNotNull { byId[it] }
                     .sortedBy { it.departureEpochMillis }
                 if (resolvedTickets.size < 2) return@mapNotNull null
@@ -416,8 +419,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val pairGraph = graphForTickets(listOf(resolvedTickets[idx], resolvedTickets[idx + 1]))
                     computeTicketLayoverMinutes(resolvedTickets[idx], resolvedTickets[idx + 1], pairGraph)
                 }
-                ResolvedTripGroup(grp, resolvedTickets, layovers)
+                val routeKey = RouteOverrideStore.routeKeyForTickets(resolvedTickets)
+                val override = routeOverrideStore.load(routeKey)?.takeIf { it.hasAnyCustomizations() }
+                val overridePreview = if (override != null) {
+                    val groupGraph = graphForTickets(resolvedTickets)
+                    val base = ItineraryBuilder.fromTickets(resolvedTickets, groupGraph, context = app)
+                    val applied = RouteOverrideEngine.applyOverrides(base, override, groupGraph, app)
+                    RouteOverrideEngine.buildCompactPreview(applied)
+                } else {
+                    null
+                }
+                ResolvedTripGroup(grp, resolvedTickets, layovers, overridePreview)
             }
+            val grpIds = resolvedGroups.flatMap { it.tickets.map { t -> t.id } }.toSet()
+            val singleOverrides = buildMap {
+                for (t in loadedTickets) {
+                    if (t.id in grpIds) continue
+                    val routeKey = RouteOverrideStore.routeKeyForTickets(listOf(t))
+                    val override = routeOverrideStore.load(routeKey)?.takeIf { it.hasAnyCustomizations() } ?: continue
+                    val ticketGraph = graphForTickets(listOf(t))
+                    val base = ItineraryBuilder.fromTickets(listOf(t), ticketGraph, context = app)
+                    val applied = RouteOverrideEngine.applyOverrides(base, override, ticketGraph, app)
+                    val preview = RouteOverrideEngine.buildCompactPreview(applied)
+                    if (preview != null) {
+                        put(t.id, preview)
+                    }
+                }
+            }
+            resolvedGroups to singleOverrides
         }
         val groupedIds = resolved.flatMap { it.tickets.map { t -> t.id } }.toSet()
         val standalone = loadedTickets.filterNot { it.id in groupedIds }
@@ -429,6 +458,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             loadedCards != prev.railCards ||
             pending != prev.pendingImports ||
             resolved != prev.tripGroups ||
+            standaloneOverrides != prev.ticketRouteOverrides ||
             suggestion != prev.mergeSuggestion ||
             personalStatsOn != prev.personalStatsEnabled ||
             personalEvents != prev.personalStatsEvents
@@ -441,6 +471,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     railCards = loadedCards,
                     pendingImports = pending,
                     tripGroups = resolved,
+                    ticketRouteOverrides = standaloneOverrides,
                     mergeSuggestion = suggestion,
                     personalStatsEnabled = personalStatsOn,
                     personalStatsEvents = personalEvents
@@ -1070,11 +1101,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveRouteOverride(override: TripRouteOverride) {
         routeOverrideStore.save(override)
+        viewModelScope.launch { refreshTicketsAndGroups() }
         _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_route_override_saved))
     }
 
     fun clearRouteOverride(routeKey: String) {
         routeOverrideStore.clear(routeKey)
+        viewModelScope.launch { refreshTicketsAndGroups() }
         _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_route_override_cleared))
     }
 

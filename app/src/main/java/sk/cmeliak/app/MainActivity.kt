@@ -975,6 +975,7 @@ private fun CmeliakRoot(
                     railCards = uiState.railCards,
                     pendingImports = uiState.pendingImports,
                     tripGroups = uiState.tripGroups,
+                    ticketRouteOverrides = uiState.ticketRouteOverrides,
                     mergeSuggestion = uiState.mergeSuggestion,
                     disruptions = uiState.disruptions,
                     activeTripSnapshot = uiState.activeTripSnapshot,
@@ -3201,6 +3202,42 @@ private fun SettingsAndTestSheet(
                         leadingIcon = Icons.Default.WbSunny,
                         onClick = { openExternalUrl("https://open-meteo.com/en/terms") }
                     )
+                    OneUiInsetDivider()
+                    OneUiSettingsRow(
+                        title = stringResource(R.string.settings_license_closures_title),
+                        subtitle = stringResource(R.string.settings_license_closures_sub),
+                        leadingIcon = Icons.Default.Campaign,
+                        onClick = { openExternalUrl("https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/") }
+                    )
+                }
+                OneUiSettingsGroup(header = stringResource(R.string.settings_oss_header)) {
+                    OneUiSettingsRow(
+                        title = stringResource(R.string.settings_oss_haze_title),
+                        subtitle = stringResource(R.string.settings_oss_haze_sub),
+                        leadingIcon = Icons.Default.BlurOn,
+                        onClick = { openExternalUrl("https://github.com/chrisbanes/haze") }
+                    )
+                    OneUiInsetDivider()
+                    OneUiSettingsRow(
+                        title = stringResource(R.string.settings_oss_zxing_title),
+                        subtitle = stringResource(R.string.settings_oss_zxing_sub),
+                        leadingIcon = Icons.Default.QrCode2,
+                        onClick = { openExternalUrl("https://github.com/zxing/zxing") }
+                    )
+                    OneUiInsetDivider()
+                    OneUiSettingsRow(
+                        title = stringResource(R.string.settings_oss_compose_title),
+                        subtitle = stringResource(R.string.settings_oss_compose_sub),
+                        leadingIcon = Icons.Default.Layers,
+                        onClick = { openExternalUrl("https://developer.android.com/jetpack/compose") }
+                    )
+                    OneUiInsetDivider()
+                    OneUiSettingsRow(
+                        title = stringResource(R.string.settings_oss_kotlin_title),
+                        subtitle = stringResource(R.string.settings_oss_kotlin_sub),
+                        leadingIcon = Icons.Default.Code,
+                        onClick = { openExternalUrl("https://github.com/Kotlin/kotlinx.coroutines") }
+                    )
                 }
                 Text(
                     text = stringResource(R.string.settings_disclaimer),
@@ -3897,75 +3934,120 @@ private fun SettingsAndTestSheet(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    tonalElevation = 1.dp,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        val attributionItems = listOf(
-                            Triple(
-                                stringResource(R.string.settings_license_gtfs_sk_title),
-                                stringResource(R.string.settings_license_gtfs_sk_sub),
-                                "https://data.gov.sk/set/ebeeedf1-aca2-451a-bdc0-35d536714888"
-                            ),
-                            Triple(
-                                stringResource(R.string.settings_license_map_title),
-                                stringResource(R.string.settings_license_map_sub),
-                                "https://www.openstreetmap.org/copyright"
-                            ),
-                            Triple(
-                                stringResource(R.string.settings_license_gtfs_cz_title),
-                                stringResource(R.string.settings_license_gtfs_cz_sub),
-                                "https://github.com/tangero/jizdni-rady-czech-republic"
-                            ),
-                            Triple(
-                                stringResource(R.string.settings_license_weather_title),
-                                stringResource(R.string.settings_license_weather_sub),
-                                "https://open-meteo.com/en/terms"
-                            )
+                MaterialAttributionCard(
+                    items = listOf(
+                        Triple(
+                            stringResource(R.string.settings_license_gtfs_sk_title),
+                            stringResource(R.string.settings_license_gtfs_sk_sub),
+                            "https://data.gov.sk/set/ebeeedf1-aca2-451a-bdc0-35d536714888"
+                        ),
+                        Triple(
+                            stringResource(R.string.settings_license_map_title),
+                            stringResource(R.string.settings_license_map_sub),
+                            "https://www.openstreetmap.org/copyright"
+                        ),
+                        Triple(
+                            stringResource(R.string.settings_license_gtfs_cz_title),
+                            stringResource(R.string.settings_license_gtfs_cz_sub),
+                            "https://github.com/tangero/jizdni-rady-czech-republic"
+                        ),
+                        Triple(
+                            stringResource(R.string.settings_license_weather_title),
+                            stringResource(R.string.settings_license_weather_sub),
+                            "https://open-meteo.com/en/terms"
+                        ),
+                        Triple(
+                            stringResource(R.string.settings_license_closures_title),
+                            stringResource(R.string.settings_license_closures_sub),
+                            "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/"
                         )
-                        attributionItems.forEachIndexed { idx, (label, sub, url) ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { openExternalUrl(url) }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = sub,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(
-                                    Icons.AutoMirrored.Filled.OpenInNew,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (idx < attributionItems.lastIndex) {
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp))
-                            }
-                        }
-                    }
-                }
+                    ),
+                    onOpenUrl = openExternalUrl
+                )
+                Text(
+                    stringResource(R.string.settings_oss_header),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                MaterialAttributionCard(
+                    items = listOf(
+                        Triple(
+                            stringResource(R.string.settings_oss_haze_title),
+                            stringResource(R.string.settings_oss_haze_sub),
+                            "https://github.com/chrisbanes/haze"
+                        ),
+                        Triple(
+                            stringResource(R.string.settings_oss_zxing_title),
+                            stringResource(R.string.settings_oss_zxing_sub),
+                            "https://github.com/zxing/zxing"
+                        ),
+                        Triple(
+                            stringResource(R.string.settings_oss_compose_title),
+                            stringResource(R.string.settings_oss_compose_sub),
+                            "https://developer.android.com/jetpack/compose"
+                        ),
+                        Triple(
+                            stringResource(R.string.settings_oss_kotlin_title),
+                            stringResource(R.string.settings_oss_kotlin_sub),
+                            "https://github.com/Kotlin/kotlinx.coroutines"
+                        )
+                    ),
+                    onOpenUrl = openExternalUrl
+                )
                 Text(
                     text = stringResource(R.string.settings_disclaimer),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MaterialAttributionCard(
+    items: List<Triple<String, String, String>>,
+    onOpenUrl: (String) -> Unit
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        tonalElevation = 1.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            items.forEachIndexed { idx, (label, sub, url) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenUrl(url) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = sub,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (idx < items.lastIndex) {
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                }
             }
         }
     }

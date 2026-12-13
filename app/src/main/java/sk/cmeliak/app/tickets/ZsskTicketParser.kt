@@ -94,7 +94,10 @@ object ZsskTicketParser {
      * - Handles tall vertically stacked PNGs (2, 3, 4+ mobile tickets in one image) via sliding windows.
      * - Handles standard A4 PDF pages and screenshots with 1 or 2 codes.
      */
-    fun parseAllFromBitmap(sourceBitmap: Bitmap): List<ExtractedAztecTicket> {
+    fun parseAllFromBitmap(
+        sourceBitmap: Bitmap,
+        pdfTextHint: String = ""
+    ): List<ExtractedAztecTicket> {
         val w = sourceBitmap.width
         val h = sourceBitmap.height
         if (w < 40 || h < 40) return emptyList()
@@ -119,7 +122,7 @@ object ZsskTicketParser {
             while (y < h) {
                 val bottom = (y + winH).coerceAtMost(h)
                 val top = (bottom - winH).coerceAtLeast(0)
-                addIfNew(detectSingleInRect(sourceBitmap, Rect(0, top, w, bottom), decoder))
+                addIfNew(detectSingleInRect(sourceBitmap, Rect(0, top, w, bottom), decoder, pdfTextHint))
                 if (bottom >= h) break
                 y += stepY
             }
@@ -127,15 +130,16 @@ object ZsskTicketParser {
             // Standard single-page A4 PDF or phone screenshot (may still contain 1–2 codes)
             val crops = listOf(
                 Rect(0, (h * 0.04f).toInt(), w, (h * 0.56f).toInt()),
+                Rect((w * 0.64f).toInt(), (h * 0.72f).toInt(), (w * 0.99f).toInt(), (h * 0.96f).toInt()),
                 Rect((w * 0.52f).toInt(), (h * 0.58f).toInt(), w, (h * 0.96f).toInt()),
                 Rect(0, (h * 0.46f).toInt(), w, h),
                 Rect(0, 0, w, (h * 0.65f).toInt())
             )
             for (rect in crops) {
-                addIfNew(detectSingleInRect(sourceBitmap, rect, decoder))
+                addIfNew(detectSingleInRect(sourceBitmap, rect, decoder, pdfTextHint))
             }
             if (found.isEmpty()) {
-                addIfNew(detectSingleInRect(sourceBitmap, Rect(0, 0, w, h), decoder))
+                addIfNew(detectSingleInRect(sourceBitmap, Rect(0, 0, w, h), decoder, pdfTextHint))
             }
         }
 
@@ -146,8 +150,11 @@ object ZsskTicketParser {
      * Deep fallback extraction when standard crops fail: tries finer overlapping grid crops,
      * 2x upscaling for low-resolution screenshots, and 90°/180°/270° rotated scans.
      */
-    fun parseAllFromBitmapDeep(sourceBitmap: Bitmap): List<ExtractedAztecTicket> {
-        val fast = parseAllFromBitmap(sourceBitmap)
+    fun parseAllFromBitmapDeep(
+        sourceBitmap: Bitmap,
+        pdfTextHint: String = ""
+    ): List<ExtractedAztecTicket> {
+        val fast = parseAllFromBitmap(sourceBitmap, pdfTextHint)
         if (fast.isNotEmpty()) return fast
 
         val w = sourceBitmap.width
@@ -177,12 +184,14 @@ object ZsskTicketParser {
                 gridRects.add(Rect(left, top, right, bottom))
             }
         }
+        gridRects.add(Rect((w * 0.62f).toInt(), (h * 0.70f).toInt(), w, (h * 0.98f).toInt()))
+        gridRects.add(Rect((w * 0.60f).toInt(), 0, w, (h * 0.38f).toInt()))
         gridRects.add(Rect(0, 0, w / 2 + w / 8, h))
         gridRects.add(Rect((w * 0.375f).toInt(), 0, w, h))
         gridRects.add(Rect(0, 0, w, h))
 
         for (rect in gridRects) {
-            addIfNew(detectSingleInRect(sourceBitmap, rect, decoder))
+            addIfNew(detectSingleInRect(sourceBitmap, rect, decoder, pdfTextHint))
         }
         if (found.isNotEmpty()) return found
 
@@ -190,7 +199,7 @@ object ZsskTicketParser {
         if (minOf(w, h) < 900 && maxOf(w, h) <= 2200) {
             val upscaled = Bitmap.createScaledBitmap(sourceBitmap, w * 2, h * 2, false)
             try {
-                parseAllFromBitmap(upscaled).forEach(::addIfNew)
+                parseAllFromBitmap(upscaled, pdfTextHint).forEach(::addIfNew)
             } finally {
                 if (upscaled !== sourceBitmap) upscaled.recycle()
             }
@@ -202,7 +211,7 @@ object ZsskTicketParser {
             val m = Matrix().apply { postRotate(deg) }
             val rotated = Bitmap.createBitmap(sourceBitmap, 0, 0, w, h, m, true)
             try {
-                parseAllFromBitmap(rotated).forEach(::addIfNew)
+                parseAllFromBitmap(rotated, pdfTextHint).forEach(::addIfNew)
             } finally {
                 if (rotated !== sourceBitmap) rotated.recycle()
             }
@@ -215,7 +224,8 @@ object ZsskTicketParser {
     private fun detectSingleInRect(
         sourceBitmap: Bitmap,
         rect: Rect,
-        decoder: Decoder
+        decoder: Decoder,
+        pdfTextHint: String = ""
     ): ExtractedAztecTicket? {
         val w = sourceBitmap.width
         val h = sourceBitmap.height
@@ -246,9 +256,10 @@ object ZsskTicketParser {
                     ?: continue
 
                 val decoderResult = repaired.decoderResult
-                val rawBytes = decoderResult.text.toByteArray(StandardCharsets.ISO_8859_1)
-                val parsed = parseAztecPayloadBytes(rawBytes)
                 val bits = repaired.cleanBits
+                if (!SecurityValidators.isValidAztecMatrixSize(bits.width)) continue
+                val rawBytes = decoderResult.text.toByteArray(StandardCharsets.ISO_8859_1)
+                val parsed = parseAztecPayloadBytes(rawBytes, pdfTextHint)
                 val packed = packBitMatrix(bits)
                 val ticket = ExtractedAztecTicket(
                     data = parsed,
@@ -425,12 +436,26 @@ object ZsskTicketParser {
         return out
     }
 
-    fun parseAztecPayloadBytes(rawBytes: ByteArray): ParsedTicketData {
+    fun parseAztecPayloadBytes(rawBytes: ByteArray, pdfTextHint: String = ""): ParsedTicketData {
         val text = inflateZlibIfPresent(rawBytes) ?: String(rawBytes, StandardCharsets.UTF_8)
+        val firstLine = text.replace("\r\n", "\n").replace('\r', '\n').substringBefore('\n').trim()
+        val rawHead = String(rawBytes, 0, minOf(rawBytes.size, 16), StandardCharsets.ISO_8859_1)
+        val isZsskPayload = firstLine == "P" ||
+            rawHead.startsWith("#UT011156") ||
+            rawHead.startsWith("#UT021156")
+        if (!isZsskPayload) {
+            when (MultiCarrierTicketParser.detectCarrier(pdfTextHint, text, rawBytes)) {
+                sk.cmeliak.app.trip.Carrier.CD ->
+                    return MultiCarrierTicketParser.parseCdMetadata(pdfTextHint, text)
+                sk.cmeliak.app.trip.Carrier.REGIOJET ->
+                    return MultiCarrierTicketParser.parseRegioJetMetadata(pdfTextHint, text)
+                else -> Unit
+            }
+        }
         return parseZsskDecompressedText(text)
     }
 
-    private fun inflateZlibIfPresent(rawBytes: ByteArray): String? {
+    internal fun inflateZlibIfPresent(rawBytes: ByteArray): String? {
         val zlibIdx = (0 until rawBytes.size - 2).firstOrNull { i ->
             val b0 = rawBytes[i].toInt() and 0xFF
             val b1 = rawBytes[i + 1].toInt() and 0xFF

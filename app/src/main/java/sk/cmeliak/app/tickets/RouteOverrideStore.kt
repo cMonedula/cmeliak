@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsGraph
+import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.gtfs.StationNameMatcher
 import sk.cmeliak.app.gtfs.formatGtfsTime
 import sk.cmeliak.app.gtfs.normalizeSk
@@ -141,6 +142,20 @@ object RouteOverrideEngine {
         for (i in 0 until legs.size) {
             val stopsA = legs[i].allStops.filter { it.isActiveSegment }.map { normalizeSk(it.name) }.toSet()
             for (j in i + 1 until legs.size) {
+                val gapMin: Int? = if (legs[i].arrTime.contains(':') && legs[j].depTime.contains(':')) {
+                    val arrSec = parseGtfsTimeToSec(legs[i].arrTime)
+                    val depSec = parseGtfsTimeToSec(legs[j].depTime)
+                    if (depSec >= arrSec) (depSec - arrSec) / 60 else null
+                } else {
+                    null
+                }
+                val isBreakGap = gapMin != null && gapMin >= ItineraryBuilder.BREAK_THRESHOLD_MINUTES
+                val isNonOverlappingReturn = ItineraryBuilder.isReturnLegPair(legs[i], legs[j]) &&
+                    (gapMin != null || (!legs[i].arrTime.contains(':') && !legs[j].depTime.contains(':')))
+                if (isBreakGap || isNonOverlappingReturn) {
+                    continue
+                }
+
                 val stopsB = legs[j].allStops.filter { it.isActiveSegment }.map { normalizeSk(it.name) }.toSet()
                 val shared = stopsA.intersect(stopsB)
                 if (shared.size >= 2) {
@@ -384,6 +399,39 @@ object RouteOverrideEngine {
             arrTime = arrStr.ifBlank { leg.arrTime },
             durationMinutes = dur,
             allStops = newStops
+        )
+    }
+
+    fun buildCompactPreview(model: ItineraryModel): CompactRoutePreview? {
+        if (model.legs.isEmpty()) return null
+        val firstLeg = model.legs.first()
+        val lastLeg = model.legs.last()
+        val datePart = SlovakDateFormat.formatDate(model.tripDate)
+        val firstDep = firstLeg.depTime.trim()
+        val firstDepartureDisplay = if (firstDep.isNotEmpty()) "$datePart $firstDep" else datePart
+        val legs = model.legs.mapIndexed { idx, leg ->
+            val isBreak = idx < model.legs.lastIndex &&
+                ItineraryBuilder.isBreakBetweenLegs(leg, model.legs[idx + 1], leg.transferWaitMinutesAfter)
+            CompactRouteLeg(
+                fromName = leg.fromName,
+                toName = leg.toName,
+                depTime = leg.depTime,
+                trainCode = leg.trainCode,
+                waitMinutesAfter = leg.transferWaitMinutesAfter,
+                isBreakAfter = isBreak
+            )
+        }
+        val viaHubs = model.legs.dropLast(1)
+            .mapNotNull { it.toName.trim().takeIf { s -> s.isNotEmpty() } }
+            .distinct()
+        return CompactRoutePreview(
+            origin = firstLeg.fromName,
+            destination = lastLeg.toName,
+            departureEpochMillis = model.departureEpochMs,
+            arrivalEpochMillis = model.arrivalEpochMs,
+            firstDepartureDisplay = firstDepartureDisplay,
+            legs = legs,
+            viaHubs = viaHubs
         )
     }
 }

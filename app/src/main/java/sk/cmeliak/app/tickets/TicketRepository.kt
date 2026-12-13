@@ -76,14 +76,39 @@ data class TicketTripGroup(
     val createdAtMillis: Long
 )
 
+data class CompactRouteLeg(
+    val fromName: String,
+    val toName: String,
+    val depTime: String,
+    val trainCode: String,
+    val waitMinutesAfter: Int? = null,
+    val isBreakAfter: Boolean = false
+)
+
+data class CompactRoutePreview(
+    val origin: String,
+    val destination: String,
+    val departureEpochMillis: Long = 0L,
+    val arrivalEpochMillis: Long = 0L,
+    val firstDepartureDisplay: String = "",
+    val legs: List<CompactRouteLeg> = emptyList(),
+    val viaHubs: List<String> = emptyList()
+)
+
 data class ResolvedTripGroup(
     val group: TicketTripGroup,
     val tickets: List<StoredTicket>,
     /** Actual layover minutes between ticket[i] arrival (from GTFS) and ticket[i+1] departure */
-    val layoverMinutesBetweenTickets: List<Int?> = emptyList()
+    val layoverMinutesBetweenTickets: List<Int?> = emptyList(),
+    val overridePreview: CompactRoutePreview? = null
 ) {
     val combinedTitle: String
         get() {
+            overridePreview?.let { ov ->
+                if (ov.origin.isNotBlank() && ov.destination.isNotBlank()) {
+                    return "${ov.origin} → ${ov.destination}"
+                }
+            }
             val first = tickets.firstOrNull() ?: return "Zlúčená trasa"
             val last = tickets.lastOrNull() ?: return first.title
             return if (first.origin.isNotBlank() && last.destination.isNotBlank()) {
@@ -94,6 +119,11 @@ data class ResolvedTripGroup(
         }
 
     fun combinedTitle(context: Context): String {
+        overridePreview?.let { ov ->
+            if (ov.origin.isNotBlank() && ov.destination.isNotBlank()) {
+                return "${ov.origin} → ${ov.destination}"
+            }
+        }
         val first = tickets.firstOrNull() ?: return context.getString(R.string.tickets_merged_default_title)
         val last = tickets.lastOrNull() ?: return first.title
         return if (first.origin.isNotBlank() && last.destination.isNotBlank()) {
@@ -105,22 +135,35 @@ data class ResolvedTripGroup(
 
     val viaHubsSummary: String
         get() {
+            overridePreview?.let { ov ->
+                return if (ov.viaHubs.isNotEmpty()) "cez ${ov.viaHubs.joinToString(", ")}" else ""
+            }
             if (tickets.size < 2) return ""
             val hubs = tickets.dropLast(1).mapNotNull { it.destination.takeIf { d -> d.isNotBlank() } }.distinct()
             return if (hubs.isNotEmpty()) "cez ${hubs.joinToString(", ")}" else ""
         }
 
     fun viaHubsSummary(context: Context): String {
+        overridePreview?.let { ov ->
+            return if (ov.viaHubs.isNotEmpty()) context.getString(R.string.tickets_via_hubs, ov.viaHubs.joinToString(", ")) else ""
+        }
         if (tickets.size < 2) return ""
         val hubs = tickets.dropLast(1).mapNotNull { it.destination.takeIf { d -> d.isNotBlank() } }.distinct()
         return if (hubs.isNotEmpty()) context.getString(R.string.tickets_via_hubs, hubs.joinToString(", ")) else ""
     }
 
     val allTrainsSummary: String
-        get() = tickets.mapNotNull { it.trainsSummary.takeIf { s -> s.isNotBlank() } }.joinToString(" • ")
+        get() {
+            overridePreview?.let { ov ->
+                val summary = ov.legs.mapNotNull { it.trainCode.takeIf { c -> c.isNotBlank() } }.joinToString(" • ")
+                if (summary.isNotBlank()) return summary
+            }
+            return tickets.mapNotNull { it.trainsSummary.takeIf { s -> s.isNotBlank() } }.joinToString(" • ")
+        }
 
     val firstDepartureDisplay: String
-        get() = tickets.firstOrNull()?.validFromDisplay.orEmpty()
+        get() = overridePreview?.firstDepartureDisplay?.takeIf { it.isNotBlank() }
+            ?: tickets.firstOrNull()?.validFromDisplay.orEmpty()
 
     fun isExpired(nowMillis: Long = System.currentTimeMillis()): Boolean {
         val last = tickets.lastOrNull() ?: return false
@@ -331,9 +374,9 @@ class TicketRepository(private val appContext: Context) {
         pdfTextHint: String = ""
     ): List<TicketImportOutcome> {
         val zsskList = if (deepFallback) {
-            ZsskTicketParser.parseAllFromBitmapDeep(sourceBitmap)
+            ZsskTicketParser.parseAllFromBitmapDeep(sourceBitmap, pdfTextHint = pdfTextHint)
         } else {
-            ZsskTicketParser.parseAllFromBitmap(sourceBitmap)
+            ZsskTicketParser.parseAllFromBitmap(sourceBitmap, pdfTextHint = pdfTextHint)
         }
         val extractedList = zsskList.ifEmpty {
             MultiCarrierTicketParser.parseAllFromBitmap(
@@ -581,8 +624,33 @@ class TicketRepository(private val appContext: Context) {
         )
         if (fast.isNotEmpty()) return fast
 
-        // Fallback 1: extract raw embedded JPEGs straight from PDF bytes (bypasses PdfRenderer scaling/blur)
+        // Fallback 1: extract raw embedded images straight from PDF bytes (bypasses PdfRenderer scaling/blur)
         if (rawPdfBytes != null) {
+            val flateBarcodes = PdfTextExtractor.extractSquareFlateBarcodeImages(rawPdfBytes)
+            if (flateBarcodes.isNotEmpty()) {
+                val flateOutcomes = ArrayList<TicketImportOutcome>()
+                val seenKeys = HashSet<String>()
+                for (img in flateBarcodes) {
+                    val pad = 16
+                    val padded = Bitmap.createBitmap(img.width + pad * 2, img.height + pad * 2, Bitmap.Config.ARGB_8888)
+                    try {
+                        Canvas(padded).drawColor(Color.WHITE)
+                        padded.setPixels(img.argbPixels, 0, img.width, pad, pad, img.width, img.height)
+                        val found = parseAllAndSaveBitmap(padded, deepFallback = false, pdfTextHint = pdfText)
+                            .ifEmpty { parseAllAndSaveBitmap(padded, deepFallback = true, pdfTextHint = pdfText) }
+                        for (outcome in found) {
+                            val key = outcome.ticket.documentNumber.ifBlank { outcome.ticket.id }
+                            if (seenKeys.add(key)) {
+                                flateOutcomes.add(outcome)
+                            }
+                        }
+                    } finally {
+                        padded.recycle()
+                    }
+                }
+                if (flateOutcomes.isNotEmpty()) return flateOutcomes
+            }
+
             val embeddedJpegs = TicketImportFallbackHelper.extractEmbeddedJpegsFromPdf(rawPdfBytes)
             if (embeddedJpegs.isNotEmpty()) {
                 val jpegOutcomes = ArrayList<TicketImportOutcome>()

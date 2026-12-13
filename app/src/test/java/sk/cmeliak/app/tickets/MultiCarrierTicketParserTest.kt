@@ -1,6 +1,7 @@
 package sk.cmeliak.app.tickets
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -388,5 +389,187 @@ class MultiCarrierTicketParserTest {
         // Explicit TicketTripGroup also pairs unrelated date/train if user grouped them
         val manualGroup = TicketTripGroup(id = "grp-1", ticketIds = listOf("t-nov", "r-aug"), createdAtMillis = 1L)
         assertEquals(listOf("r-aug"), SeatReservationMatcher.findReservationsForTicket(novTicket, listOf(novTicket, augReservation), listOf(manualGroup)).map { it.id })
+    }
+
+    private fun buildSyntheticCdUicRawBytes(): ByteArray {
+        val header = "#UT011154000030".toByteArray(StandardCharsets.ISO_8859_1)
+        val dummySig = ByteArray(53)
+        fun rctField(row: String, col: String, h: String, w: String, fmt: String, text: String): String {
+            val len = text.toByteArray(StandardCharsets.UTF_8).size.toString().padStart(4, '0')
+            return "$row$col$h$w$fmt$len$text"
+        }
+        val fields = listOf(
+            rctField("02", "05", "01", "04", "0", "1154"),
+            rctField("00", "12", "04", "39", "0", "JIZDENKA\nFAHRSCHEIN\n\nPlati/Gultig: 18.12.2025-19.12.2025"),
+            rctField("00", "52", "04", "19", "0", "Jana Testova\n01 DOSPELY/ERW."),
+            rctField("06", "12", "01", "19", "0", "ZILINA"),
+            rctField("06", "34", "01", "19", "0", "OLOMOUC"),
+            rctField("06", "66", "01", "05", "0", "2"),
+            rctField("08", "01", "03", "70", "0", "VIA <1156>HORNI LID.GR<1154>VALMEZ*PREROV*****\n\nRezervace (misto)"),
+            rctField("12", "01", "03", "50", "0", "1 x VCASNA J. EVROPA/FIRST MIN. EUROPE student-26\nPovinny vlak/Zugbindung EC 220 odj./Ab. 18.12."),
+            rctField("13", "52", "02", "19", "0", "Cena 185 Kc\nPrice 7,50 EUR")
+        )
+        val rctBody = "RCT20009" + fields.joinToString("")
+        val tlayLen = (12 + rctBody.toByteArray(StandardCharsets.UTF_8).size).toString().padStart(4, '0')
+        fun tlv(tag: String, value: String): String {
+            val len = value.toByteArray(StandardCharsets.UTF_8).size.toString().padStart(3, '0')
+            return "$tag$len$value"
+        }
+        val utBody = tlv("KJ", "Jana Testová") +
+            tlv("OD", "18.12.2025 00:00") +
+            tlv("DO", "19.12.2025 23:59") +
+            tlv("KK", "X9Y8Z7") +
+            tlv("RT", "220|365|22")
+        val utLen = (12 + utBody.toByteArray(StandardCharsets.UTF_8).size).toString().padStart(4, '0')
+        val uicPlain = "U_HEAD0100531154*22-2222-222        1812202506511CSDE" +
+            "U_TLAY01$tlayLen$rctBody" +
+            "1154UT01$utLen$utBody"
+
+        val deflater = Deflater()
+        deflater.setInput(uicPlain.toByteArray(StandardCharsets.UTF_8))
+        deflater.finish()
+        val deflated = ByteArrayOutputStream()
+        val buf = ByteArray(256)
+        while (!deflater.finished()) {
+            val n = deflater.deflate(buf)
+            if (n > 0) deflated.write(buf, 0, n)
+        }
+        deflater.end()
+
+        return ByteArrayOutputStream().apply {
+            write(header)
+            write(dummySig)
+            write(deflated.toByteArray())
+        }.toByteArray()
+    }
+
+    @Test
+    fun parsesCdInternationalCiv1154AztecAndPdfText() {
+        val pdfText = """
+            Kód nepřehýbejte! / Do not fold the barcode!
+            Údaje pro kontrolu
+            Control data
+            Doklad číslo / Document no.:
+            *22-2222-222
+            Jméno / Name:
+            Jana Testová
+            Kód transakce / Transaction code:
+            X 9 Y 8 Z 7
+            CIV 1154
+            JÍZDENKA
+            FAHRSCHEIN
+            Platí/Gültig: 18.12.2025-19.12.2025
+            Z/FROM/VON
+            DO/TO/NACH
+            TŘÍDA/
+            CL./KL.
+            *
+            *
+            ZILINA
+            *
+            OLOMOUC
+            *
+            2
+            *
+            VIA <1156>HORNI LID.GR<1154>VALMEZ*PREROV*****
+            Rezervace (místo)
+            1 x VČASNÁ J. EVROPA/FIRST MIN. EUROPE student-26
+            Povinný vlak/Zugbindung EC 220 odj./Ab. 18.12.
+            Cena
+            185 Kč
+            Datum vystavení/datum platby:
+            18.12.2025 06:51
+            Jízdní řád a rezervace
+            Timetable and Reservations
+            Stanice
+            Odj. / Příj.
+            Místo / Seat
+            Žilina
+            Olomouc hl.n.
+            18.12.
+            18.12.
+            07:21
+            10:03
+            EC 220
+            365
+            22
+            Ref: 100000000001
+            Jízdní doklad zakoupený u obchodníka
+        """.trimIndent()
+        val rawBytes = buildSyntheticCdUicRawBytes()
+
+        val parsed = ZsskTicketParser.parseAztecPayloadBytes(rawBytes, pdfText)
+        assertEquals(Carrier.CD.id, parsed.carrierId)
+        assertEquals("*22-2222-222", parsed.documentNumber)
+        assertEquals("Žilina", parsed.origin)
+        assertEquals("Olomouc hl.n.", parsed.destination)
+        assertEquals("18. 12. 2025 07:21", parsed.validFromDisplay)
+        assertEquals("18. 12. 2025 10:03", parsed.validToDisplay)
+        assertEquals("EC 220", parsed.trainsSummary)
+        assertEquals("2. trieda", parsed.travelClass)
+        assertEquals("185 Kč", parsed.priceDisplay)
+        assertEquals("Jana Testová", parsed.passengerName)
+        assertEquals("Voz. 365, m. 22", parsed.seatNote)
+        assertFalse(parsed.isSeatReservation)
+        assertEquals(1, parsed.legs.size)
+        assertEquals("Žilina", parsed.legs[0].from)
+        assertEquals("Olomouc hl.n.", parsed.legs[0].to)
+        assertEquals("EC 220", parsed.legs[0].train)
+        assertEquals("07:21 → 10:03", parsed.legs[0].info)
+    }
+
+    @Test
+    fun parsesCdInternationalAztecScreenshotWithoutPdfTextFallback() {
+        val rawBytes = buildSyntheticCdUicRawBytes()
+        val parsed = ZsskTicketParser.parseAztecPayloadBytes(rawBytes, "")
+        assertEquals(Carrier.CD.id, parsed.carrierId)
+        assertEquals("*22-2222-222", parsed.documentNumber)
+        assertEquals("ZILINA", parsed.origin)
+        assertEquals("OLOMOUC", parsed.destination)
+        assertEquals("EC 220", parsed.trainsSummary)
+        assertEquals("2. trieda", parsed.travelClass)
+        assertEquals("185 Kč", parsed.priceDisplay)
+        assertEquals("Jana Testová", parsed.passengerName)
+        assertEquals("Voz. 365, m. 22", parsed.seatNote)
+        assertTrue(parsed.tariff.contains("X9Y8Z7"))
+        assertFalse(parsed.isSeatReservation)
+    }
+
+    @Test
+    fun pdfTextExtractorExtractsSquareFlateDecodeRgbImage() {
+        val w = 80
+        val rawRgb = ByteArray(w * w * 3) { 0xFF.toByte() }
+        // Paint top-left pixel black to verify RGB->ARGB extraction
+        rawRgb[0] = 0
+        rawRgb[1] = 0
+        rawRgb[2] = 0
+
+        val deflater = Deflater()
+        deflater.setInput(rawRgb)
+        deflater.finish()
+        val deflated = ByteArrayOutputStream()
+        val buf = ByteArray(512)
+        while (!deflater.finished()) {
+            val n = deflater.deflate(buf)
+            if (n > 0) deflated.write(buf, 0, n)
+        }
+        deflater.end()
+
+        val compressed = deflated.toByteArray()
+        val pdf = ByteArrayOutputStream().apply {
+            write(
+                "%PDF-1.4\n1 0 obj\n<< /Type /XObject /Subtype /Image /Width 80 /Height 80 /BitsPerComponent 8 /ColorSpace /DeviceRGB /Filter /FlateDecode /Length ${compressed.size} >>\nstream\n"
+                    .toByteArray(StandardCharsets.US_ASCII)
+            )
+            write(compressed)
+            write("\nendstream\nendobj\n%%EOF".toByteArray(StandardCharsets.US_ASCII))
+        }.toByteArray()
+
+        val images = PdfTextExtractor.extractSquareFlateBarcodeImages(pdf)
+        assertEquals(1, images.size)
+        assertEquals(80, images[0].width)
+        assertEquals(80, images[0].height)
+        assertEquals(0xFF000000.toInt(), images[0].argbPixels[0])
+        assertEquals(0xFFFFFFFF.toInt(), images[0].argbPixels[1])
     }
 }

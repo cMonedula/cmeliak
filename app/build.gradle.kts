@@ -32,7 +32,7 @@ val autoVersionCode = (((System.currentTimeMillis() / 1000L) - 1_793_000_000L) /
     .coerceAtLeast(100)
 val resolvedVersionCode = System.getenv("CMELIAK_VERSION_CODE")?.toIntOrNull() ?: autoVersionCode
 val resolvedVersionName = System.getenv("CMELIAK_VERSION_NAME")?.takeIf { it.isNotBlank() }
-    ?: "1.2.0-dev.$resolvedVersionCode"
+    ?: "1.2.1-dev.$resolvedVersionCode"
 
 android {
     namespace = "sk.cmeliak.app"

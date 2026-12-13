@@ -2,7 +2,7 @@
 
 ## Požiadavky a zostavenie Android aplikácie
 
-Kompilácia vyžaduje `JDK 17` a Android SDK (`compileSdk 36`, `minSdk 29`, Gradle `8.11.1`). Projekt pokrýva `219` jednotkových testov JVM v `43` testovacích súboroch.
+Kompilácia vyžaduje `JDK 17` a Android SDK (`compileSdk 36`, `minSdk 29`, Gradle `8.11.1`). Projekt pokrýva `231` jednotkových testov JVM v `43` testovacích súboroch.
 
 ```bash
 ./gradlew testDebugUnitTest assembleRelease

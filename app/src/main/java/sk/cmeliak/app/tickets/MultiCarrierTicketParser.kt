@@ -199,10 +199,18 @@ object MultiCarrierTicketParser {
         }
         if (normQr.startsWith("#A4") ||
             rawHead.startsWith("#A4") ||
+            normQr.startsWith("#UT011154") ||
+            normQr.startsWith("#UT021154") ||
             rawHead.startsWith("#UT011154") ||
             rawHead.startsWith("#UT021154") ||
+            (qrText.contains("U_HEAD01") && qrText.contains("1154")) ||
+            qrText.contains("1154UT") ||
             normPdf.contains("ceske drahy") ||
             normPdf.contains("plati jen ve vlacich cd") ||
+            normPdf.contains("civ 1154") ||
+            normPdf.contains("civ1154") ||
+            normPdf.contains("www.cd.cz") ||
+            normPdf.contains("e-shop cd") ||
             (normPdf.contains("etiket") && normPdf.contains("1154"))
         ) {
             return Carrier.CD
@@ -335,18 +343,20 @@ object MultiCarrierTicketParser {
     fun parseCdMetadata(pdfText: String, qrText: String): ParsedTicketData {
         val cleaned = normalizePdfLines(pdfText)
         val lines = cleaned.split('\n').map { it.trim() }.filter { it.isNotBlank() }
+        val uic = parseCdUicPayload(qrText)
+        val searchText = cleaned.ifBlank { qrText }
 
         val docNum = Regex("""(\*\d{2}-\d{4}-\d{3,6})""").find(cleaned)?.groupValues?.getOrNull(1)
             ?: findValueAfterHeader(lines, setOf("doklad cislo", "document no"))
                 ?.takeIf { it.any(Char::isDigit) }
-            ?: ""
+            ?: uic.docNum
 
         val transactionCode = findValueAfterHeader(lines, setOf("kod transakce", "transaction code"))
             ?.replace(" ", "")
             ?.takeIf { it.matches(Regex("""[A-Z0-9]{5,10}""")) }
-            .orEmpty()
+            ?: uic.transactionCode
 
-        val passengerName = extractCdPassengerName(lines)
+        val passengerName = extractCdPassengerName(lines).ifBlank { uic.passengerName }
 
         val issueDate = Regex("""(\d{1,2})\.\s*(\d{1,2})\.\s*(20\d{2})\b""")
             .find(cleaned)
@@ -355,11 +365,20 @@ object MultiCarrierTicketParser {
                     LocalDate.of(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt())
                 }.getOrNull()
             }
-        val baseYear = issueDate?.year ?: LocalDate.now(PRAGUE_OR_BA_ZONE).year
+        val baseYear = issueDate?.year
+            ?: uic.validFromDate?.year
+            ?: LocalDate.now(PRAGUE_OR_BA_ZONE).year
 
-        val legs = parseCdTimetableLegs(lines)
-        val headerBlockEnd = lines.indexOfFirst { normalizeSk(it).startsWith("pres:") || normalizeSk(it).contains("plati jen") }
-            .let { if (it > 0) it else lines.size }
+        val tt = parseCdTimetableLegs(lines, baseYear, issueDate)
+        val legs = tt.legs
+        val headerBlockEnd = lines.indexOfFirst {
+            val n = normalizeSk(it)
+            n.startsWith("pres:") ||
+                n.startsWith("via ") ||
+                n.startsWith("via:") ||
+                n.startsWith("rezervace") ||
+                n.contains("plati jen")
+        }.let { if (it > 0) it else lines.size }
         val headerStart = lines.indexOfFirst {
             val n = normalizeSk(it)
             n.contains("from/von") || n.contains("do/to/nach") || n.contains("trida") || n.contains("cl./kl.")
@@ -390,50 +409,75 @@ object MultiCarrierTicketParser {
                 !normalizeSk(ln).contains("cl./kl")
         }
 
-        val origin = headerStations.getOrNull(0) ?: legs.firstOrNull()?.from.orEmpty()
-        val destination = headerStations.getOrNull(1) ?: legs.lastOrNull()?.to.orEmpty()
+        fun preferDetailedStation(header: String?, leg: String?): String {
+            val h = header.orEmpty().trim()
+            val l = leg.orEmpty().trim()
+            if (l.isNotBlank() && (
+                    h.isBlank() ||
+                        h == h.uppercase(Locale.ROOT) ||
+                        normalizeSk(l).startsWith(normalizeSk(h))
+                    )
+            ) {
+                return l
+            }
+            return h.ifBlank { l }
+        }
+
+        val origin = preferDetailedStation(headerStations.getOrNull(0), legs.firstOrNull()?.from)
+            .ifBlank { uic.origin }
+        val destination = preferDetailedStation(headerStations.getOrNull(1), legs.lastOrNull()?.to)
+            .ifBlank { uic.destination }
 
         val fromDate = headerDates.firstOrNull()
+            ?: tt.firstDate
             ?: parseCdDotDateInLines(lines, baseYear, issueDate)
-        val toDate = headerDates.getOrNull(1) ?: fromDate
+            ?: uic.validFromDate
+        val toDate = headerDates.getOrNull(1)
+            ?: tt.lastDate
+            ?: (if (headerDates.isNotEmpty() || tt.firstDate != null) fromDate else uic.validToDate ?: fromDate)
         val fromTimeStr = headerTimes.firstOrNull()
-            ?: legs.firstOrNull()?.info?.substringBefore("→")?.trim().orEmpty()
+            ?: legs.firstOrNull()?.info?.substringBefore("→")?.trim()?.takeIf { it.isNotBlank() }
+            ?: uic.validFromTime.orEmpty()
         val toTimeStr = headerTimes.getOrNull(1)
-            ?: legs.lastOrNull()?.info?.substringAfter("→")?.trim().orEmpty()
+            ?: legs.lastOrNull()?.info?.substringAfter("→")?.trim()?.takeIf { it.isNotBlank() }
+            ?: uic.validToTime.orEmpty()
 
         val validFromDisplay = formatCdValidityDisplay(fromDate, fromTimeStr)
         val validToDisplay = formatCdValidityDisplay(toDate, toTimeStr)
         val depEpoch = toCdEpochMillis(fromDate, fromTimeStr) ?: 0L
         val arrEpoch = toCdEpochMillis(toDate, toTimeStr) ?: 0L
 
-        val classDigit = headerLines.lastOrNull { it == "1" || it == "2" }
+        val classDigit = headerLines.lastOrNull { it == "1" || it == "2" } ?: uic.travelClassDigit
         val travelClass = classDigit?.let { "$it. trieda" }.orEmpty()
 
-        val priceDisplay = Regex("""\b([1-9]\d*(?:[.,]\d{1,2})?\s*(?:Kč|CZK|EUR|€))\b""", RegexOption.IGNORE_CASE)
-            .find(cleaned)?.groupValues?.getOrNull(1)?.replace('\u00A0', ' ')?.trim().orEmpty()
+        val priceDisplay = Regex("""\b([1-9]\d*(?:[.,]\d{1,2})?\s*(?:Kč|Kc|CZK|EUR|€))\b""", RegexOption.IGNORE_CASE)
+            .find(cleaned)?.groupValues?.getOrNull(1)?.replace('\u00A0', ' ')?.trim()
+            ?.replace(Regex("""\bKc\b"""), "Kč")
+            ?: uic.priceDisplay
 
         val rawTariff = lines.firstOrNull { ln ->
             Regex("""^\d+\s*x\s+.{3,}""", RegexOption.IGNORE_CASE).matches(ln)
-        }.orEmpty()
+        } ?: uic.tariff
         val tariff = listOfNotNull(
             rawTariff.takeIf { it.isNotBlank() },
             transactionCode.takeIf { it.isNotBlank() }?.let { "Kód: $it" }
         ).joinToString(" • ")
 
         val trainsSummary = legs.joinToString(", ") { it.train }.ifBlank {
-            Regex("""\b(Os|Sp|R|Ex|IC|EC|SC|EN|RJ|rj)\s+\d{1,5}\b""")
-                .findAll(cleaned)
+            Regex("""\b(Os|Sp|R|Ex|IC|EC|SC|EN|RJ|rj|LE|Zr|REX)\s+\d{1,5}\b""")
+                .findAll(searchText)
                 .map { it.value }
                 .distinct()
                 .joinToString(", ")
         }
-        val normCd = normalizeSk(cleaned)
+        val seatNote = tt.seatNote.ifBlank { uic.seatNote }
+        val normCd = normalizeSk(searchText)
         val isSeatReservation = (normCd.contains("mistenka") ||
             normCd.contains("rezervace mista") ||
             normCd.contains("pouze k rezervaci")) &&
             (normCd.contains("neopravnuje k jizde") ||
                 normCd.contains("pouze k rezervaci") ||
-                !normCd.contains("jizdenka"))
+                (!normCd.contains("jizdenka") && !normCd.contains("fahrschein")))
 
         return ParsedTicketData(
             documentNumber = docNum.ifBlank { transactionCode },
@@ -451,6 +495,7 @@ object MultiCarrierTicketParser {
             tariff = tariff,
             legs = legs,
             carrierId = Carrier.CD.id,
+            seatNote = seatNote,
             isSeatReservation = isSeatReservation
         )
     }
@@ -475,36 +520,95 @@ object MultiCarrierTicketParser {
         return ""
     }
 
-    private fun parseCdTimetableLegs(lines: List<String>): List<ParsedTicketLeg> {
+    private data class CdTimetableExtract(
+        val legs: List<ParsedTicketLeg>,
+        val seatNote: String = "",
+        val firstDate: LocalDate? = null,
+        val lastDate: LocalDate? = null
+    )
+
+    private fun parseCdTimetableLegs(
+        lines: List<String>,
+        baseYear: Int,
+        issueDate: LocalDate?
+    ): CdTimetableExtract {
         val ttStart = lines.indexOfFirst {
             val n = normalizeSk(it)
-            n == "jizdni rad" || n == "timetable"
+            n == "jizdni rad" || n.startsWith("jizdni rad ") || n == "timetable" || n.startsWith("timetable ")
         }
-        if (ttStart < 0) return emptyList()
+        if (ttStart < 0) return CdTimetableExtract(emptyList())
         val ttEnd = lines.indexOfFirst {
             val n = normalizeSk(it)
-            n.contains("pouze informativni") || n == "reklama"
+            n.contains("pouze informativni") ||
+                n.contains("jizdni doklad zakoupeny") ||
+                n.contains("travel document") ||
+                n == "reklama"
         }.let { if (it > ttStart) it else lines.size }
 
         val slice = lines.subList(ttStart + 1, ttEnd).dropWhile { ln ->
             val n = normalizeSk(ln)
-            n == "timetable" || n == "stanice" || n.startsWith("odj.") ||
+            n.startsWith("timetable") || n.startsWith("jizdni rad") ||
+                n == "stanice" || n.startsWith("odj.") ||
                 n == "x" || n == "w" || n.contains("misto / seat")
         }
 
-        val trainLineRegex = Regex("""^(Os|Sp|R|Ex|IC|EC|SC|EN|rj|RJ|LE|Zr|REX)\s+\d{1,5}(?:\b.*)?$""")
-        val dateDotRegex = Regex("""^\d{1,2}\.\d{1,2}\.$""")
+        val trainLineRegex = Regex("""^(Os|Sp|R|Ex|IC|EC|SC|EN|rj|RJ|LE|Zr|REX)\s+\d{1,5}\b""")
+        val dateDotRegex = Regex("""^(\d{1,2})\.(\d{1,2})\.$""")
         val timeColonRegex = Regex("""^\d{1,2}:\d{2}$""")
+        val coachNumRegex = Regex("""^\d{1,3}$""")
+        val seatNumRegex = Regex("""^\d{1,3}[A-Za-z]?$""")
 
         val out = ArrayList<ParsedTicketLeg>()
+        val seatNotes = ArrayList<String>()
         val block = ArrayList<String>()
-        for (ln in slice) {
+        var firstDate: LocalDate? = null
+        var lastDate: LocalDate? = null
+
+        var i = 0
+        while (i < slice.size) {
+            val ln = slice[i]
             val m = trainLineRegex.find(ln)
             if (m != null) {
                 val trainName = m.value.trim()
-                val stations = block.filter { s ->
-                    !dateDotRegex.matches(s) && !timeColonRegex.matches(s) && s.length >= 2 && s != "*"
+                val trailingTokens = ln.substring(m.range.last + 1).trim()
+                    .split(Regex("""\s+""")).filter { it.isNotBlank() }
+                var inlineCoach = trailingTokens.getOrNull(0)?.takeIf { coachNumRegex.matches(it) }
+                var inlineSeat = trailingTokens.getOrNull(1)?.takeIf { seatNumRegex.matches(it) }
+                if (inlineCoach == null) {
+                    val next1 = slice.getOrNull(i + 1)
+                    val next2 = slice.getOrNull(i + 2)
+                    if (next1 != null && next2 != null &&
+                        coachNumRegex.matches(next1) && seatNumRegex.matches(next2)
+                    ) {
+                        inlineCoach = next1
+                        inlineSeat = next2
+                        i += 2
+                    }
                 }
+                if (inlineCoach != null && inlineSeat != null) {
+                    val formatted = SeatNoteFormatter.format(inlineCoach, inlineSeat)
+                    if (formatted.isNotBlank() && formatted !in seatNotes) {
+                        seatNotes.add(formatted)
+                    }
+                }
+
+                val stations = block.filter { s ->
+                    !dateDotRegex.matches(s) &&
+                        !timeColonRegex.matches(s) &&
+                        !s.all(Char::isDigit) &&
+                        !s.startsWith("Ref:", ignoreCase = true) &&
+                        s.length >= 2 &&
+                        s != "*" &&
+                        s != "-"
+                }
+                val dotDates = block.mapNotNull { s ->
+                    dateDotRegex.matchEntire(s)?.let { dm ->
+                        resolveCdDayMonth(dm.groupValues[1].toInt(), dm.groupValues[2].toInt(), baseYear, issueDate)
+                    }
+                }
+                if (firstDate == null) firstDate = dotDates.firstOrNull()
+                if (dotDates.isNotEmpty()) lastDate = dotDates.last()
+
                 val times = block.filter { timeColonRegex.matches(it) }
                 if (stations.size >= 2) {
                     val depT = times.getOrNull(0).orEmpty()
@@ -527,8 +631,154 @@ object MultiCarrierTicketParser {
             } else {
                 block.add(ln)
             }
+            i++
         }
-        return out
+        return CdTimetableExtract(
+            legs = out,
+            seatNote = seatNotes.joinToString("; "),
+            firstDate = firstDate,
+            lastDate = lastDate
+        )
+    }
+
+    private data class CdUicFallback(
+        val docNum: String = "",
+        val passengerName: String = "",
+        val origin: String = "",
+        val destination: String = "",
+        val travelClassDigit: String? = null,
+        val validFromDate: LocalDate? = null,
+        val validToDate: LocalDate? = null,
+        val validFromTime: String? = null,
+        val validToTime: String? = null,
+        val priceDisplay: String = "",
+        val tariff: String = "",
+        val transactionCode: String = "",
+        val seatNote: String = ""
+    )
+
+    private fun parseCdUicPayload(uicText: String): CdUicFallback {
+        if (!uicText.contains("U_HEAD") && !uicText.contains("U_TLAY") && !uicText.contains("1154UT")) {
+            return CdUicFallback()
+        }
+        val docNum = Regex("""(\*\d{2}-\d{4}-\d{3,6})""").find(uicText)?.groupValues?.getOrNull(1).orEmpty()
+        var origin = ""
+        var destination = ""
+        var travelClassDigit: String? = null
+        var priceDisplay = ""
+        var tariff = ""
+        var passengerFromTlay = ""
+
+        val tlayIdx = uicText.indexOf("U_TLAY")
+        if (tlayIdx >= 0) {
+            runCatching {
+                val rctIdx = uicText.indexOf("RCT2", tlayIdx)
+                if (rctIdx >= 0 && rctIdx + 8 <= uicText.length) {
+                    val count = uicText.substring(rctIdx + 4, rctIdx + 8).toIntOrNull() ?: 0
+                    val bytes = uicText.substring(rctIdx + 8).toByteArray(java.nio.charset.StandardCharsets.UTF_8)
+                    var pos = 0
+                    for (f in 0 until count.coerceAtMost(40)) {
+                        if (pos + 13 > bytes.size) break
+                        val row = String(bytes, pos, 2, java.nio.charset.StandardCharsets.UTF_8)
+                        val col = String(bytes, pos + 2, 2, java.nio.charset.StandardCharsets.UTF_8)
+                        val textLen = String(bytes, pos + 9, 4, java.nio.charset.StandardCharsets.UTF_8).toIntOrNull()
+                            ?: break
+                        pos += 13
+                        if (textLen < 0 || pos + textLen > bytes.size) break
+                        val fieldText = String(bytes, pos, textLen, java.nio.charset.StandardCharsets.UTF_8).trim()
+                        pos += textLen
+                        when {
+                            row == "00" && col == "52" && passengerFromTlay.isBlank() -> {
+                                passengerFromTlay = fieldText.lineSequence().firstOrNull()?.trim().orEmpty()
+                            }
+                            row == "06" && col == "12" && origin.isBlank() -> origin = fieldText
+                            row == "06" && col == "34" && destination.isBlank() -> destination = fieldText
+                            row == "06" && col == "66" && (fieldText == "1" || fieldText == "2") -> travelClassDigit = fieldText
+                            row == "12" && tariff.isBlank() -> {
+                                tariff = fieldText.lineSequence()
+                                    .firstOrNull { Regex("""^\d+\s*x\s+.{3,}""", RegexOption.IGNORE_CASE).matches(it.trim()) }
+                                    ?.trim().orEmpty()
+                            }
+                            row == "13" && priceDisplay.isBlank() -> {
+                                priceDisplay = Regex("""\b([1-9]\d*(?:[.,]\d{1,2})?\s*(?:Kč|Kc|CZK|EUR|€))\b""", RegexOption.IGNORE_CASE)
+                                    .find(fieldText)?.groupValues?.getOrNull(1)
+                                    ?.replace(Regex("""\bKc\b"""), "Kč")
+                                    ?.trim().orEmpty()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        var passengerName = ""
+        var transactionCode = ""
+        var seatNote = ""
+        var validFromDate: LocalDate? = null
+        var validToDate: LocalDate? = null
+        var validFromTime: String? = null
+        var validToTime: String? = null
+
+        val utIdx = uicText.indexOf("1154UT")
+        if (utIdx >= 0 && utIdx + 12 <= uicText.length) {
+            runCatching {
+                val bytes = uicText.substring(utIdx + 12).toByteArray(java.nio.charset.StandardCharsets.UTF_8)
+                var pos = 0
+                while (pos + 5 <= bytes.size) {
+                    val tag = String(bytes, pos, 2, java.nio.charset.StandardCharsets.UTF_8)
+                    val len = String(bytes, pos + 2, 3, java.nio.charset.StandardCharsets.UTF_8).toIntOrNull() ?: break
+                    pos += 5
+                    if (len < 0 || pos + len > bytes.size) break
+                    val value = String(bytes, pos, len, java.nio.charset.StandardCharsets.UTF_8).trim()
+                    pos += len
+                    when (tag) {
+                        "KJ" -> if (value.isNotBlank()) passengerName = value
+                        "KK" -> if (value.isNotBlank()) transactionCode = value
+                        "OD" -> {
+                            val m = Regex("""(\d{1,2})\.(\d{1,2})\.(20\d{2})(?:\s+(\d{1,2}:\d{2}))?""").find(value)
+                            if (m != null) {
+                                validFromDate = runCatching {
+                                    LocalDate.of(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt())
+                                }.getOrNull()
+                                validFromTime = m.groupValues[4].takeIf { it.isNotBlank() }
+                            }
+                        }
+                        "DO" -> {
+                            val m = Regex("""(\d{1,2})\.(\d{1,2})\.(20\d{2})(?:\s+(\d{1,2}:\d{2}))?""").find(value)
+                            if (m != null) {
+                                validToDate = runCatching {
+                                    LocalDate.of(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt())
+                                }.getOrNull()
+                                validToTime = m.groupValues[4].takeIf { it.isNotBlank() }
+                            }
+                        }
+                        "RT" -> {
+                            val parts = value.split('|')
+                            if (parts.size >= 3) {
+                                val note = SeatNoteFormatter.format(parts[1], parts[2])
+                                if (note.isNotBlank()) seatNote = note
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return CdUicFallback(
+            docNum = docNum,
+            passengerName = passengerName.ifBlank { passengerFromTlay },
+            origin = origin,
+            destination = destination,
+            travelClassDigit = travelClassDigit,
+            validFromDate = validFromDate,
+            validToDate = validToDate,
+            validFromTime = validFromTime,
+            validToTime = validToTime,
+            priceDisplay = priceDisplay,
+            tariff = tariff,
+            transactionCode = transactionCode,
+            seatNote = seatNote
+        )
     }
 
     private fun parseRegioJetDate(text: String): LocalDate? {

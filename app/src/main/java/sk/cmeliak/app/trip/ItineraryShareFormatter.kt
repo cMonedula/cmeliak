@@ -3,6 +3,7 @@ package sk.cmeliak.app.trip
 import android.content.Context
 import androidx.annotation.StringRes
 import sk.cmeliak.app.R
+import sk.cmeliak.app.ui.ItineraryBuilder
 import sk.cmeliak.app.ui.ItineraryLegModel
 import sk.cmeliak.app.ui.ItineraryModel
 
@@ -40,7 +41,9 @@ data class ItineraryShareStrings(
     val currentDelay: (Int) -> String,
     val summaryLabel: String,
     val durationHm: (Int, Int) -> String,
-    val durationM: (Int) -> String
+    val durationM: (Int) -> String,
+    val breakWait: (String, String) -> String = { st, dur -> "Prestávka v stanici $st: $dur" },
+    val breakPlain: (String) -> String = { st -> "Prestávka v stanici $st" }
 ) {
     companion object {
         val SK = ItineraryShareStrings(
@@ -51,7 +54,9 @@ data class ItineraryShareStrings(
             currentDelay = { d -> "Aktuálne meškanie: +$d min" },
             summaryLabel = "Súhrn:",
             durationHm = { h, m -> "$h h $m min" },
-            durationM = { m -> "$m min" }
+            durationM = { m -> "$m min" },
+            breakWait = { st, dur -> "Prestávka v stanici $st: $dur" },
+            breakPlain = { st -> "Prestávka v stanici $st" }
         )
 
         fun fromContext(context: Context): ItineraryShareStrings = ItineraryShareStrings(
@@ -62,7 +67,9 @@ data class ItineraryShareStrings(
             currentDelay = { d -> context.getString(R.string.share_current_delay, d) },
             summaryLabel = context.getString(R.string.share_summary_label),
             durationHm = { h, m -> context.getString(R.string.share_duration_hm, h, m) },
-            durationM = { m -> context.getString(R.string.share_duration_m, m) }
+            durationM = { m -> context.getString(R.string.share_duration_m, m) },
+            breakWait = { st, dur -> context.getString(R.string.share_break_wait, st, dur) },
+            breakPlain = { st -> context.getString(R.string.share_break_plain, st) }
         )
     }
 }
@@ -141,13 +148,7 @@ object ItineraryShareFormatter {
                 append("\n   $meta")
             }
             if (idx < model.legs.lastIndex) {
-                val wait = leg.transferWaitMinutesAfter
-                val waitText = if (wait != null) {
-                    strings.transferWait(leg.toName, wait)
-                } else {
-                    strings.transferPlain(leg.toName)
-                }
-                append("\n   $waitText")
+                append("\n   ${formatGapLine(leg, model.legs[idx + 1], strings)}")
             }
         }
         if (delayMinutes > 0) {
@@ -181,18 +182,33 @@ object ItineraryShareFormatter {
                 val durSuffix = formatDuration(leg.durationMinutes, strings)?.let { " ($it)" }.orEmpty()
                 append("\n- **${leg.trainCode}**$nameSuffix$agencySuffix: `${leg.depTime}` ${leg.fromName} → `${leg.arrTime}` ${leg.toName}$durSuffix")
                 if (idx < model.legs.lastIndex) {
-                    val wait = leg.transferWaitMinutesAfter
-                    val waitText = if (wait != null) {
-                        strings.transferWait(leg.toName, wait)
-                    } else {
-                        strings.transferPlain(leg.toName)
-                    }
-                    append("\n  - *$waitText*")
+                    append("\n  - *${formatGapLine(leg, model.legs[idx + 1], strings)}*")
                 }
             }
         }
         if (delayMinutes > 0) {
             append("\n\n> ${strings.currentDelay(delayMinutes)}")
+        }
+    }
+
+    private fun formatGapLine(
+        leg: ItineraryLegModel,
+        next: ItineraryLegModel,
+        strings: ItineraryShareStrings
+    ): String {
+        val wait = leg.transferWaitMinutesAfter
+        if (ItineraryBuilder.isBreakBetweenLegs(leg, next, wait)) {
+            val dur = formatDuration(wait, strings)
+            return if (dur != null) {
+                strings.breakWait(leg.toName, dur)
+            } else {
+                strings.breakPlain(leg.toName)
+            }
+        }
+        return if (wait != null) {
+            strings.transferWait(leg.toName, wait)
+        } else {
+            strings.transferPlain(leg.toName)
         }
     }
 
