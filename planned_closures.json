@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-13T18:44:55.325689+01:00",
+  "sources": [
+    {
+      "kind": "zssk_vyluky",
+      "url": "https://www.zssk.sk/vyluky/",
+      "items": "3"
+    }
+  ],
+  "items": [
+    {
+      "id": "zssk_vyluky:cesta-vlakom-pred-cestou-cestovne-listky-miesten:0",
+      "carrier": "ZSSK Výluky",
+      "severity": "NAD",
+      "planned": true,
+      "minorTrackWork": false,
+      "text": "Cesta vlakom Pred cestou Cestovné lístky Miestenka Cestovný poriadok Kontaktné centrum Návody Často kladené otázky Na stanici Otváracie hodiny Zákaznícke centrum Úschova batožín Kuriér Parkovanie Ďalšie služby na stanici Vo vlaku 1. trieda Reštauračné vozne Detské kupé Zvieratá vo vlaku Bicykle a kolobežky Preprava batožín, kočíkov a lyží Ďalšie služby vo vlaku Po ceste Vrátenie lístkov Straty a nálezy Zákaznícke podanie Bezbariérové cestovanie Cestujúci so zníženou pohyblivosťou Cestujem na Slovensku Zľavy na Slovensku Všetky zľavy Deti do 6 rokov Deti od 6 do 18 rokov Žiaci a študenti do 26 rokov Seniori Skupiny Ponuky a služby Nočné vlaky Vysoké Tatry 100 % zľava z cestovného Integrovaný dopravný systém Cestujem do zahraničia Zľavy do zahraničia Všetky krajiny Česká republika Rakúsko Maďarsko Poľsko Ukrajina Nemecko Švajčiarsko Jadran a Balkán Ponuky a služby EUROPA EXPRES EUROPA REGIONAL EUROPA STANDARD Interrail Autovlak Nočné vlaky Výluky Kariéra Vlaková patrola Prihlásenie",
+      "endpoints": [],
+      "windows": [],
+      "validFromMs": null,
+      "validUntilMs": null,
+      "trains": [],
+      "epochMs": 1797183890014,
+      "link": "https://www.zssk.sk/vyluky/"
+    },
+    {
+      "id": "zssk_vyluky:https-www-zssk-sk:0",
+      "carrier": "ZSSK Výluky",
+      "severity": "NAD",
+      "planned": true,
+      "minorTrackWork": false,
+      "text": "SK EN Prihlásenie MENU MENU Cesta vlakom Pred cestou Cestovné lístky Miestenka Cestovný poriadok Kontaktné centrum Návody Často kladené otázky Na stanici Otváracie hodiny Zákaznícke centrum Úschova batožín Kuriér Parkovanie Ďalšie služby na stanici Vo vlaku 1. trieda Reštauračné vozne Detské kupé Zvieratá vo vlaku Bicykle a kolobežky Preprava batožín, kočíkov a lyží Ďalšie služby vo vlaku Po ceste Vrátenie lístkov Straty a nálezy Zákaznícke podanie Bezbariérové cestovanie Cestujúci so zníženou pohyblivosťou Cestujem na Slovensku Zľavy na Slovensku Všetky zľavy Deti do 6 rokov Deti od 6 do 18 rokov Žiaci a študenti do 26 rokov Seniori Skupiny Ponuky a služby Nočné vlaky Vysoké Tatry 100 % zľava z cestovného Integrovaný dopravný systém Cestujem do zahraničia Zľavy do zahraničia Všetky krajiny Česká republika Rakúsko Maďarsko Poľsko Ukrajina Nemecko Švajčiarsko Jadran a Balkán Ponuky a služby EUROPA EXPRES EUROPA REGIONAL EUROPA STANDARD Interrail Autovlak Nočné vlaky Výluky Kariéra Vlaková patrola",
+      "endpoints": [],
+      "windows": [],
+      "validFromMs": null,
+      "validUntilMs": null,
+      "trains": [],
+      "epochMs": 1797183890014,
+      "link": "https://www.zssk.sk"
+    },
+    {
+      "id": "zssk_vyluky:menu-menu-cesta-vlakom-pred-cestou-cestovne-list:0",
+      "carrier": "ZSSK Výluky",
+      "severity": "NAD",
+      "planned": true,
+      "minorTrackWork": false,
+      "text": "MENU MENU Cesta vlakom Pred cestou Cestovné lístky Miestenka Cestovný poriadok Kontaktné centrum Návody Často kladené otázky Na stanici Otváracie hodiny Zákaznícke centrum Úschova batožín Kuriér Parkovanie Ďalšie služby na stanici Vo vlaku 1. trieda Reštauračné vozne Detské kupé Zvieratá vo vlaku Bicykle a kolobežky Preprava batožín, kočíkov a lyží Ďalšie služby vo vlaku Po ceste Vrátenie lístkov Straty a nálezy Zákaznícke podanie Bezbariérové cestovanie Cestujúci so zníženou pohyblivosťou Cestujem na Slovensku Zľavy na Slovensku Všetky zľavy Deti do 6 rokov Deti od 6 do 18 rokov Žiaci a študenti do 26 rokov Seniori Skupiny Ponuky a služby Nočné vlaky Vysoké Tatry 100 % zľava z cestovného Integrovaný dopravný systém Cestujem do zahraničia Zľavy do zahraničia Všetky krajiny Česká republika Rakúsko Maďarsko Poľsko Ukrajina Nemecko Švajčiarsko Jadran a Balkán Ponuky a služby EUROPA EXPRES EUROPA REGIONAL EUROPA STANDARD Interrail Autovlak Nočné vlaky Výluky Kariéra Vlaková patrola",
+      "endpoints": [],
+      "windows": [],
+      "validFromMs": null,
+      "validUntilMs": null,
+      "trains": [],
+      "epochMs": 1797183890014,
+      "link": "https://www.zssk.sk/vyluky/"
+    }
+  ]
+}
