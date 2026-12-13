@@ -1,0 +1,86 @@
+name: Update Czech Rail GTFS
+
+on:
+  schedule:
+    # Twice weekly refresh (Wednesday & Sunday 04:30 UTC) from Sprava zeleznic CIS JR
+    - cron: '30 4 * * 0,3'
+  workflow_dispatch:
+    inputs:
+      year:
+        description: 'Optional GVD year override (e.g. 2027). Leave empty for auto-detect.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-czech-gtfs:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache CIS JR archives for current month
+        uses: actions/cache@v4
+        with:
+          path: /tmp/cisjr-cache
+          key: cisjr-${{ github.run_id }}
+          restore-keys: |
+            cisjr-
+
+      - name: Run converter unit tests
+        run: python -m unittest scripts/czech_rail_gtfs/test_converter.py -v
+
+      - name: Build rail-only Czech GTFS from CIS JR
+        env:
+          INPUT_YEAR: ${{ github.event.inputs.year }}
+        run: |
+          ARGS="--cache-dir /tmp/cisjr-cache --sk-gtfs-zip app/src/main/assets/gtfs.zip --output /tmp/cz_rail_gtfs.zip --upcoming-output /tmp/cz_rail_gtfs_upcoming.zip --meta-output /tmp/cz_rail_gtfs_meta.json"
+          if [ -n "$INPUT_YEAR" ]; then
+            ARGS="$ARGS --year $INPUT_YEAR"
+          fi
+          python scripts/czech_rail_gtfs/build_cz_rail_gtfs.py $ARGS
+
+      - name: Validate generated GTFS archive
+        run: |
+          python - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+
+          meta = json.loads(Path('/tmp/cz_rail_gtfs_meta.json').read_text('utf-8'))
+          print(json.dumps(meta, indent=2, ensure_ascii=False))
+          assert meta['stopsCount'] >= 1500, f"Too few stops: {meta['stopsCount']}"
+          assert meta['tripsCount'] >= 5000, f"Too few trips: {meta['tripsCount']}"
+          assert meta['stopsWithCoords'] / meta['stopsCount'] >= 0.95, "Insufficient stop coordinates"
+
+          zip_path = Path('/tmp/cz_rail_gtfs.zip')
+          assert zip_path.stat().st_size < 25 * 1024 * 1024, "Compressed ZIP exceeds 25 MB limit"
+          with zipfile.ZipFile(zip_path) as zf:
+              total_uncompressed = sum(info.file_size for info in zf.infolist())
+              print(f"Uncompressed size: {total_uncompressed} bytes ({len(zf.infolist())} files)")
+              assert total_uncompressed < 75 * 1024 * 1024, "Uncompressed size too close to 80 MB GtfsLoader cap"
+          PY
+
+      - name: Publish rolling release cz-rail-gtfs-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ASSETS="/tmp/cz_rail_gtfs.zip /tmp/cz_rail_gtfs_meta.json"
+          if [ -f /tmp/cz_rail_gtfs_upcoming.zip ]; then
+            ASSETS="$ASSETS /tmp/cz_rail_gtfs_upcoming.zip"
+          fi
+          if gh release view cz-rail-gtfs-data >/dev/null 2>&1; then
+            gh release upload cz-rail-gtfs-data $ASSETS --clobber
+          else
+            gh release create cz-rail-gtfs-data $ASSETS \
+              --title "Czech Rail GTFS (Správa železnic CIS JŘ)" \
+              --notes "Pre-built rail-only Czech GTFS feed converted automatically from Správa železnic CIS JŘ open data." \
+              --prerelease=false
+          fi
