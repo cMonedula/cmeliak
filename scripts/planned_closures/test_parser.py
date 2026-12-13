@@ -153,8 +153,13 @@ class PlannedClosuresParserTest(unittest.TestCase):
 
         items = fpc.process_zsr_rows(rows, generated_epoch_ms=1797160000000)
         by_ep = {tuple(x["endpoints"]): x for x in items}
-        self.assertEqual(by_ep[("Barca", "Košice")]["severity"], "NAD")
-        self.assertFalse(by_ep[("Barca", "Košice")]["minorTrackWork"])
+        barca = by_ep[("Barca", "Košice")]
+        self.assertEqual(barca["severity"], "INFO")
+        self.assertFalse(barca["minorTrackWork"])
+        self.assertIn("Opatrenia v osobnej doprave", barca["text"])
+        self.assertIn("Komplexná rekonštrukcia výhybiek", barca["text"])
+        self.assertNotIn("TSS GRADE", barca["text"])
+        self.assertNotIn("opatr.v OsD", barca["text"])
         self.assertEqual(by_ep[("Barca", "Krásna nad Hornádom")]["severity"], "CANCELLED")
         self.assertFalse(by_ep[("Barca", "Krásna nad Hornádom")]["minorTrackWork"])
         self.assertEqual(by_ep[("Svit", "Poprad-Tatry")]["severity"], "INFO")
@@ -236,7 +241,7 @@ class PlannedClosuresParserTest(unittest.TestCase):
                   <strong>Náhradná autobusová doprava (NAD): Áno</strong>
                   <div class="info_na_web_wrapper">
                     <strong>Dôležité informácie:</strong>
-                    <p>NÁHRADNÁ AUTOBUSOVÁ DOPRAVA KÚTY – SKALICA NA SLOVENSKU. Zavedená NAD.</p>
+                    <p>NÁHRADNÁ AUTOBUSOVÁ DOPRAVA KÚTY – SKALICA NA SLOVENSKU 13.12.2026 – 11.12.2027 Z prevádzkových dôvodov bude na trati Kúty – Skalica na Slovensku zavedená náhradná autobusová doprava (NAD). Vlaky, ktoré budú nahradené NAD :</p>
                     <table><tr><td>Kúty</td><td>pred železničnou stanicou</td></tr></table>
                   </div>
                   <div id="userForm">
@@ -282,7 +287,7 @@ class PlannedClosuresParserTest(unittest.TestCase):
                   <strong>Náhradná autobusová doprava (NAD): Nie</strong>
                   <div class="info_na_web_wrapper">
                     <strong>Dôležité informácie:</strong>
-                    <p>NÁSTUP A VÝSTUP NA OPAČNEJ STRANE v zastávke Ľudovítov.</p>
+                    <p>NÁSTUP A VÝSTUP NA OPAČNEJ STRANE Nové zámky - palárikovo 20.12.2026 Pre spoľahlivejšiu a bezpečnejšiu železničnú dopravu bude na trati Nové Zámky – Palárikovo prebiehať úprava infraštruktúry. V dôsledku výlukových prác sa bude na železničných zastávkach: · Ľudovítov · Sučany v čase od 08:00 hod. do 12:00 hod. vystupovať na opačnej strane. Za zníženie komfortu pri cestovaní, meškanie a prípadné komplikácie sa ospravedlňujeme.</p>
                   </div>
                 </td>
               </tr>
@@ -311,6 +316,8 @@ class PlannedClosuresParserTest(unittest.TestCase):
         self.assertGreater(nad_item["validUntilMs"] - nad_item["validFromMs"], 300 * 86_400_000)
         self.assertNotIn("prepravu bicyklov", nad_item["text"])
         self.assertNotIn("pred železničnou stanicou", nad_item["text"])
+        self.assertNotIn("Vlaky, ktoré budú nahradené NAD", nad_item["text"])
+        self.assertFalse(nad_item["text"].startswith("Plánovaná výluka"))
 
         self.assertEqual(cancel_item["severity"], "CANCELLED")
         self.assertFalse(cancel_item["minorTrackWork"])
@@ -319,7 +326,10 @@ class PlannedClosuresParserTest(unittest.TestCase):
         self.assertEqual(info_item["severity"], "INFO")
         self.assertFalse(info_item["minorTrackWork"])
         self.assertEqual(info_item["windows"], [{"date": "2026-12-20", "startMin": 480, "endMin": 720}])
-        self.assertIn("NÁSTUP A VÝSTUP NA OPAČNEJ STRANE", info_item["text"])
+        self.assertNotIn("Pre spoľahlivejšiu a bezpečnejšiu", info_item["text"])
+        self.assertNotIn("ospravedlňujeme", info_item["text"])
+        self.assertIn("Ľudovítov, Sučany", info_item["text"])
+        self.assertIn("08:00 do 12:00", info_item["text"])
 
     def test_extract_endpoints_handles_inline_switch_number_and_chaining(self) -> None:
         self.assertEqual(
@@ -396,6 +406,38 @@ class PlannedClosuresParserTest(unittest.TestCase):
         self.assertEqual(col_map["until"], 15)
         self.assertEqual(col_map["note"], 16)
         self.assertEqual(col_map["nad"], 17)
+
+    def test_deduplicate_zsr_against_zssk_drops_overlapping_equal_or_lower_severity(self) -> None:
+        zssk = [
+            {
+                "id": "zssk_vyluky:barca-kosice:2026-11-15:0:info",
+                "carrier": "ZSSK Výluky",
+                "severity": "INFO",
+                "endpoints": ["Barca", "Košice"],
+                "validFromMs": 1794697200000,
+                "validUntilMs": 1797807540000,
+            }
+        ]
+        zsr = [
+            {
+                "id": "zsr:265:barca-kosice:2026-12-07:0",
+                "carrier": "ŽSR Plán výluk",
+                "severity": "INFO",
+                "endpoints": ["Barca", "Košice"],
+                "validFromMs": 1796598000000,
+                "validUntilMs": 1797202800000,
+            },
+            {
+                "id": "zsr:1048:sabinov-velky-saris:2026-12-08:465",
+                "carrier": "ŽSR Plán výluk",
+                "severity": "NAD",
+                "endpoints": ["Sabinov", "Veľký Šariš"],
+                "validFromMs": 1796712300000,
+                "validUntilMs": 1796731800000,
+            },
+        ]
+        kept = fpc.deduplicate_zsr_against_zssk(zssk, zsr)
+        self.assertEqual([x["id"] for x in kept], ["zsr:1048:sabinov-velky-saris:2026-12-08:465"])
 
 
 if __name__ == "__main__":

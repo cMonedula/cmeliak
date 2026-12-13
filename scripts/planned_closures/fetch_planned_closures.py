@@ -257,6 +257,62 @@ def _merge_passing_loop_rows(rows: list[RawZsrRow]) -> list[tuple[list[RawZsrRow
     return merged_entries
 
 
+_ZSR_PURPOSE_MAP: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bKRV\b"), "Komplexná rekonštrukcia výhybiek"),
+    (re.compile(r"\bKRŽZ\b"), "Komplexná rekonštrukcia železničného zvršku"),
+    (re.compile(r"\bKRTV\b"), "Komplexná rekonštrukcia trakčného vedenia"),
+    (re.compile(r"\bKR\s+nástupiska\b", re.IGNORECASE), "Komplexná rekonštrukcia nástupiska"),
+    (re.compile(r"\bÚ\s+TV\b"), "Údržba trakčného vedenia"),
+    (re.compile(r"\bRek\.?\s*výhybky\b", re.IGNORECASE), "Rekonštrukcia výhybky"),
+    (re.compile(r"\bRekonšrukcia\s+výhybky\b", re.IGNORECASE), "Rekonštrukcia výhybky"),
+]
+
+_ZSR_NOISE_NOTE_RES: list[re.Pattern[str]] = [
+    re.compile(r"\bZdruženie\s+[^,.;|]+", re.IGNORECASE),
+    re.compile(
+        r"\b(?:TSS\s+GRADE|AŽD|LIVED(?:\s*,?\s*s\.?\s*r\.?\s*o\.?)?|EUROVIA(?:\s+SK)?|STRABAG|Subterra|Skanska)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\bopatr\.?\s*v\s+OsD\b", re.IGNORECASE),
+    re.compile(r"\bopatrenia\s+dopravcov\b", re.IGNORECASE),
+]
+
+
+def _expand_zsr_purpose(purpose: str) -> str:
+    out = clean_cell(purpose)
+    if not out:
+        return ""
+    for pat, repl in _ZSR_PURPOSE_MAP:
+        out = pat.sub(repl, out)
+    return re.sub(r"\s+", " ", out).strip()
+
+
+def _clean_zsr_note(note: str) -> str:
+    if not note:
+        return ""
+    parts: list[str] = []
+    for raw_seg in note.split("|"):
+        seg = raw_seg.strip()
+        for pat in _ZSR_NOISE_NOTE_RES:
+            seg = pat.sub(" ", seg)
+        seg = re.sub(r"\s*,\s*(?:,\s*)+", ", ", seg)
+        seg = re.sub(r"\s+", " ", seg).strip(" ,.;|-")
+        if seg and seg not in parts:
+            parts.append(seg)
+    return ", ".join(parts)
+
+
+def _format_raw_date_sk(raw_date: str) -> str:
+    m = re.fullmatch(r"\s*(\d{1,2})\.(\d{1,2})\.(20\d{2})\s*", raw_date or "")
+    if not m:
+        return clean_cell(raw_date)
+    try:
+        d = date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        return f"{d.day}. {d.month}. {d.year}"
+    except ValueError:
+        return clean_cell(raw_date)
+
+
 def process_zsr_rows(rows: list[RawZsrRow], generated_epoch_ms: int) -> list[dict[str, Any]]:
     filtered = [r for r in rows if r.dates and not should_drop_noise_row(r)]
     merged = _merge_passing_loop_rows(filtered)
@@ -289,26 +345,14 @@ def process_zsr_rows(rows: list[RawZsrRow], generated_epoch_ms: int) -> list[dic
 
         if is_impassable:
             severity = "CANCELLED"
-        elif nad_flag or is_measures:
+        elif nad_flag:
             severity = "NAD"
         else:
             severity = "INFO"
 
         section_label = " - ".join(endpoints)
-        if len(sorted_dates) == 1:
-            date_span = format_date_sk(sorted_dates[0])
-        else:
-            date_span = f"{format_date_sk(sorted_dates[0])} - {format_date_sk(sorted_dates[-1])}"
-
-        if rep.start_time and rep.end_time:
-            time_span = f"{rep.start_time} - {rep.end_time}"
-        elif rep.duration_min:
-            time_span = f"trvanie {rep.duration_min} min"
-        else:
-            time_span = "celodenne"
-
         status_phrase = (
-            "Neprejazdný úsek (plánovaná výluka)"
+            "Neprejazdný úsek"
             if is_impassable
             else "Náhradná autobusová doprava (NAD)"
             if nad_flag
@@ -316,13 +360,16 @@ def process_zsr_rows(rows: list[RawZsrRow], generated_epoch_ms: int) -> list[dic
             if is_measures
             else "Práce na trati bez NAD"
         )
-        text_parts = [f"Plánovaná výluka {section_label} ({date_span}, {time_span})", status_phrase]
-        if rep.purpose:
-            text_parts.append(rep.purpose)
-        if combined_notes:
-            text_parts.append(combined_notes)
-        if rep.until_date and rep.until_date not in date_span:
-            text_parts.append(f"do {rep.until_date}")
+        text_parts = [status_phrase]
+        expanded_purpose = _expand_zsr_purpose(rep.purpose)
+        if expanded_purpose:
+            text_parts.append(expanded_purpose)
+        cleaned_note = _clean_zsr_note(combined_notes)
+        if cleaned_note:
+            text_parts.append(cleaned_note)
+        until_formatted = _format_raw_date_sk(rep.until_date)
+        if until_formatted and until_formatted != format_date_sk(sorted_dates[-1]):
+            text_parts.append(f"Plánované trvanie do {until_formatted}")
         text = ". ".join(part.rstrip(".") for part in text_parts if part).strip() + "."
 
         item_id = f"zsr:{_slugify(rep.akcia or 'row')}:{_slugify(section_label)}:{sorted_dates[0]}:{start_min}"
@@ -1006,6 +1053,49 @@ def _extract_zssk_table_bs4(html: str) -> tuple[list[_ZsskTableRow], dict[str, t
     return main_rows, hidden_rows, hidden_order
 
 
+def _clean_zssk_detail_text(raw_detail: str) -> str:
+    text = re.sub(r"^Dôležité informácie\s*:\s*", "", _clean_html_text(raw_detail), flags=re.IGNORECASE).strip()
+    if not text:
+        return ""
+    text = re.split(
+        r"\b(?:Vlaky,\s*ktoré budú (?:nahradené(?:\s+NAD)?|odrieknuté)|Zastávky NAD|Cestovný poriadok NAD)\s*:",
+        text,
+        maxsplit=1,
+        flags=re.IGNORECASE,
+    )[0].strip()
+    text = re.sub(
+        r"\s*Za zníženie komfortu pri cestovaní[^.]*\.?\s*$",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    ).strip()
+    text = re.sub(r":\s*[·•]\s*", " ", text)
+    text = re.sub(r"\s*[·•]\s*", ", ", text)
+    text = re.sub(r"\b(\d{1,2}:\d{2})\s*hod\.?", r"\1", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s+", " ", text).strip()
+
+    without_banner = re.sub(
+        r"^(?:NÁSTUP A VÝSTUP NA OPAČNEJ STRANE|NÁHRADNÁ AUTOBUSOVÁ DOPRAVA|ZMENA ORGANIZÁCIE (?:\s*OSOBNEJ )?DOPRAVY)\s+.+?(?=(?:Pre spoľahlivejšiu|V dôsledku|Z prevádzkových|V čase|Dňa\b|$))",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    ).strip()
+    if without_banner:
+        text = without_banner
+
+    without_pr = re.sub(
+        r"Pre spoľahlivejšiu a bezpečnejšiu (?:železničnú )?dopravu bude na trati .*?(?:prebiehať|pokračovať) úprava infraštruktúry\.\s*",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    ).strip()
+    if without_pr:
+        text = without_pr
+
+    text = re.sub(r"\s+([,.;:])", r"\1", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def _parse_zssk_exclusions_table_rows(
     main_rows: list[_ZsskTableRow],
     hidden_rows: dict[str, tuple[str, str]],
@@ -1150,7 +1240,7 @@ def _parse_zssk_exclusions_table_rows(
                 detail_text,
                 maxsplit=1,
             )[0]
-        detail_text = re.sub(r"^Dôležité informácie\s*:\s*", "", _clean_html_text(detail_text), flags=re.IGNORECASE).strip()
+        detail_text = _clean_zssk_detail_text(detail_text)
         detail_snippet = _truncate_at_word(detail_text, 380)
 
         detail_norm = normalize_sk(detail_text)
@@ -1162,17 +1252,6 @@ def _parse_zssk_exclusions_table_rows(
             severity = "INFO"
 
         section_label = " - ".join(endpoints) if endpoints else "Slovensko"
-        if first_iso == last_iso:
-            date_span = format_date_sk(first_iso)
-        else:
-            date_span = f"{format_date_sk(first_iso)} - {format_date_sk(last_iso)}"
-
-        time_part = ""
-        if start_dt is not None and end_dt is not None and not (start_min == 0 and end_min_eff == 1440):
-            s_str = f"{start_h:02d}:{start_m:02d}"
-            e_str = "24:00" if end_min_eff == 1440 else f"{end_h:02d}:{end_m:02d}"
-            time_part = f", {s_str} - {e_str}"
-
         if not detail_snippet:
             if severity == "NAD":
                 detail_snippet = "Náhradná autobusová doprava (NAD)"
@@ -1181,8 +1260,7 @@ def _parse_zssk_exclusions_table_rows(
             else:
                 detail_snippet = "Zmena organizácie dopravy"
 
-        body_tail = detail_snippet if detail_snippet.endswith("…") else f"{detail_snippet.rstrip('.')}."
-        summary_text = f"Plánovaná výluka {section_label} ({date_span}{time_part}). {body_tail}"
+        summary_text = detail_snippet if detail_snippet.endswith("…") else f"{detail_snippet.rstrip('.')}."
 
         base_id = f"zssk_vyluky:{_slugify('-'.join(endpoints) or section_label)}:{first_iso}:{start_min}:{_slugify(severity)}"
         item_id = base_id
@@ -1381,6 +1459,54 @@ def fetch_url_bytes(url: str) -> bytes:
     return resp.content
 
 
+_SEVERITY_RANK: dict[str, int] = {"CANCELLED": 3, "NAD": 2, "INFO": 1}
+
+
+def _endpoint_pair_key(item: dict[str, Any]) -> frozenset[str] | None:
+    eps = [normalize_sk(e) for e in (item.get("endpoints") or []) if normalize_sk(e)]
+    if len(eps) < 2:
+        return None
+    pair = frozenset(eps[:2])
+    return pair if len(pair) == 2 else None
+
+
+def _items_overlap_in_time(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    af, au = a.get("validFromMs"), a.get("validUntilMs")
+    bf, bu = b.get("validFromMs"), b.get("validUntilMs")
+    if isinstance(af, int) and isinstance(au, int) and isinstance(bf, int) and isinstance(bu, int):
+        return af <= bu and au >= bf
+    a_dates = {w.get("date") for w in (a.get("windows") or []) if w.get("date")}
+    b_dates = {w.get("date") for w in (b.get("windows") or []) if w.get("date")}
+    return bool(a_dates & b_dates)
+
+
+def deduplicate_zsr_against_zssk(
+    zssk_items: list[dict[str, Any]],
+    zsr_items: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    by_pair: dict[frozenset[str], list[dict[str, Any]]] = {}
+    for item in zssk_items:
+        key = _endpoint_pair_key(item)
+        if key is not None:
+            by_pair.setdefault(key, []).append(item)
+
+    kept_zsr: list[dict[str, Any]] = []
+    for zsr in zsr_items:
+        key = _endpoint_pair_key(zsr)
+        if key is None or key not in by_pair:
+            kept_zsr.append(zsr)
+            continue
+        zsr_rank = _SEVERITY_RANK.get(str(zsr.get("severity") or ""), 0)
+        superseded = any(
+            _items_overlap_in_time(zsr, zssk)
+            and zsr_rank <= _SEVERITY_RANK.get(str(zssk.get("severity") or ""), 0)
+            for zssk in by_pair[key]
+        )
+        if not superseded:
+            kept_zsr.append(zsr)
+    return kept_zsr
+
+
 def build_feed(
     local_zsr_pdfs: list[Path] | None = None,
     skip_network: bool = False,
@@ -1418,7 +1544,7 @@ def build_feed(
         except Exception as exc:
             print(f"WARN: Failed ZSSK vyluky page: {exc}", file=sys.stderr)
 
-    zsr_items = process_zsr_rows(all_raw_rows, now_ms)
+    zsr_items = deduplicate_zsr_against_zssk(zssk_items, process_zsr_rows(all_raw_rows, now_ms))
     combined_by_id: dict[str, dict[str, Any]] = {}
     for item in zssk_items + zsr_items:
         combined_by_id.setdefault(item["id"], item)
