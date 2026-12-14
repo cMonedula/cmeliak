@@ -41,7 +41,7 @@ class CrossBorderBasemapAndDefaultsTest {
             "Žilina",
             "Zvolen osob.st.",
             "Zvolen mesto",
-            "Fiľakovo",
+            "Poltár",
             "Lučenec"
         )
         val stops = stopNames.mapIndexed { idx, name ->
@@ -65,7 +65,7 @@ class CrossBorderBasemapAndDefaultsTest {
         assertTrue(defaultHubs.contains("Bratislava hl.st."))
         assertTrue(defaultHubs.contains("Košice"))
         assertTrue(defaultHubs.contains("Žilina"))
-        assertFalse(defaultHubs.contains("Fiľakovo"))
+        assertFalse(defaultHubs.contains("Poltár"))
         assertFalse(defaultHubs.contains("Zvolen mesto"))
     }
 }

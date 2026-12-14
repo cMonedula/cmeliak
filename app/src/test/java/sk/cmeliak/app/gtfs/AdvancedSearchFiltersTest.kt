@@ -191,7 +191,7 @@ class AdvancedSearchFiltersTest {
 
     @Test
     fun favoriteRoutesOrientAndSortByGpsLocation() {
-        val filakovo = Stop(0, "1", "Fiľakovo", "filakovo", 48.396, 19.708)
+        val filakovo = Stop(0, "1", "Fiľakovo", "filakovo", 48.268, 19.825)
         val lucenec = Stop(1, "2", "Lučenec", "lucenec", 48.332, 19.667)
         val kosice = Stop(2, "3", "Košice", "kosice", 48.722, 21.268)
         val bratislava = Stop(3, "4", "Bratislava hl.st.", "bratislava hl.st.", 48.158, 17.106)

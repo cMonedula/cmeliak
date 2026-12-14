@@ -25,7 +25,7 @@ class CsaRouterTest {
         val kosice = graph.searchStops("kosice").firstOrNull { it.name == "Košice" }
         val ba = graph.searchStops("bratislava hl").firstOrNull { it.name == "Bratislava hl.st." }
         val zvolenMesto = graph.searchStops("zvolen mesto").firstOrNull()
-        val filakovo = graph.searchStops("filakovo").firstOrNull()
+        val filakovo = graph.searchStops("filakovo").firstOrNull { it.name == "Fiľakovo" }
 
         assertNotNull("Should find Košice without diacritics", kosice)
         assertNotNull("Should find Bratislava hl.st.", ba)
