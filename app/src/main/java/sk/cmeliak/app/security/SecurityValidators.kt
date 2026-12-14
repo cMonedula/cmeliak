@@ -83,8 +83,13 @@ object SecurityValidators {
         val path = uri.rawPath ?: return false
         if (path.contains("..") || path.contains('\\')) return false
         return when (host) {
+            "github.com" ->
+                path.startsWith("/cMonedula/cmeliak/releases/download/cz-rail-gtfs-data/")
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com" -> true
             "raw.githubusercontent.com" ->
-                path.startsWith("/tangero/jizdni-rady-czech-republic/")
+                path.startsWith("/cMonedula/cmeliak/") ||
+                    path.startsWith("/tangero/jizdni-rady-czech-republic/")
             "api.github.com" ->
                 path == "/repos/tangero/jizdni-rady-czech-republic" ||
                     path.startsWith("/repos/tangero/jizdni-rady-czech-republic/")

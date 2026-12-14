@@ -458,7 +458,9 @@ private fun CmeliakRoot(
         }
     }
 
-    val enableRootHaze = isOneUi
+    val isStartupLoading = currentTab == CmeliakTab.SEARCH &&
+        (uiState.isLoadingGtfs || !uiState.isStartupUiReady)
+    val enableRootHaze = isOneUi && activeItinerary == null && !isStartupLoading
     CompositionLocalProvider(LocalOneUiRootHazeState provides if (enableRootHaze) rootHazeState else null) {
     Box(modifier = Modifier.fillMaxSize()) {
     CompositionLocalProvider(LocalOneUiRootHazeState provides null) {
@@ -471,8 +473,8 @@ private fun CmeliakRoot(
             Modifier.fillMaxSize()
         },
         topBar = {
-            // Hide top bar completely in WebView E-shop to maximize screen space
-            if (currentTab != CmeliakTab.WEBSHOP) {
+            // Hide top bar during startup loading and in WebView E-shop
+            if (currentTab != CmeliakTab.WEBSHOP && !isStartupLoading) {
                 val disruptionCount = uiState.disruptions.size
                 val badgeText = if (disruptionCount > 99) "99+" else "$disruptionCount"
                 val activeAlarmsCount = uiState.activeAlarms.size
@@ -775,62 +777,64 @@ private fun CmeliakRoot(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            val activeTripsCount = remember(uiState.tickets, uiState.tripGroups) {
-                val now = System.currentTimeMillis()
-                val groupedIds = uiState.tripGroups.flatMap { it.tickets.map { t -> t.id } }.toSet()
-                val activeGroupsCount = uiState.tripGroups.count { !it.isExpired(now) }
-                val activeSinglesCount = uiState.tickets.count { it.id !in groupedIds && !it.isExpired(now) }
-                activeGroupsCount + activeSinglesCount
-            }
-            val visibleTabs = remember(uiState.showWebShopTab) {
-                if (uiState.showWebShopTab) CmeliakTab.entries
-                else listOf(CmeliakTab.SEARCH, CmeliakTab.TICKETS)
-            }
-            if (isOneUi) {
-                OneUiFloatingPillNavBar(
-                    currentTab = currentTab,
-                    visibleTabs = visibleTabs,
-                    ticketCount = activeTripsCount,
-                    hazeState = hazeState,
-                    canMergeTickets = currentTab == CmeliakTab.TICKETS && uiState.tickets.size >= 2,
-                    isMergeMode = ticketMergeMode,
-                    onToggleMergeMode = { ticketMergeMode = !ticketMergeMode },
-                    onAddTicket = if (currentTab == CmeliakTab.TICKETS) {
-                        { ticketImportLauncher.launch(arrayOf("application/pdf", "image/*")) }
-                    } else null,
-                    onSelectTab = { currentTab = it }
-                )
-            } else {
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = currentTab == CmeliakTab.SEARCH,
-                        onClick = { currentTab = CmeliakTab.SEARCH },
-                        icon = { Icon(Icons.Default.Train, contentDescription = null) },
-                        label = { Text(stringResource(CmeliakTab.SEARCH.titleRes)) }
+            if (!isStartupLoading) {
+                val activeTripsCount = remember(uiState.tickets, uiState.tripGroups) {
+                    val now = System.currentTimeMillis()
+                    val groupedIds = uiState.tripGroups.flatMap { it.tickets.map { t -> t.id } }.toSet()
+                    val activeGroupsCount = uiState.tripGroups.count { !it.isExpired(now) }
+                    val activeSinglesCount = uiState.tickets.count { it.id !in groupedIds && !it.isExpired(now) }
+                    activeGroupsCount + activeSinglesCount
+                }
+                val visibleTabs = remember(uiState.showWebShopTab) {
+                    if (uiState.showWebShopTab) CmeliakTab.entries
+                    else listOf(CmeliakTab.SEARCH, CmeliakTab.TICKETS)
+                }
+                if (isOneUi) {
+                    OneUiFloatingPillNavBar(
+                        currentTab = currentTab,
+                        visibleTabs = visibleTabs,
+                        ticketCount = activeTripsCount,
+                        hazeState = hazeState,
+                        canMergeTickets = currentTab == CmeliakTab.TICKETS && uiState.tickets.size >= 2,
+                        isMergeMode = ticketMergeMode,
+                        onToggleMergeMode = { ticketMergeMode = !ticketMergeMode },
+                        onAddTicket = if (currentTab == CmeliakTab.TICKETS) {
+                            { ticketImportLauncher.launch(arrayOf("application/pdf", "image/*")) }
+                        } else null,
+                        onSelectTab = { currentTab = it }
                     )
-                    NavigationBarItem(
-                        selected = currentTab == CmeliakTab.TICKETS,
-                        onClick = { currentTab = CmeliakTab.TICKETS },
-                        icon = {
-                            BadgedBox(
-                                badge = {
-                                    if (activeTripsCount > 0) {
-                                        Badge { Text("$activeTripsCount") }
-                                    }
-                                }
-                            ) {
-                                Icon(Icons.Default.ConfirmationNumber, contentDescription = null)
-                            }
-                        },
-                        label = { Text(stringResource(CmeliakTab.TICKETS.titleRes)) }
-                    )
-                    if (uiState.showWebShopTab) {
+                } else {
+                    NavigationBar {
                         NavigationBarItem(
-                            selected = currentTab == CmeliakTab.WEBSHOP,
-                            onClick = { currentTab = CmeliakTab.WEBSHOP },
-                            icon = { Icon(Icons.Default.ShoppingCart, contentDescription = null) },
-                            label = { Text(stringResource(CmeliakTab.WEBSHOP.titleRes)) }
+                            selected = currentTab == CmeliakTab.SEARCH,
+                            onClick = { currentTab = CmeliakTab.SEARCH },
+                            icon = { Icon(Icons.Default.Train, contentDescription = null) },
+                            label = { Text(stringResource(CmeliakTab.SEARCH.titleRes)) }
                         )
+                        NavigationBarItem(
+                            selected = currentTab == CmeliakTab.TICKETS,
+                            onClick = { currentTab = CmeliakTab.TICKETS },
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        if (activeTripsCount > 0) {
+                                            Badge { Text("$activeTripsCount") }
+                                        }
+                                    }
+                                ) {
+                                    Icon(Icons.Default.ConfirmationNumber, contentDescription = null)
+                                }
+                            },
+                            label = { Text(stringResource(CmeliakTab.TICKETS.titleRes)) }
+                        )
+                        if (uiState.showWebShopTab) {
+                            NavigationBarItem(
+                                selected = currentTab == CmeliakTab.WEBSHOP,
+                                onClick = { currentTab = CmeliakTab.WEBSHOP },
+                                icon = { Icon(Icons.Default.ShoppingCart, contentDescription = null) },
+                                label = { Text(stringResource(CmeliakTab.WEBSHOP.titleRes)) }
+                            )
+                        }
                     }
                 }
             }
@@ -1086,7 +1090,8 @@ private fun CmeliakRoot(
             isArchived = isItineraryArchived,
             showPerLegAlarmButtons = uiState.showPerLegAlarmButtons,
             showStationNavigationButtons = uiState.showStationNavigationButtons,
-            graph = viewModel.getLoadedGraph(),
+            showAlightingConnections = uiState.showAlightingConnections,
+            graph = viewModel.getLoadedGraphForDate(model.tripDate),
             activeDelayMinutes = if (isItineraryPinned) uiState.nowBarDelayMinutes else 0,
             disruptions = uiState.disruptions,
             watchedTrainCodes = watchedCodes,
@@ -1421,6 +1426,8 @@ private fun CmeliakRoot(
             onToggleShowPerLegAlarmButtons = viewModel::setShowPerLegAlarmButtons,
             showStationNavigationButtons = uiState.showStationNavigationButtons,
             onToggleShowStationNavigationButtons = viewModel::setShowStationNavigationButtons,
+            showAlightingConnections = uiState.showAlightingConnections,
+            onToggleShowAlightingConnections = viewModel::setShowAlightingConnections,
             personalStatsEnabled = uiState.personalStatsEnabled,
             onTogglePersonalStats = viewModel::setPersonalStatsEnabled,
             activeWrappedPeriod = activeWrappedPeriod,
@@ -2217,6 +2224,8 @@ private fun SettingsAndTestSheet(
     onToggleShowPerLegAlarmButtons: (Boolean) -> Unit,
     showStationNavigationButtons: Boolean,
     onToggleShowStationNavigationButtons: (Boolean) -> Unit,
+    showAlightingConnections: Boolean,
+    onToggleShowAlightingConnections: (Boolean) -> Unit,
     personalStatsEnabled: Boolean,
     onTogglePersonalStats: (Boolean) -> Unit,
     activeWrappedPeriod: WrappedPeriod?,
@@ -2496,6 +2505,13 @@ private fun SettingsAndTestSheet(
                         checked = showStationNavigationButtons,
                         onCheckedChange = onToggleShowStationNavigationButtons
                     )
+                    OneUiInsetDivider()
+                    OneUiSwitchRow(
+                        title = stringResource(R.string.settings_alighting_connections_title),
+                        subtitle = stringResource(R.string.settings_alighting_connections_sub),
+                        checked = showAlightingConnections,
+                        onCheckedChange = onToggleShowAlightingConnections
+                    )
                 }
             } else {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
@@ -2596,6 +2612,27 @@ private fun SettingsAndTestSheet(
                     Switch(
                         checked = showStationNavigationButtons,
                         onCheckedChange = onToggleShowStationNavigationButtons
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.settings_alighting_connections_title),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            stringResource(R.string.settings_alighting_connections_sub),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = showAlightingConnections,
+                        onCheckedChange = onToggleShowAlightingConnections
                     )
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))

@@ -504,8 +504,8 @@ private fun findAlternativeTrainsForLeg(
     date: java.time.LocalDate,
     referenceDepTime: String
 ): List<JourneyLeg.TrainLeg> {
-    val orig = graph.searchStops(fromName, 1).firstOrNull() ?: return emptyList()
-    val dest = graph.searchStops(toName, 1).firstOrNull() ?: return emptyList()
+    val orig = graph.findBestStop(fromName) ?: return emptyList()
+    val dest = graph.findBestStop(toName) ?: return emptyList()
     if (orig.index == dest.index) return emptyList()
     val refSec = if (referenceDepTime.contains(':')) {
         (parseGtfsTimeToSec(referenceDepTime) - 30 * 60).coerceAtLeast(0)

@@ -175,28 +175,18 @@ fun SearchScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        if (uiState.isLoadingGtfs) {
+        if (uiState.isLoadingGtfs || !uiState.isStartupUiReady) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(contentPadding),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    CmeliakLoadingVisual(
-                        modifier = Modifier
-                            .width(248.dp)
-                            .height(116.dp)
-                    )
-                    Text(
-                        stringResource(R.string.search_loading_gtfs),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                CmeliakLoadingVisual(
+                    modifier = Modifier
+                        .width(248.dp)
+                        .height(116.dp)
+                )
             }
             return@Column
         }
@@ -1431,11 +1421,19 @@ pickingTimeForReturn?.let { isReturn ->
     }
 
     departureBoardStop?.let { stop ->
+        val departures by produceState<List<StationDeparture>>(
+            initialValue = emptyList(),
+            stop,
+            uiState.selectedDate,
+            uiState.departureSec
+        ) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                getStationDepartures(stop)
+            }
+        }
         StationDepartureBoardSheet(
             stop = stop,
-            departures = remember(stop, uiState.selectedDate, uiState.departureSec) {
-                getStationDepartures(stop)
-            },
+            departures = departures,
             onSelectDeparture = { dep ->
                 departureBoardStop = null
                 onOpenDepartureItinerary(dep)
@@ -3118,7 +3116,17 @@ private fun StopPickerSheet(
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val results = remember(query) { searchStops(query) }
+    val initialHubs = remember { searchStops("") }
+    val results by produceState(initialValue = initialHubs, query) {
+        if (query.isBlank()) {
+            value = initialHubs
+        } else {
+            kotlinx.coroutines.delay(40)
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                searchStops(query)
+            }
+        }
+    }
     val recentIds = remember(recentStops) { recentStops.map { it.id }.toSet() }
     val hubResults = remember(query, results, recentIds) {
         if (query.isBlank() && recentIds.isNotEmpty()) {

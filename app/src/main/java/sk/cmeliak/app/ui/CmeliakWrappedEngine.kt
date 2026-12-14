@@ -482,8 +482,8 @@ object CmeliakWrappedEngine {
         if (ticketKm == 0 && frozenKm > 0 && (ticket.isExpired(nowMs) || graph == null)) {
             ticketKm = frozenKm
         } else if (ticketKm == 0 && graph != null && ticket.origin.isNotBlank() && ticket.destination.isNotBlank()) {
-            val a = graph.searchStops(ticket.origin, 1).firstOrNull()
-            val b = graph.searchStops(ticket.destination, 1).firstOrNull()
+            val a = graph.findBestStop(ticket.origin)
+            val b = graph.findBestStop(ticket.destination)
             if (a != null && b != null) {
                 ticketKm = ((haversineMeters(a.lat, a.lon, b.lat, b.lon) / 1000.0) * 1.25).roundToInt()
             }

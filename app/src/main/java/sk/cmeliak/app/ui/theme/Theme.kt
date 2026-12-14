@@ -30,6 +30,7 @@ enum class AppUiStyle(val key: String, val label: String) {
         private const val KEY_SHOW_WEBSHOP_TAB = "show_webshop_tab"
         private const val KEY_SHOW_PER_LEG_ALARM_BUTTONS = "show_per_leg_alarm_buttons"
         private const val KEY_SHOW_STATION_NAVIGATION_BUTTONS = "show_station_navigation_buttons"
+        private const val KEY_SHOW_ALIGHTING_CONNECTIONS = "show_alighting_connections"
 
         fun load(context: Context): AppUiStyle {
             val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -85,6 +86,17 @@ enum class AppUiStyle(val key: String, val label: String) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_SHOW_STATION_NAVIGATION_BUTTONS, enabled)
+                .apply()
+        }
+
+        fun isShowAlightingConnections(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_SHOW_ALIGHTING_CONNECTIONS, true)
+
+        fun setShowAlightingConnections(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_SHOW_ALIGHTING_CONNECTIONS, enabled)
                 .apply()
         }
     }

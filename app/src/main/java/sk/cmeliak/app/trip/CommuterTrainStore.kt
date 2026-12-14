@@ -7,6 +7,7 @@ import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsGraph
 import sk.cmeliak.app.gtfs.Journey
 import sk.cmeliak.app.gtfs.JourneyLeg
+import sk.cmeliak.app.gtfs.StationNameMatcher
 import sk.cmeliak.app.gtfs.normalizeSk
 import java.io.File
 import java.time.Instant
@@ -183,11 +184,9 @@ object CommuterTrainHelper {
         val trip = graph.matchTicketLegToTrip(sub.trainCode, sub.fromStopName, sub.toStopName) ?: return null
         val fullStops = graph.getFullStopsForTrip(trip.index)
         if (fullStops.size < 2) return null
-        val normFrom = normalizeSk(sub.fromStopName)
-        val normTo = normalizeSk(sub.toStopName)
-        val boardIdx = fullStops.indexOfFirst { it.stop.normalizedName.startsWith(normFrom) }
+        val boardIdx = StationNameMatcher.findStopIndexOnTrip(fullStops, sub.fromStopName, preferLast = false)
             .takeIf { it >= 0 } ?: 0
-        val alightIdx = fullStops.indexOfLast { it.stop.normalizedName.startsWith(normTo) }
+        val alightIdx = StationNameMatcher.findStopIndexOnTrip(fullStops, sub.toStopName, preferLast = true)
             .takeIf { it > boardIdx } ?: fullStops.lastIndex
         val fromStop = fullStops[boardIdx].stop
         val toStop = fullStops[alightIdx].stop

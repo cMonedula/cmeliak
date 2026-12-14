@@ -2,6 +2,7 @@ package sk.cmeliak.app.gtfs
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sk.cmeliak.app.security.SecurityValidators
@@ -28,12 +29,38 @@ class CzechRailGtfsTest {
     fun securityValidatorAllowsOnlyTangeroCzechRailRepo() {
         assertTrue(
             SecurityValidators.isTrustedCzechGtfsDownloadUrl(
+                "https://github.com/cMonedula/cmeliak/releases/download/cz-rail-gtfs-data/cz_rail_gtfs.zip"
+            )
+        )
+        assertTrue(
+            SecurityValidators.isTrustedCzechGtfsDownloadUrl(
+                "https://github.com/cMonedula/cmeliak/releases/download/cz-rail-gtfs-data/cz_rail_gtfs_upcoming.zip"
+            )
+        )
+        assertTrue(
+            SecurityValidators.isTrustedCzechGtfsDownloadUrl(
+                "https://objects.githubusercontent.com/github-production-release-asset-2e65be/12345"
+            )
+        )
+        assertTrue(
+            SecurityValidators.isTrustedCzechGtfsDownloadUrl(
+                "https://release-assets.githubusercontent.com/github-production-release-asset/12345"
+            )
+        )
+        assertTrue(
+            SecurityValidators.isTrustedCzechGtfsDownloadUrl(
                 "https://raw.githubusercontent.com/tangero/jizdni-rady-czech-republic/main/data/regional/routes.txt"
             )
         )
         assertTrue(
             SecurityValidators.isTrustedCzechGtfsDownloadUrl(
                 "https://api.github.com/repos/tangero/jizdni-rady-czech-republic/commits?path=data/regional&per_page=1"
+            )
+        )
+
+        assertFalse(
+            SecurityValidators.isTrustedCzechGtfsDownloadUrl(
+                "https://github.com/otheruser/cmeliak/releases/download/cz-rail-gtfs-data/cz_rail_gtfs.zip"
             )
         )
 
@@ -614,5 +641,208 @@ class CzechRailGtfsTest {
         )
         assertTrue(graph.sharedRouter === graph.sharedRouter)
         assertEquals("Bratislava hl.st.", graph.findBestStop("Bratislava, MS")?.name)
+    }
+
+    @Test
+    fun loadsPrebuiltSzRailGtfsArchiveWithRealTrainCategoriesAndNumbers() {
+        val baos = ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(baos).use { zos ->
+            fun addEntry(name: String, content: String) {
+                zos.putNextEntry(java.util.zip.ZipEntry(name))
+                zos.write(content.toByteArray(StandardCharsets.UTF_8))
+                zos.closeEntry()
+            }
+            addEntry(
+                "agency.txt",
+                """
+                agency_id,agency_name,agency_url,agency_timezone,agency_lang
+                1154,"České dráhy, a.s.",https://www.cd.cz,Europe/Prague,cs
+                3990,"RegioJet a.s.",https://www.regiojet.cz,Europe/Prague,cs
+                """.trimIndent()
+            )
+            addEntry(
+                "stops.txt",
+                """
+                stop_id,stop_name,stop_desc,stop_lat,stop_lon
+                5458378,Pardubice hl.n.,,50.03260,15.75640
+                5454500,Praha hl.n.,,50.08390,14.43590
+                5453120,Hradec Králové hl.n.,,50.21390,15.80990
+                """.trimIndent()
+            )
+            addEntry(
+                "routes.txt",
+                """
+                route_id,agency_id,route_short_name,route_long_name,route_type,route_color,route_text_color
+                R_1,1154,EC 220,Valašský expres,2,0055A4,FFFFFF
+                R_2,1154,Sp 2090,,2,0277BD,FFFFFF
+                R_3,3990,RJ 1045,RegioJet,2,F5B400,1A1A1A
+                """.trimIndent()
+            )
+            addEntry(
+                "trips.txt",
+                """
+                route_id,service_id,trip_id,trip_headsign,trip_short_name,wheelchair_accessible
+                R_1,SV_1,T_1,Praha hl.n.,220,0
+                R_2,SV_1,T_2,Hradec Králové hl.n.,2090,0
+                R_3,SV_1,T_3,Praha hl.n.,1045,0
+                """.trimIndent()
+            )
+            addEntry(
+                "stop_times.txt",
+                """
+                trip_id,arrival_time,departure_time,stop_id,stop_sequence
+                T_1,16:00:00,16:02:00,5458378,1
+                T_1,16:58:00,16:58:00,5454500,2
+                T_2,16:10:00,16:10:00,5458378,1
+                T_2,16:32:00,16:32:00,5453120,2
+                T_3,16:15:00,16:16:00,5458378,1
+                T_3,17:12:00,17:12:00,5454500,2
+                """.trimIndent()
+            )
+            addEntry(
+                "calendar.txt",
+                """
+                service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+                SV_1,1,1,1,1,1,1,1,20261213,20271211
+                """.trimIndent()
+            )
+            addEntry(
+                "calendar_dates.txt",
+                "service_id,date,exception_type\n"
+            )
+            addEntry(
+                "feed_info.txt",
+                """
+                feed_publisher_name,feed_publisher_url,feed_lang,feed_start_date,feed_end_date,feed_version
+                "Správa železnic (CIS JŘ)",https://portal.cisjr.cz,cs,20261213,20271211,sz-2027-20261213
+                """.trimIndent()
+            )
+        }
+
+        val graph = GtfsLoader.loadFromZipStream(ByteArrayInputStream(baos.toByteArray()))
+        assertEquals("sz-2027-20261213", graph.feedVersion)
+        assertEquals(3, graph.stops.size)
+        assertEquals("ČD", graph.trips.first().route.agencyName)
+
+        val alighting = AlightingConnectionsResolver.resolve(
+            graph = graph,
+            stationName = "Pardubice hl.n.",
+            tripDate = LocalDate.of(2026, 12, 25),
+            arrivalTimeDisplay = "15:51",
+            windowMinutes = 120
+        )!!
+        assertEquals(listOf("EC 220", "Sp 2090", "RJ 1045"), alighting.connections.map { it.trainLabel })
+    }
+
+    @Test
+    fun resolvesCoupledCzechBranchToHronovAndOnwardConnectionsWhenPrimaryMatchedTripSplitsAtStarkoc() {
+        val stops = listOf(
+            Stop(0, "5453120", "Hradec Králové hl.n.", normalizeSk("Hradec Králové hl.n."), 50.2139, 15.8099),
+            Stop(1, "5453125", "Jaroměř", normalizeSk("Jaroměř"), 50.3510, 15.9210),
+            Stop(2, "5453130", "Starkoč", normalizeSk("Starkoč"), 50.4090, 16.0880),
+            Stop(3, "5453135", "Svoboda nad Úpou", normalizeSk("Svoboda nad Úpou"), 50.6250, 15.8170),
+            Stop(4, "5453140", "Náchod", normalizeSk("Náchod"), 50.4167, 16.1631),
+            Stop(5, "5453820", "Hronov", normalizeSk("Hronov"), 50.4723, 16.1772),
+            Stop(6, "5453829", "Broumov", normalizeSk("Broumov"), 50.5855, 16.3318)
+        )
+        val rMain = RouteInfo("R_2090", "1154", "ČD", "Sp 2090", "", "", "0277BD", "FFFFFF")
+        val rCoupled = RouteInfo("R_1872", "1154", "ČD", "Sp 1872", "", "", "0277BD", "FFFFFF")
+        val rOnward = RouteInfo("R_1877", "1154", "ČD", "Sp 1877", "", "", "0277BD", "FFFFFF")
+
+        val trips = listOf(
+            TripInfo(0, "T_2090", rMain, "DAILY", "Svoboda nad Úpou", "2090"),
+            TripInfo(1, "T_1872", rCoupled, "DAILY", "Broumov", "1872"),
+            TripInfo(2, "T_1877", rOnward, "DAILY", "Starkoč", "1877")
+        )
+        val tripStops = listOf(
+            listOf(
+                StopTimeEntry(0, 17 * 3600 + 4 * 60, 17 * 3600 + 4 * 60, 1),
+                StopTimeEntry(1, 17 * 3600 + 20 * 60, 17 * 3600 + 21 * 60, 2),
+                StopTimeEntry(2, 17 * 3600 + 35 * 60, 17 * 3600 + 38 * 60, 3),
+                StopTimeEntry(3, 18 * 3600 + 25 * 60, 18 * 3600 + 25 * 60, 4)
+            ),
+            listOf(
+                StopTimeEntry(2, 17 * 3600 + 42 * 60, 17 * 3600 + 42 * 60, 1),
+                StopTimeEntry(4, 17 * 3600 + 55 * 60, 17 * 3600 + 56 * 60, 2),
+                StopTimeEntry(5, 18 * 3600 + 8 * 60, 18 * 3600 + 9 * 60, 3),
+                StopTimeEntry(6, 18 * 3600 + 35 * 60, 18 * 3600 + 35 * 60, 4)
+            ),
+            listOf(
+                StopTimeEntry(5, 18 * 3600 + 49 * 60, 18 * 3600 + 49 * 60, 1),
+                StopTimeEntry(2, 19 * 3600 + 5 * 60, 19 * 3600 + 5 * 60, 2)
+            )
+        )
+        val graph = GtfsGraph(
+            feedVersion = "sz-2027-test",
+            feedEndDate = "20271211",
+            stops = stops,
+            stopIdToIndex = stops.associate { it.id to it.index },
+            trips = trips,
+            tripStops = tripStops,
+            calendars = mapOf("DAILY" to ServiceCalendar("DAILY", 0b1111111, 20261213, 20271211)),
+            addedDates = emptyMap(),
+            removedDates = emptyMap(),
+            footpaths = List(stops.size) { emptyList() },
+            loadDurationMs = 1L,
+            feedStartDate = "20261213"
+        )
+
+        val depMs = LocalDate.of(2026, 12, 25)
+            .atTime(17, 4)
+            .atZone(ZoneId.of("Europe/Bratislava"))
+            .toInstant()
+            .toEpochMilli()
+        val arrMs = LocalDate.of(2026, 12, 25)
+            .atTime(18, 8)
+            .atZone(ZoneId.of("Europe/Bratislava"))
+            .toInstant()
+            .toEpochMilli()
+
+        val cdTicket = StoredTicket(
+            id = "cd-coupled-hronov",
+            title = "Hradec Králové hl.n. → Hronov",
+            matrixSize = 65,
+            matrixBitsBase64 = "",
+            addedAtMillis = depMs - 3600_000L,
+            validFromDisplay = "25. 12. 2026 17:04",
+            validToDisplay = "25. 12. 2026 18:08",
+            origin = "Hradec Králové hl.n.",
+            destination = "Hronov",
+            trainsSummary = "Sp 2090",
+            travelClass = "2. trieda",
+            departureEpochMillis = depMs,
+            arrivalEpochMillis = arrMs,
+            carrierId = Carrier.CD.id,
+            barcodeType = TicketBarcodeType.AZTEC,
+            legs = listOf(
+                ParsedTicketLeg("Hradec Králové hl.n.", "Hronov", "Sp 2090", "17:04 → 18:08 • 2. trieda")
+            )
+        )
+
+        val legs = ItineraryBuilder.resolveLiveLegsForTicket(cdTicket, graph)
+        assertEquals(1, legs.size)
+        val leg = legs.single()
+        assertEquals("Sp 2090", leg.trainCode)
+        assertEquals("Hronov", leg.toName)
+        assertEquals("18:08", leg.arrTime)
+        assertEquals(
+            listOf("Hradec Králové hl.n.", "Jaroměř", "Starkoč", "Náchod", "Hronov"),
+            leg.allStops.filter { it.isActiveSegment }.map { it.name }
+        )
+        assertEquals(
+            listOf("Hradec Králové hl.n.", "Jaroměř", "Starkoč", "Náchod", "Hronov", "Broumov"),
+            leg.allStops.map { it.name }
+        )
+        assertTrue(leg.allStops.none { it.isForeignContinuation })
+
+        val alighting = AlightingConnectionsResolver.resolve(
+            graph = graph,
+            stationName = leg.toName,
+            tripDate = LocalDate.of(2026, 12, 25),
+            arrivalTimeDisplay = leg.arrTime,
+            arrivingTrainCodes = setOf(leg.trainCode)
+        )
+        assertNotNull(alighting)
+        assertEquals(listOf("Sp 1877"), alighting!!.connections.map { it.trainLabel })
     }
 }

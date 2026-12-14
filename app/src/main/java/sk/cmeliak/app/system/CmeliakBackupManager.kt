@@ -70,6 +70,7 @@ object CmeliakBackupManager {
                 put("showWebShopTab", AppUiStyle.isShowWebShopTab(context))
                 put("showPerLegAlarmButtons", AppUiStyle.isShowPerLegAlarmButtons(context))
                 put("showStationNavigationButtons", AppUiStyle.isShowStationNavigationButtons(context))
+                put("showAlightingConnections", AppUiStyle.isShowAlightingConnections(context))
                 put("blockAutoGtfsUpdateOnMobileData", GtfsRepository.isBlockAutoUpdateOnMobileData(context))
                 put("personalStatsEnabled", PersonalStatsStore.isEnabled(context))
             }
@@ -181,6 +182,12 @@ object CmeliakBackupManager {
                     AppUiStyle.setShowStationNavigationButtons(
                         context,
                         settingsObj.optBoolean("showStationNavigationButtons", true)
+                    )
+                }
+                if (settingsObj.has("showAlightingConnections")) {
+                    AppUiStyle.setShowAlightingConnections(
+                        context,
+                        settingsObj.optBoolean("showAlightingConnections", true)
                     )
                 }
                 if (settingsObj.has("blockAutoGtfsUpdateOnMobileData")) {

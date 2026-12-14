@@ -13,6 +13,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,6 +103,7 @@ data class PendingRouteEditRequest(
 )
 
 data class MainUiState(
+    val isStartupUiReady: Boolean = false,
     val isLoadingGtfs: Boolean = true,
     val isUpdatingGtfs: Boolean = false,
     val feedInfoText: String = "",
@@ -153,6 +155,7 @@ data class MainUiState(
     val showWebShopTab: Boolean = true,
     val showPerLegAlarmButtons: Boolean = true,
     val showStationNavigationButtons: Boolean = true,
+    val showAlightingConnections: Boolean = true,
     val zsskAccountStatus: ZsskAccountStatus = ZsskAccountStatus(),
     val zsskTicketPrefs: ZsskTicketPreferences = ZsskTicketPreferences(),
     val webShopPrefill: ZsskShopPrefillPayload? = null,
@@ -202,7 +205,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val _uiState = MutableStateFlow(MainUiState())
+    private val _uiState = MutableStateFlow(
+        MainUiState(
+            czechRailEnabled = gtfsRepo.isCzechRailEnabled(),
+            blockAutoGtfsUpdateOnMobileData = gtfsRepo.isBlockAutoUpdateOnMobileData(),
+            showHeaderZsskButton = AppUiStyle.isShowHeaderZsskButton(app),
+            showWebShopTab = AppUiStyle.isShowWebShopTab(app),
+            showPerLegAlarmButtons = AppUiStyle.isShowPerLegAlarmButtons(app),
+            showStationNavigationButtons = AppUiStyle.isShowStationNavigationButtons(app),
+            showAlightingConnections = AppUiStyle.isShowAlightingConnections(app)
+        )
+    )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -210,6 +223,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
+            val twoStageCz = gtfsRepo.isCzechRailEnabled() && gtfsRepo.hasDownloadedCzechRail()
+            val skGtfsDeferred = if (twoStageCz) async(Dispatchers.IO) { gtfsRepo.ensureLoadedSkOnly() } else null
+            val fullGtfsDeferred = if (!twoStageCz) async(Dispatchers.IO) { gtfsRepo.ensureLoadedSet() } else null
+            val accountDeferred = async(Dispatchers.IO) { credentialStore.loadStatus() }
+            val ticketPrefsDeferred = async(Dispatchers.IO) { zsskTicketPrefsStore.load() }
+            val disruptionSettingsDeferred = async(Dispatchers.IO) { disruptionRepo.loadSettings() }
+            val personalEventsDeferred = async(Dispatchers.IO) { PersonalStatsStore.loadEvents(app) }
+            val commuterDeferred = async(Dispatchers.IO) { commuterTrainStore.loadAll() }
+            val alarmsJob = launch(Dispatchers.IO) { TripAlarmReceiver.rescheduleAllPendingAlarms(app) }
+
             refreshTicketsAndGroups()
             if (_uiState.value.pendingImports.isNotEmpty()) {
                 val recovered = ticketRepo.retryAllPendingImports()
@@ -220,10 +243,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
-            val accountStatus = withContext(Dispatchers.IO) { credentialStore.loadStatus() }
-            val loadedTicketPrefs = withContext(Dispatchers.IO) { zsskTicketPrefsStore.load() }
-            val loadedDisruptionSettings = withContext(Dispatchers.IO) { disruptionRepo.loadSettings() }
-            withContext(Dispatchers.IO) { TripAlarmReceiver.rescheduleAllPendingAlarms(app) }
+            val accountStatus = accountDeferred.await()
+            val loadedTicketPrefs = ticketPrefsDeferred.await()
+            val loadedDisruptionSettings = disruptionSettingsDeferred.await()
+            alarmsJob.join()
             val autoPin = AutoNowBarScheduler.isEnabled(app)
             val smartDelay = SmartDelayPrefs.isEnabled(app)
             val smartDelayAllowPowerSave = SmartDelayPrefs.isAllowInPowerSave(app)
@@ -238,11 +261,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val showWebShop = AppUiStyle.isShowWebShopTab(app)
             val showPerLegAlarm = AppUiStyle.isShowPerLegAlarmButtons(app)
             val showStationNav = AppUiStyle.isShowStationNavigationButtons(app)
+            val showAlightingConn = AppUiStyle.isShowAlightingConnections(app)
             val blockMobileAutoGtfs = gtfsRepo.isBlockAutoUpdateOnMobileData()
             val personalStatsOn = PersonalStatsStore.isEnabled(app)
-            val personalEvents = withContext(Dispatchers.IO) { PersonalStatsStore.loadEvents(app) }
+            val personalEvents = personalEventsDeferred.await()
             _uiState.update {
                 it.copy(
+                    isStartupUiReady = true,
                     zsskAccountStatus = accountStatus,
                     zsskTicketPrefs = loadedTicketPrefs,
                     disruptionSettings = loadedDisruptionSettings,
@@ -260,6 +285,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     showWebShopTab = showWebShop,
                     showPerLegAlarmButtons = showPerLegAlarm,
                     showStationNavigationButtons = showStationNav,
+                    showAlightingConnections = showAlightingConn,
                     blockAutoGtfsUpdateOnMobileData = blockMobileAutoGtfs,
                     personalStatsEnabled = personalStatsOn,
                     personalStatsEvents = personalEvents
@@ -323,12 +349,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             refreshDisruptions(force = false)
 
-            val loadedCommuter = withContext(Dispatchers.IO) { commuterTrainStore.loadAll() }
+            val loadedCommuter = commuterDeferred.await()
             lastKnownCoords = readLastKnownCoordsSilent(app)
 
-            val twoStageCz = gtfsRepo.isCzechRailEnabled() && gtfsRepo.hasDownloadedCzechRail()
             if (twoStageCz) {
-                val skSet = gtfsRepo.ensureLoadedSkOnly()
+                val skSet = skGtfsDeferred!!.await()
                 timetableSet = skSet
                 val skGraph = skSet.forDate(LocalDate.now()).graph
                 rawQuickRoutes = withContext(Dispatchers.IO) { favoritesStore.load(skGraph) }
@@ -348,7 +373,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
 
-            val loadedSet = gtfsRepo.ensureLoadedSet()
+            val loadedSet = fullGtfsDeferred?.await() ?: gtfsRepo.ensureLoadedSet()
             timetableSet = loadedSet
             ticketRepo.freezeTicketsWithTimetableSet(loadedSet)
             val g = loadedSet.forDate(LocalDate.now()).graph
@@ -532,6 +557,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun getLoadedGraph(): GtfsGraph? = timetableForDate(_uiState.value.selectedDate)?.graph ?: graph
+
+    fun getLoadedGraphForDate(date: LocalDate): GtfsGraph? = timetableForDate(date)?.graph ?: graph
 
     fun updateSearchFilters(transform: (SearchFilterOptions) -> SearchFilterOptions) {
         _uiState.update { st -> st.copy(searchFilters = transform(st.searchFilters)) }
@@ -1121,8 +1148,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             pendingAltSearch = Triple(originName, destName, earliestDepEpochMs)
             return
         }
-        val origStop = g.searchStops(originName, 1).firstOrNull()
-        val destStop = g.searchStops(destName, 1).firstOrNull()
+        val origStop = g.findBestStop(originName)
+        val destStop = g.findBestStop(destName)
         val zone = ZoneId.of("Europe/Bratislava")
         val zdt = Instant.ofEpochMilli(earliestDepEpochMs).atZone(zone)
         _uiState.update {
@@ -1375,6 +1402,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         showWebShopTab = AppUiStyle.isShowWebShopTab(app),
                         showPerLegAlarmButtons = AppUiStyle.isShowPerLegAlarmButtons(app),
                         showStationNavigationButtons = AppUiStyle.isShowStationNavigationButtons(app),
+                        showAlightingConnections = AppUiStyle.isShowAlightingConnections(app),
                         blockAutoGtfsUpdateOnMobileData = gtfsRepo.isBlockAutoUpdateOnMobileData(),
                         personalStatsEnabled = restoredPersonalOn,
                         personalStatsEvents = restoredPersonalEvents
@@ -1570,7 +1598,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         czechFeedInfoText = app.getString(R.string.vm_cz_downloading)
                     )
                 }
-                applyCzechRailUpdateResult(gtfsRepo.updateCzechRailFromTangero(origin = GtfsUpdateOrigin.MANUAL))
+                applyCzechRailUpdateResult(gtfsRepo.updateCzechRail(origin = GtfsUpdateOrigin.MANUAL))
             }
         } else {
             viewModelScope.launch {
@@ -1610,7 +1638,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_uiState.value.isUpdatingCzechGtfs || !gtfsRepo.isCzechRailEnabled()) return
         viewModelScope.launch {
             _uiState.update { it.copy(isUpdatingCzechGtfs = true) }
-            applyCzechRailUpdateResult(gtfsRepo.updateCzechRailFromTangero(origin = GtfsUpdateOrigin.MANUAL))
+            applyCzechRailUpdateResult(gtfsRepo.updateCzechRail(origin = GtfsUpdateOrigin.MANUAL))
         }
     }
 
@@ -1901,6 +1929,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { it.copy(showStationNavigationButtons = enabled) }
         _snackbarEvents.tryEmit(
             app.getString(if (enabled) R.string.vm_station_nav_on else R.string.vm_station_nav_off)
+        )
+    }
+
+    fun setShowAlightingConnections(enabled: Boolean) {
+        val app = getApplication<Application>()
+        AppUiStyle.setShowAlightingConnections(app, enabled)
+        _uiState.update { it.copy(showAlightingConnections = enabled) }
+        _snackbarEvents.tryEmit(
+            app.getString(if (enabled) R.string.vm_alighting_connections_on else R.string.vm_alighting_connections_off)
         )
     }
 

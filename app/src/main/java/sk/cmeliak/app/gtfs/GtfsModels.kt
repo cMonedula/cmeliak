@@ -152,6 +152,37 @@ data class GtfsGraph(
         Array(trips.size) { TrainCategory.fromTrip(trips[it]) }
     }
 
+    /** Inverted index: stopIndex -> distinct ascending tripIndices visiting that stop. */
+    val tripsByStop: Array<IntArray> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val stopCount = stops.size
+        val counts = IntArray(stopCount)
+        val lastSeen = IntArray(stopCount) { -1 }
+        for (tripIdx in tripStops.indices) {
+            val entries = tripStops[tripIdx]
+            for (i in entries.indices) {
+                val sIdx = entries[i].stopIndex
+                if (sIdx in 0 until stopCount && lastSeen[sIdx] != tripIdx) {
+                    lastSeen[sIdx] = tripIdx
+                    counts[sIdx]++
+                }
+            }
+        }
+        val out = Array(stopCount) { IntArray(counts[it]) }
+        val writePos = IntArray(stopCount)
+        java.util.Arrays.fill(lastSeen, -1)
+        for (tripIdx in tripStops.indices) {
+            val entries = tripStops[tripIdx]
+            for (i in entries.indices) {
+                val sIdx = entries[i].stopIndex
+                if (sIdx in 0 until stopCount && lastSeen[sIdx] != tripIdx) {
+                    lastSeen[sIdx] = tripIdx
+                    out[sIdx][writePos[sIdx]++] = tripIdx
+                }
+            }
+        }
+        out
+    }
+
     private val tripsByNumber: Map<String, List<TripInfo>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val map = HashMap<String, ArrayList<TripInfo>>(trips.size)
         for (t in trips) {

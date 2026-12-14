@@ -1,7 +1,6 @@
 package sk.cmeliak.app.gtfs
 
 import java.time.LocalDate
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * High-speed Connection Scan Algorithm (CSA) router for Slovak GTFS railway data.
@@ -10,7 +9,16 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class CsaRouter(private val graph: GtfsGraph) {
 
-    private val dayConnectionsCache = ConcurrentHashMap<LocalDate, List<ElementaryConnection>>()
+    private val dayCacheLock = Any()
+    private val dayConnectionsCache = object : LinkedHashMap<LocalDate, List<ElementaryConnection>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LocalDate, List<ElementaryConnection>>?): Boolean {
+            return size > MAX_CACHED_DATES
+        }
+    }
+
+    companion object {
+        private const val MAX_CACHED_DATES = 3
+    }
 
     fun search(
         originStopIndex: Int,
@@ -393,72 +401,37 @@ class CsaRouter(private val graph: GtfsGraph) {
         )
     }
 
-    /** Offline station departure board with Fatran / through-train continuation resolution (e.g. R 933 / Os 7311 -> Zvolen). */
+    /** Offline station departure board backed by the inverted stop-to-trips index. */
     fun getStationDepartures(
         stopIndex: Int,
         date: LocalDate,
         fromSec: Int,
         limit: Int = 20
     ): List<StationDeparture> {
-        val activeTrips = graph.trips.filter { graph.isServiceActive(it.serviceId, date) }
+        val candidateTripIndices = graph.tripsByStop.getOrNull(stopIndex) ?: return emptyList()
+        if (candidateTripIndices.isEmpty()) return emptyList()
+        val activeServiceCache = HashMap<String, Boolean>(64)
+        fun isTripActive(trip: TripInfo): Boolean =
+            activeServiceCache.getOrPut(trip.serviceId) { graph.isServiceActive(trip.serviceId, date) }
+
         val out = ArrayList<StationDeparture>()
 
-        for (trip in activeTrips) {
-            val stops = graph.tripStops[trip.index]
+        for (tripIdx in candidateTripIndices) {
+            val trip = graph.trips[tripIdx]
+            if (!isTripActive(trip)) continue
+            val stops = graph.tripStops[tripIdx]
             if (stops.size < 2) continue
             for (i in 0 until stops.size - 1) {
                 val st = stops[i]
                 if (st.stopIndex == stopIndex && st.departureSec >= fromSec) {
-                    val lastEntry = stops.last()
-                    val term = graph.stops[lastEntry.stopIndex]
-                    var effectiveHeadsign = trip.headsign.ifBlank { term.name }
-                    var effectiveTerminal = term
-                    var combinedLabel: String? = null
-                    var contNote: String? = null
-
-                    // Detect ZSSK paired category-change trains in Banská Bystrica (e.g. Fatran R 933 -> Os 73xx Zvolen, or Os -> R 934 Žilina)
-                    if (term.normalizedName == "banska bystrica") {
-                        val isFatranR = trip.route.longName.contains("FATRAN", ignoreCase = true) ||
-                            trip.route.shortName.startsWith("R 9")
-                        val isOs = trip.route.shortName.startsWith("Os", ignoreCase = true)
-
-                        if (isFatranR || isOs) {
-                            val cont = activeTrips.firstOrNull { cand ->
-                                if (cand.index == trip.index) return@firstOrNull false
-                                val cStops = graph.tripStops[cand.index]
-                                if (cStops.size < 2 || cStops.first().stopIndex != lastEntry.stopIndex) return@firstOrNull false
-                                val wait = cStops.first().departureSec - lastEntry.arrivalSec
-                                if (wait !in 60..720) return@firstOrNull false
-                                val candEnd = graph.stops[cStops.last().stopIndex].normalizedName
-                                if (isFatranR) {
-                                    cand.route.shortName.startsWith("Os", ignoreCase = true) && candEnd.startsWith("zvolen")
-                                } else {
-                                    (cand.route.longName.contains("FATRAN", ignoreCase = true) || cand.route.shortName.startsWith("R 9")) &&
-                                        candEnd.startsWith("zilina")
-                                }
-                            }
-                            if (cont != null) {
-                                val cStops = graph.tripStops[cont.index]
-                                val cTerm = graph.stops[cStops.last().stopIndex]
-                                val baseCode = trip.route.shortName.ifBlank { trip.shortName }
-                                val contNum = cont.shortName.ifBlank { cont.route.shortName.substringAfter(' ') }
-                                effectiveTerminal = cTerm
-                                effectiveHeadsign = cTerm.name
-                                combinedLabel = "$baseCode/$contNum"
-                                contNote = "pokračuje z BB ako ${cont.route.shortName.ifBlank { cont.shortName }}"
-                            }
-                        }
-                    }
-
+                    val term = graph.stops[stops.last().stopIndex]
                     out.add(
                         StationDeparture(
                             trip = trip,
                             departureSec = st.departureSec,
-                            headsign = effectiveHeadsign,
+                            headsign = trip.headsign.ifBlank { term.name },
                             originStop = graph.stops[stopIndex],
-                            terminalStop = effectiveTerminal,
-                            combinedTrainLabel = combinedLabel,
-                            continuationNote = contNote
+                            terminalStop = term
                         )
                     )
                     break
@@ -528,8 +501,14 @@ class CsaRouter(private val graph: GtfsGraph) {
     }
 
     private fun getConnectionsForDate(date: LocalDate): List<ElementaryConnection> {
-        return dayConnectionsCache.getOrPut(date) {
-            buildConnectionsForDate(date)
+        synchronized(dayCacheLock) {
+            dayConnectionsCache[date]?.let { return it }
+        }
+        val built = buildConnectionsForDate(date)
+        synchronized(dayCacheLock) {
+            dayConnectionsCache[date]?.let { return it }
+            dayConnectionsCache[date] = built
+            return built
         }
     }
 

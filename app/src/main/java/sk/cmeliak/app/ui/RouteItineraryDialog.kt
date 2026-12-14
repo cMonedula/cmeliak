@@ -793,32 +793,56 @@ object ItineraryBuilder {
                         }
                         outLegs.addAll(contLegs)
                     } else {
-                        val hasExplicitLegArr = !timesFromInfo?.groupValues?.getOrNull(2).isNullOrBlank()
-                        val safeArrStr = if (
-                            toIsDomesticSk &&
-                            !hasExplicitLegArr &&
-                            ticket.carrierId == Carrier.ZSSK.id &&
-                            arrStr.contains(':') &&
-                            (parseGtfsTimeToSec(arrStr) - terminalStop.arrivalSec) > 75 * 60
-                        ) {
-                            ""
-                        } else arrStr
-                        outLegs.add(
-                            buildOutgoingCrossBorderLeg(
-                                fullStops = fullStops,
-                                boardIdx = boardIdx,
+                        val coupledJourney = if (!toIsDomesticSk && origStopInGraph != null && destStopInGraph != null) {
+                            findFallbackJourneyForTicketLeg(
+                                graph = graph,
+                                ticket = ticket,
+                                fromName = fromName,
                                 toName = toName,
-                                arrStr = safeArrStr,
-                                trainCode = matchedTrip?.route?.shortName?.ifBlank { trainLabel } ?: trainLabel,
-                                trainName = matchedTrip?.route?.longName.orEmpty(),
-                                agencyName = matchedTrip?.route?.agencyName ?: detectedCarrier.shortLabel,
-                                subtitleInfo = readableInfo,
-                                carrier = detectedCarrier,
-                                wheelchairAccessible = matchedTrip?.wheelchairAccessible == true,
-                                isForeignDestination = !toIsDomesticSk,
-                                destStopInGraph = destStopInGraph
+                                legDepStr = depStr,
+                                legArrStr = arrStr,
+                                preResolvedOrigStop = origStopInGraph,
+                                preResolvedDestStop = destStopInGraph
                             )
-                        )
+                        } else null
+                        val coupledLegs = coupledJourney?.let { fromJourney(it, graph, context).legs }
+                        if (coupledLegs != null && canMergeCoupledFallbackLegs(coupledLegs, trainLabel, arrStr)) {
+                            outLegs.add(
+                                mergeCoupledFallbackLegs(
+                                    legs = coupledLegs,
+                                    trainLabel = trainLabel,
+                                    readableInfo = readableInfo,
+                                    detectedCarrier = detectedCarrier
+                                )
+                            )
+                        } else {
+                            val hasExplicitLegArr = !timesFromInfo?.groupValues?.getOrNull(2).isNullOrBlank()
+                            val safeArrStr = if (
+                                toIsDomesticSk &&
+                                !hasExplicitLegArr &&
+                                ticket.carrierId == Carrier.ZSSK.id &&
+                                arrStr.contains(':') &&
+                                (parseGtfsTimeToSec(arrStr) - terminalStop.arrivalSec) > 75 * 60
+                            ) {
+                                ""
+                            } else arrStr
+                            outLegs.add(
+                                buildOutgoingCrossBorderLeg(
+                                    fullStops = fullStops,
+                                    boardIdx = boardIdx,
+                                    toName = toName,
+                                    arrStr = safeArrStr,
+                                    trainCode = matchedTrip?.route?.shortName?.ifBlank { trainLabel } ?: trainLabel,
+                                    trainName = matchedTrip?.route?.longName.orEmpty(),
+                                    agencyName = matchedTrip?.route?.agencyName ?: detectedCarrier.shortLabel,
+                                    subtitleInfo = readableInfo,
+                                    carrier = detectedCarrier,
+                                    wheelchairAccessible = matchedTrip?.wheelchairAccessible == true,
+                                    isForeignDestination = !toIsDomesticSk,
+                                    destStopInGraph = destStopInGraph
+                                )
+                            )
+                        }
                     }
                 }
 
@@ -1736,6 +1760,7 @@ fun RouteItineraryDialog(
     isArchived: Boolean = false,
     showPerLegAlarmButtons: Boolean = true,
     showStationNavigationButtons: Boolean = true,
+    showAlightingConnections: Boolean = true,
     graph: GtfsGraph? = null,
     activeDelayMinutes: Int = 0,
     disruptions: List<TrainDisruption> = emptyList(),
@@ -1835,6 +1860,7 @@ fun RouteItineraryDialog(
                 isArchived = isArchived,
                 showPerLegAlarmButtons = showPerLegAlarmButtons,
                 showStationNavigationButtons = showStationNavigationButtons,
+                showAlightingConnections = showAlightingConnections,
                 graph = graph,
                 activeDelayMinutes = activeDelayMinutes,
                 arrivalAlarmsByLeg = arrivalAlarmsByLeg,
@@ -2608,6 +2634,7 @@ private fun RouteOverviewScreen(
     isArchived: Boolean,
     showPerLegAlarmButtons: Boolean,
     showStationNavigationButtons: Boolean,
+    showAlightingConnections: Boolean,
     graph: GtfsGraph?,
     activeDelayMinutes: Int,
     arrivalAlarmsByLeg: Map<Int, ScheduledTripAlarm>,
@@ -2661,6 +2688,45 @@ private fun RouteOverviewScreen(
         }
     }
 
+    val shouldResolveAlighting = showAlightingConnections &&
+        graph != null &&
+        model.legs.isNotEmpty() &&
+        AlightingConnectionsResolver.shouldShowForItinerary(
+            isArchived = isArchived,
+            arrivalEpochMs = model.arrivalEpochMs,
+            activeDelayMinutes = activeDelayMinutes
+        )
+    var selectedAlightingLegIdx by remember(model) {
+        mutableIntStateOf(model.legs.lastIndex.coerceAtLeast(0))
+    }
+    val alightingTargets by produceState<List<Triple<Int, ItineraryLegModel, AlightingConnectionsResult>>>(
+        initialValue = emptyList(),
+        shouldResolveAlighting,
+        graph,
+        model.legs,
+        model.tripDate,
+        activeDelayMinutes
+    ) {
+        if (!shouldResolveAlighting) {
+            value = emptyList()
+            return@produceState
+        }
+        val activeGraph = graph!!
+        value = withContext(Dispatchers.Default) {
+            model.legs.mapIndexedNotNull { idx, leg ->
+                val resolved = AlightingConnectionsResolver.resolve(
+                    graph = activeGraph,
+                    stationName = leg.toName,
+                    tripDate = model.tripDate,
+                    arrivalTimeDisplay = leg.arrTime,
+                    arrivingTrainCodes = setOf(leg.trainCode),
+                    activeDelayMinutes = activeDelayMinutes
+                ) ?: return@mapIndexedNotNull null
+                Triple(idx, leg, resolved)
+            }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = if (isOneUi) {
@@ -2676,6 +2742,11 @@ private fun RouteOverviewScreen(
         val heroBanner = remember(model.routeTitle, model.tripDate, model.legs) {
             RouteBannerCatalog.selectBanner(model)
         }
+        val heroSurfaceBg = MaterialTheme.colorScheme.background
+        val heroTitleColor = if (isDark) Color.White else MaterialTheme.colorScheme.onBackground
+        val heroSubtitleColor = if (isDark) Color.White.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurfaceVariant
+        val heroPillTint = if (isDark) pillTint else MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.78f)
+        val heroPillContent = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2683,6 +2754,8 @@ private fun RouteOverviewScreen(
         ) {
             HeroRailwayBanner(
                 banner = heroBanner,
+                isDark = isDark,
+                surfaceBg = heroSurfaceBg,
                 modifier = if (isOneUi) {
                     Modifier
                         .fillMaxSize()
@@ -2699,7 +2772,7 @@ private fun RouteOverviewScreen(
                     blurRadius = OneUiGlassTokens.BLUR_SM_DP.dp,
                     shadowElevation = 6.dp,
                     isCompactPod = false,
-                    tintColorOverride = pillTint,
+                    tintColorOverride = heroPillTint,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .statusBarsPadding()
@@ -2708,7 +2781,7 @@ private fun RouteOverviewScreen(
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.cd_back),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = heroPillContent,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -2720,7 +2793,7 @@ private fun RouteOverviewScreen(
                         .statusBarsPadding()
                         .padding(4.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = Color.White)
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = heroTitleColor)
                 }
             }
 
@@ -2737,13 +2810,13 @@ private fun RouteOverviewScreen(
                         text = model.routeTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
+                        color = heroTitleColor
                     )
                     if (model.dateDisplay.isNotBlank()) {
                         Text(
                             text = model.dateDisplay,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.85f)
+                            color = heroSubtitleColor
                         )
                     }
                 }
@@ -2757,27 +2830,31 @@ private fun RouteOverviewScreen(
                             blurRadius = OneUiGlassTokens.BLUR_MD_DP.dp,
                             shadowElevation = 6.dp,
                             isCompactPod = false,
-                            tintColorOverride = pillTint
+                            tintColorOverride = heroPillTint
                         ) {
                             Icon(
                                 Icons.Default.ConfirmationNumber,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
+                                tint = heroPillContent,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 ticketBtnText,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = heroPillContent
                             )
                         }
                     } else {
                         OutlinedButton(
                             onClick = onOpenTicket,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isDark) Color.White.copy(alpha = 0.28f) else MaterialTheme.colorScheme.outlineVariant
+                            ),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = Color.Black.copy(alpha = 0.35f),
-                                contentColor = Color.White
+                                containerColor = if (isDark) Color.Black.copy(alpha = 0.38f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                                contentColor = heroPillContent
                             )
                         ) {
                             Icon(Icons.Default.ConfirmationNumber, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -3052,19 +3129,13 @@ private fun RouteOverviewScreen(
                 }
             }
 
-            val showAlightingConnections = graph != null &&
-                model.legs.isNotEmpty() &&
-                AlightingConnectionsResolver.shouldShowForItinerary(
-                    isArchived = isArchived,
-                    arrivalEpochMs = model.arrivalEpochMs,
-                    activeDelayMinutes = activeDelayMinutes
-                )
-            if (showAlightingConnections) {
+            if (alightingTargets.isNotEmpty()) {
                 item(key = "alighting_connections_section") {
                     AlightingConnectionsCard(
-                        model = model,
-                        graph = graph!!,
-                        activeDelayMinutes = activeDelayMinutes,
+                        availableTargets = alightingTargets,
+                        lastLegIndex = model.legs.lastIndex,
+                        selectedTargetLegIdx = selectedAlightingLegIdx,
+                        onSelectTargetLeg = { selectedAlightingLegIdx = it },
                         isOneUi = isOneUi
                     )
                 }
@@ -3222,26 +3293,15 @@ private fun RouteOverviewScreen(
 
 @Composable
 private fun AlightingConnectionsCard(
-    model: ItineraryModel,
-    graph: GtfsGraph,
-    activeDelayMinutes: Int,
+    availableTargets: List<Triple<Int, ItineraryLegModel, AlightingConnectionsResult>>,
+    lastLegIndex: Int,
+    selectedTargetLegIdx: Int,
+    onSelectTargetLeg: (Int) -> Unit,
     isOneUi: Boolean
 ) {
-    var selectedTargetLegIdx by remember(model) {
-        mutableIntStateOf(model.legs.lastIndex.coerceAtLeast(0))
-    }
-    val safeLegIdx = selectedTargetLegIdx.coerceIn(0, model.legs.lastIndex)
-    val targetLeg = model.legs[safeLegIdx]
-    val result = remember(graph, safeLegIdx, targetLeg, model.tripDate, activeDelayMinutes) {
-        AlightingConnectionsResolver.resolve(
-            graph = graph,
-            stationName = targetLeg.toName,
-            tripDate = model.tripDate,
-            arrivalTimeDisplay = targetLeg.arrTime,
-            arrivingTrainCodes = setOf(targetLeg.trainCode),
-            activeDelayMinutes = activeDelayMinutes
-        )
-    } ?: return
+    if (availableTargets.isEmpty()) return
+    val (safeLegIdx, _, result) = availableTargets.firstOrNull { it.first == selectedTargetLegIdx }
+        ?: availableTargets.last()
 
     val cardBody: @Composable ColumnScope.() -> Unit = {
         Column(
@@ -3291,11 +3351,11 @@ private fun AlightingConnectionsCard(
                 }
             }
 
-            if (model.legs.size > 1) {
+            if (availableTargets.size > 1) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    model.legs.forEachIndexed { idx, leg ->
+                    availableTargets.forEach { (idx, leg, _) ->
                         item(key = "alight_target_$idx") {
-                            val isDest = idx == model.legs.lastIndex
+                            val isDest = idx == lastLegIndex
                             val chipLabel = stringResource(
                                 if (isDest) R.string.itin_alighting_chip_dest else R.string.itin_alighting_chip_transfer,
                                 leg.toName
@@ -3305,12 +3365,12 @@ private fun AlightingConnectionsCard(
                                 OneUiChipPill(
                                     label = chipLabel,
                                     selected = selected,
-                                    onClick = { selectedTargetLegIdx = idx }
+                                    onClick = { onSelectTargetLeg(idx) }
                                 )
                             } else {
                                 FilterChip(
                                     selected = selected,
-                                    onClick = { selectedTargetLegIdx = idx },
+                                    onClick = { onSelectTargetLeg(idx) },
                                     label = { Text(chipLabel, maxLines = 1, softWrap = false) }
                                 )
                             }
@@ -4883,6 +4943,8 @@ private fun WeatherCondition.toIcon() = when (this) {
 @Composable
 private fun HeroRailwayBanner(
     banner: RouteBannerAsset,
+    isDark: Boolean,
+    surfaceBg: Color = MaterialTheme.colorScheme.background,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier) {
@@ -4892,28 +4954,47 @@ private fun HeroRailwayBanner(
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
-        // Subtle top gradient for back-button legibility
+        // Theme-matched top gradient so status bar icons and back button stay legible
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.28f)
+                .fillMaxHeight(if (isDark) 0.30f else 0.34f)
                 .align(Alignment.TopCenter)
                 .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Black.copy(alpha = 0.36f), Color.Transparent)
-                    )
+                    if (isDark) {
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Black.copy(alpha = 0.44f), Color.Transparent)
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            0.0f to surfaceBg.copy(alpha = 0.82f),
+                            0.55f to surfaceBg.copy(alpha = 0.42f),
+                            1.0f to Color.Transparent
+                        )
+                    }
                 )
         )
-        // Bottom dark scrim for crisp white title text readability
+        // Theme-matched bottom scrim melting smoothly into the detail surface
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.55f)
+                .fillMaxHeight(if (isDark) 0.56f else 0.58f)
                 .align(Alignment.BottomCenter)
                 .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
-                    )
+                    if (isDark) {
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to Color.Black.copy(alpha = 0.46f),
+                            1.0f to surfaceBg.copy(alpha = 0.92f)
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.42f to surfaceBg.copy(alpha = 0.66f),
+                            0.78f to surfaceBg.copy(alpha = 0.90f),
+                            1.0f to surfaceBg
+                        )
+                    }
                 )
         )
     }

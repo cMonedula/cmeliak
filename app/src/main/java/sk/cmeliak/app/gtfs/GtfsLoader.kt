@@ -216,18 +216,46 @@ object GtfsLoader {
                                 val depIdx = col["departure_time"] ?: 2
                                 val stIdx = col["stop_id"] ?: 3
                                 val seqIdx = col["stop_sequence"] ?: 4
-                                reader.forEachCsvRow { row ->
-                                    if (row.size > seqIdx) {
-                                        rawStopTimes.add(
-                                            RawStopTime(
-                                                tripId = row[tIdx],
-                                                stopId = row[stIdx],
-                                                arrSec = parseGtfsTimeToSec(row[arrIdx]),
-                                                depSec = parseGtfsTimeToSec(row[depIdx]),
-                                                seq = row[seqIdx].toIntOrNull() ?: 0
-                                            )
-                                        )
+                                val maxRequiredIdx = maxOf(tIdx, arrIdx, depIdx, stIdx, seqIdx)
+                                var line = reader.readLine()
+                                while (line != null) {
+                                    if (line.isNotBlank()) {
+                                        if (line.indexOf('"') < 0) {
+                                            parseStopTimeLineFast(
+                                                line = line,
+                                                tIdx = tIdx,
+                                                arrIdx = arrIdx,
+                                                depIdx = depIdx,
+                                                stIdx = stIdx,
+                                                seqIdx = seqIdx,
+                                                maxRequiredIdx = maxRequiredIdx
+                                            ) { tripId, stopId, arrSec, depSec, seq ->
+                                                rawStopTimes.add(
+                                                    RawStopTime(
+                                                        tripId = tripId,
+                                                        stopId = stopId,
+                                                        arrSec = arrSec,
+                                                        depSec = depSec,
+                                                        seq = seq
+                                                    )
+                                                )
+                                            }
+                                        } else {
+                                            val row = parseCsvLine(line)
+                                            if (row.size > maxRequiredIdx) {
+                                                rawStopTimes.add(
+                                                    RawStopTime(
+                                                        tripId = row[tIdx],
+                                                        stopId = row[stIdx],
+                                                        arrSec = parseGtfsTimeToSec(row[arrIdx]),
+                                                        depSec = parseGtfsTimeToSec(row[depIdx]),
+                                                        seq = row[seqIdx].toIntOrNull() ?: 0
+                                                    )
+                                                )
+                                            }
+                                        }
                                     }
+                                    line = reader.readLine()
                                 }
                             }
                         }
@@ -353,8 +381,97 @@ object GtfsLoader {
         full.contains("AŽD Praha", ignoreCase = true) -> "AŽD"
         full.contains("KŽC Doprava", ignoreCase = true) -> "KŽC"
         full.contains("Die Länderbahn", ignoreCase = true) || full.contains("Trilex", ignoreCase = true) -> "Trilex"
+        full.contains("PKP Intercity", ignoreCase = true) -> "PKP IC"
+        full.contains("ÖBB", ignoreCase = true) -> "ÖBB"
+        full.contains("DB Fernverkehr", ignoreCase = true) || full.contains("DB Regio", ignoreCase = true) -> "DB"
+        full.contains("European Sleeper", ignoreCase = true) -> "European Sleeper"
+        full.contains("Jindřichohradecké", ignoreCase = true) || full.contains("JHMD", ignoreCase = true) -> "JHMD"
+        full.contains("Slezské zemské dráhy", ignoreCase = true) -> "SZD"
+        full.contains("Koleje Śląskie", ignoreCase = true) -> "KŚ"
         full.contains("Trenčianska", ignoreCase = true) -> "TREŽ"
         else -> full
+    }
+
+    private inline fun parseStopTimeLineFast(
+        line: String,
+        tIdx: Int,
+        arrIdx: Int,
+        depIdx: Int,
+        stIdx: Int,
+        seqIdx: Int,
+        maxRequiredIdx: Int,
+        onParsed: (tripId: String, stopId: String, arrSec: Int, depSec: Int, seq: Int) -> Unit
+    ) {
+        var col = 0
+        var start = 0
+        val len = line.length
+        var tripId = ""
+        var stopId = ""
+        var arrSec = 0
+        var depSec = 0
+        var seq = 0
+
+        while (true) {
+            val comma = line.indexOf(',', start)
+            val end = if (comma < 0) len else comma
+            when (col) {
+                tIdx -> tripId = line.substring(start, end)
+                arrIdx -> arrSec = parseGtfsTimeRangeToSec(line, start, end)
+                depIdx -> depSec = parseGtfsTimeRangeToSec(line, start, end)
+                stIdx -> stopId = line.substring(start, end)
+                seqIdx -> seq = parseIntRangeOrZero(line, start, end)
+            }
+            if (comma < 0) break
+            col++
+            if (col > maxRequiredIdx) {
+                onParsed(tripId, stopId, arrSec, depSec, seq)
+                return
+            }
+            start = comma + 1
+        }
+        if (col >= maxRequiredIdx) {
+            onParsed(tripId, stopId, arrSec, depSec, seq)
+        }
+    }
+
+    private fun parseIntRangeOrZero(s: String, rawStart: Int, rawEnd: Int): Int {
+        var i = rawStart
+        var end = rawEnd
+        while (i < end && s[i] <= ' ') i++
+        while (end > i && s[end - 1] <= ' ') end--
+        if (i >= end) return 0
+        var neg = false
+        if (s[i] == '-') {
+            neg = true
+            i++
+        } else if (s[i] == '+') {
+            i++
+        }
+        if (i >= end) return 0
+        var acc = 0
+        while (i < end) {
+            val d = s[i] - '0'
+            if (d !in 0..9) return 0
+            acc = acc * 10 + d
+            i++
+        }
+        return if (neg) -acc else acc
+    }
+
+    private fun parseGtfsTimeRangeToSec(s: String, rawStart: Int, rawEnd: Int): Int {
+        var start = rawStart
+        var end = rawEnd
+        while (start < end && s[start] <= ' ') start++
+        while (end > start && s[end - 1] <= ' ') end--
+        if (end - start < 5) return 0
+        val p1 = s.indexOf(':', start)
+        if (p1 < 0 || p1 >= end) return 0
+        val p2Raw = s.indexOf(':', p1 + 1)
+        val p2 = if (p2Raw in (p1 + 1) until end) p2Raw else -1
+        val hh = parseIntRangeOrZero(s, start, p1)
+        val mm = if (p2 > p1) parseIntRangeOrZero(s, p1 + 1, p2) else parseIntRangeOrZero(s, p1 + 1, end)
+        val ss = if (p2 > 0 && p2 + 1 < end) parseIntRangeOrZero(s, p2 + 1, end) else 0
+        return hh * 3600 + mm * 60 + ss
     }
 
     private inline fun BufferedReader.forEachCsvRow(action: (List<String>) -> Unit) {

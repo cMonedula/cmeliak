@@ -252,9 +252,57 @@ class GtfsRepository(
         }
 
     /**
-     * Downloads the regional dataset from tangero/jizdni-rady-czech-republic, streams and filters it
-     * strictly to railways (excluding buses, MHD, and capacity offers), and stores it in the Czech
-     * dual-slot cache (active + optional staged upcoming).
+     * Downloads the pre-built rail-only Czech GTFS archive generated from official Správa železnic
+     * (CIS JŘ) data, falling back to the tangero stream filter only if the release asset is absent (404).
+     */
+    suspend fun updateCzechRail(
+        today: LocalDate = LocalDate.now(),
+        origin: GtfsUpdateOrigin = GtfsUpdateOrigin.MANUAL
+    ): Result<GtfsUpdateResult> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                if (shouldBlockUpdateForNetwork(origin, isBlockAutoUpdateOnMobileData(), isMeteredOrMobileNetwork())) {
+                    error(appContext.getString(R.string.gtfs_error_mobile_blocked))
+                }
+                val tempOutZip = File.createTempFile("gtfs_cz_sz_", ".zip", appContext.cacheDir)
+                val tempUpcomingZip = File.createTempFile("gtfs_cz_sz_up_", ".zip", appContext.cacheDir)
+                try {
+                    val downloadedPrimary = downloadCzechZipIfAvailable(CMELIAK_CZ_GTFS_URL, tempOutZip)
+                    if (!downloadedPrimary) {
+                        return@runCatching updateCzechRailFromTangero(today = today, origin = origin).getOrThrow()
+                    }
+                    val parsed = tempOutZip.inputStream().use { GtfsLoader.loadFromZipStream(it) }
+                    if (parsed.stops.size < 500 || parsed.trips.size < 1000) {
+                        error(appContext.getString(R.string.gtfs_error_cz_incomplete))
+                    }
+
+                    val upcomingParsed = runCatching {
+                        if (downloadCzechZipIfAvailable(CMELIAK_CZ_UPCOMING_GTFS_URL, tempUpcomingZip)) {
+                            tempUpcomingZip.inputStream().use { GtfsLoader.loadFromZipStream(it) }
+                                .takeIf { it.stops.size >= 500 && it.trips.size >= 1000 && it.isFutureOnly(today) }
+                        } else {
+                            null
+                        }
+                    }.getOrNull()
+
+                    commitCzechRailArchive(
+                        tempZip = tempOutZip,
+                        parsed = parsed,
+                        upcomingZip = tempUpcomingZip.takeIf { upcomingParsed != null },
+                        upcomingParsed = upcomingParsed,
+                        today = today
+                    )
+                } finally {
+                    runCatching { tempOutZip.delete() }
+                    runCatching { tempUpcomingZip.delete() }
+                }
+            }
+        }
+
+    /**
+     * Fallback downloader for the regional dataset from tangero/jizdni-rady-czech-republic:
+     * streams and filters it strictly to railways (excluding buses, MHD, and capacity offers),
+     * and stores it in the Czech dual-slot cache (active + optional staged upcoming).
      */
     suspend fun updateCzechRailFromTangero(
         today: LocalDate = LocalDate.now(),
@@ -310,72 +358,129 @@ class GtfsRepository(
                         error(appContext.getString(R.string.gtfs_error_cz_incomplete))
                     }
 
-                    mutex.withLock {
-                        val existingCzActive = tryParseCzZipFile(currentCzGtfsFile)
-                        val existingCzUpcoming = tryParseCzZipFile(upcomingCzGtfsFile)
-                        val staged: Boolean
-                        val preActive: GtfsGraph?
-                        val preUpcoming: GtfsGraph?
-
-                        if (existingCzActive != null) {
-                            val action = GtfsDualSlotPlanner.planUpdate(
-                                currentActive = existingCzActive,
-                                currentUpcoming = existingCzUpcoming,
-                                downloaded = parsed,
-                                today = today
-                            )
-                            when (action) {
-                                DualSlotUpdateAction.KEEP_ACTIVE_AND_STAGE_UPCOMING -> {
-                                    tempOutZip.copyTo(upcomingCzGtfsFile, overwrite = true)
-                                    staged = true
-                                    preActive = existingCzActive
-                                    preUpcoming = parsed
-                                }
-                                DualSlotUpdateAction.REPLACE_ACTIVE_KEEP_UPCOMING -> {
-                                    cachedSet?.active?.graph?.let { onBeforeGraphEvicted(it) }
-                                    tempOutZip.copyTo(currentCzGtfsFile, overwrite = true)
-                                    staged = false
-                                    preActive = parsed
-                                    preUpcoming = existingCzUpcoming
-                                }
-                                DualSlotUpdateAction.REPLACE_ACTIVE_CLEAR_UPCOMING -> {
-                                    cachedSet?.active?.graph?.let { onBeforeGraphEvicted(it) }
-                                    tempOutZip.copyTo(currentCzGtfsFile, overwrite = true)
-                                    runCatching { upcomingCzGtfsFile.delete() }
-                                    staged = false
-                                    preActive = parsed
-                                    preUpcoming = null
-                                }
-                            }
-                        } else {
-                            tempOutZip.copyTo(currentCzGtfsFile, overwrite = true)
-                            runCatching { upcomingCzGtfsFile.delete() }
-                            staged = false
-                            preActive = parsed
-                            preUpcoming = null
-                        }
-
-                        setCzechRailEnabledPref(true)
-                        val nextSet = loadTimetableSet(
-                            today = today,
-                            includeCzech = true,
-                            preloadedCzActive = preActive,
-                            preloadedCzUpcoming = preUpcoming
-                        )
-                        cachedSet = nextSet
-                        cachedLoadedDate = today
-                        GtfsUpdateResult(
-                            timetableSet = nextSet,
-                            downloadedGraph = parsed,
-                            stagedAsUpcoming = staged
-                        )
-                    }
+                    commitCzechRailArchive(
+                        tempZip = tempOutZip,
+                        parsed = parsed,
+                        upcomingZip = null,
+                        upcomingParsed = null,
+                        today = today
+                    )
                 } finally {
                     runCatching { tempOutZip.delete() }
                     runCatching { workDir.deleteRecursively() }
                 }
             }
         }
+
+    private suspend fun commitCzechRailArchive(
+        tempZip: File,
+        parsed: GtfsGraph,
+        upcomingZip: File?,
+        upcomingParsed: GtfsGraph?,
+        today: LocalDate
+    ): GtfsUpdateResult = mutex.withLock {
+        val existingCzActive = tryParseCzZipFile(currentCzGtfsFile)
+        val existingCzUpcoming = tryParseCzZipFile(upcomingCzGtfsFile)
+        var staged = false
+        var preActive: GtfsGraph?
+        var preUpcoming: GtfsGraph?
+
+        if (existingCzActive != null) {
+            val action = GtfsDualSlotPlanner.planUpdate(
+                currentActive = existingCzActive,
+                currentUpcoming = existingCzUpcoming,
+                downloaded = parsed,
+                today = today
+            )
+            when (action) {
+                DualSlotUpdateAction.KEEP_ACTIVE_AND_STAGE_UPCOMING -> {
+                    tempZip.copyTo(upcomingCzGtfsFile, overwrite = true)
+                    staged = true
+                    preActive = existingCzActive
+                    preUpcoming = parsed
+                }
+                DualSlotUpdateAction.REPLACE_ACTIVE_KEEP_UPCOMING -> {
+                    cachedSet?.active?.graph?.let { onBeforeGraphEvicted(it) }
+                    tempZip.copyTo(currentCzGtfsFile, overwrite = true)
+                    preActive = parsed
+                    preUpcoming = existingCzUpcoming
+                }
+                DualSlotUpdateAction.REPLACE_ACTIVE_CLEAR_UPCOMING -> {
+                    cachedSet?.active?.graph?.let { onBeforeGraphEvicted(it) }
+                    tempZip.copyTo(currentCzGtfsFile, overwrite = true)
+                    runCatching { upcomingCzGtfsFile.delete() }
+                    preActive = parsed
+                    preUpcoming = null
+                }
+            }
+        } else {
+            tempZip.copyTo(currentCzGtfsFile, overwrite = true)
+            runCatching { upcomingCzGtfsFile.delete() }
+            preActive = parsed
+            preUpcoming = null
+        }
+
+        if (upcomingZip != null && upcomingParsed != null) {
+            upcomingZip.copyTo(upcomingCzGtfsFile, overwrite = true)
+            preUpcoming = upcomingParsed
+        }
+
+        setCzechRailEnabledPref(true)
+        val nextSet = loadTimetableSet(
+            today = today,
+            includeCzech = true,
+            preloadedCzActive = preActive,
+            preloadedCzUpcoming = preUpcoming
+        )
+        cachedSet = nextSet
+        cachedLoadedDate = today
+        GtfsUpdateResult(
+            timetableSet = nextSet,
+            downloadedGraph = parsed,
+            stagedAsUpcoming = staged
+        )
+    }
+
+    private fun downloadCzechZipIfAvailable(urlStr: String, dest: File): Boolean {
+        if (!SecurityValidators.isTrustedCzechGtfsDownloadUrl(urlStr)) {
+            error(appContext.getString(R.string.gtfs_error_cz_untrusted_url))
+        }
+        val conn = BoundedIo.openValidatedHttpsConnection(
+            initialUrl = urlStr,
+            connectTimeoutMs = 15_000,
+            readTimeoutMs = 45_000,
+            urlValidator = SecurityValidators::isTrustedCzechGtfsDownloadUrl
+        ) { c, _ ->
+            c.setRequestProperty("User-Agent", "Cmeliak-Android/1.0")
+        }
+        try {
+            val code = conn.responseCode
+            if (code == 404) return false
+            if (code !in 200..299) {
+                error(appContext.getString(R.string.gtfs_error_github_http, code, dest.name))
+            }
+            BufferedInputStream(conn.inputStream).use { input ->
+                val bounded = BoundedInputStream(input, MAX_GTFS_ZIP_BYTES.toLong(), closeDelegate = false)
+                FileOutputStream(dest).use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = bounded.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
+            if (dest.length() < 50_000L) return false
+            val sig = ByteArray(2)
+            dest.inputStream().use { if (it.read(sig) < 2) return false }
+            if (sig[0] != 0x50.toByte() || sig[1] != 0x4B.toByte()) {
+                error(appContext.getString(R.string.gtfs_error_cz_incomplete))
+            }
+            return true
+        } finally {
+            conn.disconnect()
+        }
+    }
 
     suspend fun disableAndClearCzechRail(today: LocalDate = LocalDate.now()): GtfsTimetableSet =
         withContext(Dispatchers.IO) {
@@ -753,6 +858,11 @@ class GtfsRepository(
         private const val ZSR_DATASET_URI = "https://data.gov.sk/set/ebeeedf1-aca2-451a-bdc0-35d536714888"
         private const val FALLBACK_DATA_SLOVENSKO_ZIP_URL =
             "https://data.slovensko.sk/download?id=9f1751af-dd3d-4720-b558-12f15248ca3d"
+
+        private const val CMELIAK_CZ_GTFS_URL =
+            "https://github.com/cMonedula/cmeliak/releases/download/cz-rail-gtfs-data/cz_rail_gtfs.zip"
+        private const val CMELIAK_CZ_UPCOMING_GTFS_URL =
+            "https://github.com/cMonedula/cmeliak/releases/download/cz-rail-gtfs-data/cz_rail_gtfs_upcoming.zip"
 
         private const val GITHUB_TANGERO_API_BASE =
             "https://api.github.com/repos/tangero/jizdni-rady-czech-republic"

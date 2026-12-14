@@ -434,7 +434,7 @@
     <!-- MainViewModel Messages -->
     <string name="vm_pending_auto_recovered">Recovered pending tickets (%1$d).</string>
     <string name="vm_cz_loading">Loading Czech timetable…</string>
-    <string name="vm_cz_downloading">Downloading and filtering Czech rail timetable…</string>
+    <string name="vm_cz_downloading">Downloading Czech rail timetable…</string>
     <string name="vm_search_filters_reset">Default search filters restored.</string>
     <string name="vm_search_history_cleared">Recent station history cleared.</string>
     <string name="vm_search_return_snackbar">Return: %1$s → %2$s from %3$s</string>
@@ -529,6 +529,8 @@
     <string name="vm_per_leg_alarms_off">Alarm buttons on leg cards hidden.</string>
     <string name="vm_station_nav_on">Station navigation buttons shown.</string>
     <string name="vm_station_nav_off">Station navigation buttons hidden.</string>
+    <string name="vm_alighting_connections_on">Connection suggestions shown.</string>
+    <string name="vm_alighting_connections_off">Connection suggestions hidden.</string>
     <string name="vm_delay_reset">Delay%1$s reset to 0 min.</string>
     <string name="vm_delay_set">Delay%1$s set to +%2$d min.</string>
     <string name="vm_delay_adjusted">Delay%1$s adjusted to +%2$d min.</string>
@@ -644,6 +646,8 @@
     <string name="settings_leg_alarms_sub">Show Departure and Alight buttons on each train in the itinerary</string>
     <string name="settings_station_nav_title">Station navigation buttons</string>
     <string name="settings_station_nav_sub">Show navigation buttons next to stations in the itinerary</string>
+    <string name="settings_alighting_connections_title">Connection suggestions after alighting</string>
+    <string name="settings_alighting_connections_sub">Show onward departures at transfer and destination stations in the itinerary</string>
     <string name="settings_zssk_account_header_short">ZSSK account (encrypted in Keystore)</string>
     <string name="settings_zssk_account_header_full">ZSSK account (encrypted in Android Keystore)</string>
     <string name="settings_zssk_email_label">E-mail / username</string>
@@ -667,7 +671,7 @@
     <string name="settings_gtfs_sk_fallback">Local GTFS timetable</string>
     <string name="settings_gtfs_downloading_short">Downloading…</string>
     <string name="settings_gtfs_cz_title">Czech rail timetable (CZ)</string>
-    <string name="settings_gtfs_cz_downloading">Downloading and filtering Czech railways (without buses or transit)…</string>
+    <string name="settings_gtfs_cz_downloading">Downloading Czech rail timetable (trains only)…</string>
     <string name="settings_gtfs_cz_off_fallback">Off • turning on downloads Czech rail timetable</string>
     <string name="settings_gtfs_cz_update_title">Update Czech timetable</string>
     <string name="settings_gtfs_cz_update_sub">Check and prepare current/upcoming CZ timetable</string>
@@ -729,7 +733,7 @@
     <string name="settings_license_map_title">Railway network and map</string>
     <string name="settings_license_map_sub" translatable="false">OpenStreetMap (ODbL) • Natural Earth (Public Domain)</string>
     <string name="settings_license_gtfs_cz_title">Optional Czech timetable (CZ)</string>
-    <string name="settings_license_gtfs_cz_sub" translatable="false">CIS JŘ (MD ČR) / tangero/jizdni-rady-czech-republic</string>
+    <string name="settings_license_gtfs_cz_sub" translatable="false">Správa železnic (CIS JŘ) • OpenStreetMap (ODbL)</string>
     <string name="settings_license_weather_title">Destination weather forecast</string>
     <string name="settings_license_weather_sub">Open-Meteo • CC BY 4.0 license</string>
     <string name="settings_license_closures_title">Disruptions and planned closures</string>
@@ -748,7 +752,6 @@
     <string name="settings_icon_change_hint">Your home screen may refresh briefly when changing the icon.</string>
 
     <!-- SearchScreen -->
-    <string name="search_loading_gtfs">Loading ŽSR timetable…</string>
     <string name="search_from_label">From</string>
     <string name="search_to_label">To</string>
     <string name="search_via_label">Via</string>

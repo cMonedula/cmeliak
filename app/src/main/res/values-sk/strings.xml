@@ -442,7 +442,7 @@
     <!-- MainViewModel Messages -->
     <string name="vm_pending_auto_recovered">Automaticky dočítané čakajúce lístky (%1$d).</string>
     <string name="vm_cz_loading">Načítavam český grafikon…</string>
-    <string name="vm_cz_downloading">Sťahujem a filtrujem české železnice…</string>
+    <string name="vm_cz_downloading">Sťahujem český železničný grafikon…</string>
     <string name="vm_search_filters_reset">Predvolené možnosti vyhľadávania obnovené.</string>
     <string name="vm_search_history_cleared">História hľadaných staníc vymazaná.</string>
     <string name="vm_search_return_snackbar">Spiatočné: %1$s → %2$s od %3$s</string>
@@ -537,6 +537,8 @@
     <string name="vm_per_leg_alarms_off">Tlačidlá budíkov na kartách úsekov boli skryté.</string>
     <string name="vm_station_nav_on">Tlačidlá navigovania na stanicu sú zobrazené.</string>
     <string name="vm_station_nav_off">Tlačidlá navigovania na stanicu boli skryté.</string>
+    <string name="vm_alighting_connections_on">Návrhy prípojov sú zobrazené.</string>
+    <string name="vm_alighting_connections_off">Návrhy prípojov boli skryté.</string>
     <string name="vm_delay_reset">Meškanie%1$s vynulované.</string>
     <string name="vm_delay_set">Meškanie%1$s nastavené na +%2$d min.</string>
     <string name="vm_delay_adjusted">Meškanie%1$s upravené na +%2$d min.</string>
@@ -651,6 +653,8 @@
     <string name="settings_leg_alarms_sub">Zobrazí tlačidlá Odchod a Výstup pri každom vlaku v rozpise cesty</string>
     <string name="settings_station_nav_title">Tlačidlá navigovania na stanicu</string>
     <string name="settings_station_nav_sub">Zobrazí tlačidlá navigácie pri staniciach v rozpise cesty</string>
+    <string name="settings_alighting_connections_title">Návrhy prípojov po vystúpení</string>
+    <string name="settings_alighting_connections_sub">Zobrazí nadväzujúce odchody v prestupných a cieľovej stanici v detaile cesty</string>
     <string name="settings_zssk_account_header_short">ZSSK konto (šifrované v Keystore)</string>
     <string name="settings_zssk_account_header_full">ZSSK konto (šifrované v Android Keystore)</string>
     <string name="settings_zssk_email_label">E-mail / prihlasovacie meno</string>
@@ -675,7 +679,7 @@
     <string name="settings_gtfs_sk_fallback">Lokálny GTFS grafikon</string>
     <string name="settings_gtfs_downloading_short">Sťahujem…</string>
     <string name="settings_gtfs_cz_title">Český železničný grafikon (ČR)</string>
-    <string name="settings_gtfs_cz_downloading">Sťahujem a filtrujem české železnice (bez autobusov a MHD)…</string>
+    <string name="settings_gtfs_cz_downloading">Sťahujem český železničný grafikon (iba vlaky)…</string>
     <string name="settings_gtfs_cz_off_fallback">Vypnuté • zapnutím sa stiahne železničný grafikon ČR</string>
     <string name="settings_gtfs_cz_update_title">Aktualizovať český grafikon</string>
     <string name="settings_gtfs_cz_update_sub">Skontrolovať a pripraviť aktuálny/nový GVD ČR</string>
@@ -749,7 +753,6 @@
     <string name="settings_icon_change_hint">Pri zmene ikonky sa domovská obrazovka na chvíľu obnoví.</string>
 
     <!-- SearchScreen -->
-    <string name="search_loading_gtfs">Načítavam grafikon ŽSR…</string>
     <string name="search_from_label">Odkiaľ</string>
     <string name="search_to_label">Kam</string>
     <string name="search_via_label">Cez (VIA)</string>

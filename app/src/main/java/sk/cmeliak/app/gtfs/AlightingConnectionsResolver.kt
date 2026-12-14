@@ -53,17 +53,28 @@ object AlightingConnectionsResolver {
     fun formatSecondsToClock(sec: Int): String = formatGtfsTime(sec)
 
     fun findStopIndex(graph: GtfsGraph, stationName: String): Int {
-        val norm = normalizeSk(stationName.trim())
+        val raw = stationName.trim()
+        val norm = normalizeSk(raw)
         if (norm.isBlank()) return -1
-        graph.stops.firstOrNull { it.normalizedName == norm }?.let { return it.index }
-        graph.stops
-            .filter { it.normalizedName.startsWith(norm) }
-            .minByOrNull { it.normalizedName.length }
-            ?.let { return it.index }
-        graph.stops
-            .filter { it.normalizedName.contains(norm) }
-            .minByOrNull { it.normalizedName.length }
-            ?.let { return it.index }
+        val queryCanon = StationNameMatcher.stripParenthetical(StationNameMatcher.canonicalize(raw))
+        graph.stops.firstOrNull { stop ->
+            stop.normalizedName == norm ||
+                (queryCanon.isNotEmpty() &&
+                    StationNameMatcher.stripParenthetical(StationNameMatcher.canonicalize(stop.name)) == queryCanon)
+        }?.let { return it.index }
+
+        val queryWantsMain = StationNameMatcher.wantsMainStation(queryCanon)
+        val queryBase = StationNameMatcher.extractCityBase(queryCanon)
+        if (queryBase.length >= 3 && (queryWantsMain || queryCanon == queryBase)) {
+            graph.stops
+                .filter { stop ->
+                    val stopCanon = StationNameMatcher.stripParenthetical(StationNameMatcher.canonicalize(stop.name))
+                    val stopBase = StationNameMatcher.extractCityBase(stopCanon)
+                    stopBase == queryBase && StationNameMatcher.isMainStationStop(stop)
+                }
+                .minByOrNull { it.name.length }
+                ?.let { return it.index }
+        }
         return -1
     }
 
@@ -154,10 +165,13 @@ object AlightingConnectionsResolver {
         dep.combinedTrainLabel?.takeIf { it.isNotBlank() }?.let { return it.trim() }
         val routeShort = dep.trip.route.shortName.trim()
         val tripShort = dep.trip.shortName.trim()
+        val routeLong = dep.trip.route.longName.trim()
         return when {
             routeShort.isNotBlank() -> routeShort
             tripShort.isNotBlank() -> tripShort
-            else -> dep.trip.route.longName.ifBlank { "Vlak" }.trim()
+            routeLong.isNotBlank() &&
+                !(routeLong.length > 18 && (routeLong.contains(" - ") || routeLong.contains(" – "))) -> routeLong
+            else -> "Vlak"
         }
     }
 
