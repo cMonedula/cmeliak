@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-17T09:56:50.986313+01:00",
+  "generatedAt": "2026-12-17T12:50:47.038567+01:00",
   "sources": [
     {
       "kind": "zsr_weekly_pdf",
@@ -17,7 +17,7 @@
     {
       "kind": "zssk_vyluky",
       "url": "https://www.zssk.sk/vyluky/",
-      "items": "11"
+      "items": "16"
     }
   ],
   "items": [
@@ -255,7 +255,7 @@
         "OS 8816",
         "OS 8836"
       ],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -405,7 +405,7 @@
         "OS 8343",
         "OS 8344"
       ],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -743,7 +743,7 @@
         "OS 14294",
         "OS 14295"
       ],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -1089,7 +1089,7 @@
         "OS 2433",
         "OS 2434"
       ],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -1155,7 +1155,7 @@
         "EC 191",
         "EC 193"
       ],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -1188,7 +1188,7 @@
       "validFromMs": 1797202800000,
       "validUntilMs": 1797462000000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1241,7 +1241,7 @@
       "validFromMs": 1797202800000,
       "validUntilMs": 1797807600000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1294,7 +1294,7 @@
       "validFromMs": 1797202800000,
       "validUntilMs": 1797807600000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1347,7 +1347,7 @@
       "validFromMs": 1797202800000,
       "validUntilMs": 1797807600000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1400,7 +1400,7 @@
       "validFromMs": 1797202800000,
       "validUntilMs": 1797807600000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1454,7 +1454,7 @@
       "validFromMs": 1797202800000,
       "validUntilMs": 1797807600000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1503,7 +1503,7 @@
       "validFromMs": 1797202800000,
       "validUntilMs": 1797721200000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1526,7 +1526,7 @@
       "validFromMs": 1797231600000,
       "validUntilMs": 1797289200000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1549,7 +1549,7 @@
       "validFromMs": 1797289200000,
       "validUntilMs": 1797303900000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1572,7 +1572,7 @@
       "validFromMs": 1797289200000,
       "validUntilMs": 1797303900000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1600,7 +1600,7 @@
       "validFromMs": 1797289200000,
       "validUntilMs": 1797649200000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1639,7 +1639,7 @@
       "validFromMs": 1797291900000,
       "validUntilMs": 1797563100000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1663,7 +1663,7 @@
       "validFromMs": 1797317100000,
       "validUntilMs": 1797338700000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1711,7 +1711,7 @@
       "validFromMs": 1797318000000,
       "validUntilMs": 1797778800000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1735,7 +1735,7 @@
       "validFromMs": 1797318000000,
       "validUntilMs": 1797343200000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1758,7 +1758,7 @@
       "validFromMs": 1797318000000,
       "validUntilMs": 1797343200000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1781,7 +1781,7 @@
       "validFromMs": 1797318600000,
       "validUntilMs": 1797329100000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1805,7 +1805,7 @@
       "validFromMs": 1797328200000,
       "validUntilMs": 1797331200000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1828,7 +1828,7 @@
       "validFromMs": 1797375600000,
       "validUntilMs": 1797433200000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -1882,50 +1882,10 @@
           "date": "2026-12-23",
           "startMin": 0,
           "endMin": 1440
-        },
-        {
-          "date": "2026-12-24",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-25",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-26",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-27",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-28",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-29",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-30",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-31",
-          "startMin": 0,
-          "endMin": 1440
         }
       ],
       "validFromMs": 1797375660000,
-      "validUntilMs": 1798757940000,
+      "validUntilMs": 1798066740000,
       "trains": [
         "OS 5402",
         "OS 5403",
@@ -1955,7 +1915,7 @@
         "OS 5462",
         "OS 5463"
       ],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -2018,7 +1978,7 @@
         "OS 4068",
         "OS 4069"
       ],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -2041,7 +2001,7 @@
       "validFromMs": 1797404100000,
       "validUntilMs": 1797414600000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2064,7 +2024,7 @@
       "validFromMs": 1797404400000,
       "validUntilMs": 1797426000000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2088,7 +2048,7 @@
       "validFromMs": 1797404400000,
       "validUntilMs": 1797426000000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2111,7 +2071,7 @@
       "validFromMs": 1797404400000,
       "validUntilMs": 1797418800000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2135,7 +2095,7 @@
       "validFromMs": 1797406500000,
       "validUntilMs": 1797424500000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2158,7 +2118,7 @@
       "validFromMs": 1797408600000,
       "validUntilMs": 1797415800000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2181,7 +2141,7 @@
       "validFromMs": 1797462000000,
       "validUntilMs": 1797526800000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2204,7 +2164,7 @@
       "validFromMs": 1797490800000,
       "validUntilMs": 1797526800000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2227,7 +2187,7 @@
       "validFromMs": 1797490800000,
       "validUntilMs": 1797505200000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2262,7 +2222,7 @@
         "OS 3912",
         "OS 3916"
       ],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -2286,7 +2246,7 @@
       "validFromMs": 1797493500000,
       "validUntilMs": 1797511500000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2309,7 +2269,7 @@
       "validFromMs": 1797493500000,
       "validUntilMs": 1797511500000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2335,7 +2295,7 @@
       "trains": [
         "OS 3318"
       ],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -2359,7 +2319,7 @@
       "validFromMs": 1797577200000,
       "validUntilMs": 1797595200000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2382,7 +2342,7 @@
       "validFromMs": 1797577200000,
       "validUntilMs": 1797595200000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2409,7 +2369,7 @@
         "OS 4707",
         "OS 4711"
       ],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -2436,7 +2396,7 @@
         "OS 4712",
         "OS 4716"
       ],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -2459,7 +2419,7 @@
       "validFromMs": 1797760800000,
       "validUntilMs": 1797780600000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/bf1f9524-cad0-4bc1-85e5-ecc9ac211ab5:1f20a1bd4172cb45a51bcf98bb2bf159e73eb9fe/povolen%C3%A9_51.pdf"
     },
     {
@@ -2512,7 +2472,7 @@
       "validFromMs": 1797807600000,
       "validUntilMs": 1798412400000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
@@ -2565,7 +2525,7 @@
       "validFromMs": 1797807600000,
       "validUntilMs": 1798412400000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
@@ -2618,7 +2578,7 @@
       "validFromMs": 1797807600000,
       "validUntilMs": 1798412400000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
@@ -2671,36 +2631,7 @@
       "validFromMs": 1797807600000,
       "validUntilMs": 1798412400000,
       "trains": [],
-      "epochMs": 1797497800995,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
-    },
-    {
-      "id": "zsr:1020:upor-michalany:2026-12-21:450",
-      "carrier": "ŽSR Plán výluk",
-      "severity": "NAD",
-      "planned": true,
-      "minorTrackWork": false,
-      "text": "Náhradná autobusová doprava (NAD). Údržba koľaje.",
-      "endpoints": [
-        "Úpor",
-        "Michaľany"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-21",
-          "startMin": 450,
-          "endMin": 810
-        },
-        {
-          "date": "2026-12-22",
-          "startMin": 450,
-          "endMin": 810
-        }
-      ],
-      "validFromMs": 1797834600000,
-      "validUntilMs": 1797942600000,
-      "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
@@ -2724,16 +2655,58 @@
       "validFromMs": 1797836700000,
       "validUntilMs": 1797853800000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
-      "id": "zsr:30205:cadca-krasno-nad-kysucou:2026-12-22:470",
-      "carrier": "ŽSR Plán výluk",
+      "id": "zssk_vyluky:upor-michalany:2026-12-21:500:nad",
+      "carrier": "ZSSK Výluky",
+      "severity": "NAD",
+      "planned": true,
+      "minorTrackWork": false,
+      "text": "V dôsledku výlukových prác bude na uvedenom úseku zavedená náhradná autobusová doprava (NAD). Vlaky, ktoré budú nahradené NAD. Zastávky NAD.",
+      "endpoints": [
+        "Úpor",
+        "Michaľany"
+      ],
+      "windows": [
+        {
+          "date": "2026-12-21",
+          "startMin": 500,
+          "endMin": 1440
+        },
+        {
+          "date": "2026-12-22",
+          "startMin": 0,
+          "endMin": 810
+        }
+      ],
+      "validFromMs": 1797837600000,
+      "validUntilMs": 1797942600000,
+      "trains": [
+        "OS 9006",
+        "OS 9008",
+        "OS 9009",
+        "OS 9010",
+        "OS 9011",
+        "OS 9012",
+        "OS 9013",
+        "OS 9014",
+        "OS 9015",
+        "OS 9016",
+        "OS 9017",
+        "OS 9019"
+      ],
+      "epochMs": 1797508237553,
+      "link": "https://www.zssk.sk/vyluky/"
+    },
+    {
+      "id": "zssk_vyluky:cadca-krasno-nad-kysucou:2026-12-22:470:info",
+      "carrier": "ZSSK Výluky",
       "severity": "INFO",
       "planned": true,
-      "minorTrackWork": true,
-      "text": "Práce na trati bez NAD. Údržba.",
+      "minorTrackWork": false,
+      "text": "V dôsledku výlukových prác sa bude na železničných zastávkach Čadca mesto, Oščadnica v čase od 07:50 do 12:50 nastupovať a vystupovať do/z vlakov v smere do Krásna nad Kysucou na opačnej strane, vľavo v smere jazdy vlaku.",
       "endpoints": [
         "Čadca",
         "Krásno nad Kysucou"
@@ -2747,9 +2720,41 @@
       ],
       "validFromMs": 1797922200000,
       "validUntilMs": 1797940200000,
-      "trains": [],
-      "epochMs": 1797497800995,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
+      "trains": [
+        "OS 3413",
+        "OS 3417",
+        "OS 3419",
+        "OS 7545",
+        "OS 7547"
+      ],
+      "epochMs": 1797508237553,
+      "link": "https://www.zssk.sk/vyluky/"
+    },
+    {
+      "id": "zssk_vyluky:puchov-povazska-bystrica:2026-12-22:485:info",
+      "carrier": "ZSSK Výluky",
+      "severity": "INFO",
+      "planned": true,
+      "minorTrackWork": false,
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Nosice v čase od 08:05 do 08:45 nastupovať a vystupovať do/z vlakov v smere do Považskej Bystrice na opačnej strane, vľavo v smere jazdy vlaku.",
+      "endpoints": [
+        "Púchov",
+        "Považská Bystrica"
+      ],
+      "windows": [
+        {
+          "date": "2026-12-22",
+          "startMin": 485,
+          "endMin": 525
+        }
+      ],
+      "validFromMs": 1797923100000,
+      "validUntilMs": 1797925500000,
+      "trains": [
+        "OS 3309"
+      ],
+      "epochMs": 1797508237553,
+      "link": "https://www.zssk.sk/vyluky/"
     },
     {
       "id": "zsr:30004:vychodna-kralova-lehota:2026-12-22:490",
@@ -2772,16 +2777,16 @@
       "validFromMs": 1797923400000,
       "validUntilMs": 1797940500000,
       "trains": [],
-      "epochMs": 1797497800995,
+      "epochMs": 1797508237553,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
-      "id": "zsr:30001:vychodna-strba:2026-12-23:495",
-      "carrier": "ŽSR Plán výluk",
+      "id": "zssk_vyluky:vychodna-strba:2026-12-23:495:info",
+      "carrier": "ZSSK Výluky",
       "severity": "INFO",
       "planned": true,
-      "minorTrackWork": true,
-      "text": "Práce na trati bez NAD. Údržba. EE.",
+      "minorTrackWork": false,
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Važec v čase od 08:15 do 13:00 nastupovať a vystupovať do/z vlakov v smere do Štrby na opačnej strane, vľavo v smere jazdy vlaku.",
       "endpoints": [
         "Východná",
         "Štrba"
@@ -2795,9 +2800,38 @@
       ],
       "validFromMs": 1798010100000,
       "validUntilMs": 1798027200000,
-      "trains": [],
-      "epochMs": 1797497800995,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
+      "trains": [
+        "OS 7845",
+        "OS 7847"
+      ],
+      "epochMs": 1797508237553,
+      "link": "https://www.zssk.sk/vyluky/"
+    },
+    {
+      "id": "zssk_vyluky:povazska-bystrica-puchov:2026-12-23:780:info",
+      "carrier": "ZSSK Výluky",
+      "severity": "INFO",
+      "planned": true,
+      "minorTrackWork": false,
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Nosice v čase od 13:00 do 13:40 nastupovať a vystupovať do/z vlakov v smere do Púchova na opačnej strane, vľavo v smere jazdy vlaku.",
+      "endpoints": [
+        "Považská Bystrica",
+        "Púchov"
+      ],
+      "windows": [
+        {
+          "date": "2026-12-23",
+          "startMin": 780,
+          "endMin": 820
+        }
+      ],
+      "validFromMs": 1798027200000,
+      "validUntilMs": 1798029600000,
+      "trains": [
+        "OS 3318"
+      ],
+      "epochMs": 1797508237553,
+      "link": "https://www.zssk.sk/vyluky/"
     }
   ]
 }
