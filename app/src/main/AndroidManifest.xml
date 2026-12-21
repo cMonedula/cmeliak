@@ -321,6 +321,15 @@
             android:name=".system.CmeliakWidgetActionReceiver"
             android:exported="false" />
 
+        <activity
+            android:name=".system.CmeliakWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Cmeliak">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".system.CmeliakTicketWidget"
             android:exported="true"

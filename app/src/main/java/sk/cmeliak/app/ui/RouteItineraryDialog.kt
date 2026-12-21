@@ -1775,8 +1775,6 @@ fun RouteItineraryDialog(
     graph: GtfsGraph? = null,
     activeDelayMinutes: Int = 0,
     disruptions: List<TrainDisruption> = emptyList(),
-    watchedTrainCodes: Set<String> = emptySet(),
-    onWatchCommuterLeg: ((ItineraryLegModel) -> Unit)? = null,
     onOpenTicket: (() -> Unit)? = null,
     onPinToNowBar: (() -> Unit)? = null,
     onEditRoute: (() -> Unit)? = null,
@@ -1908,8 +1906,6 @@ fun RouteItineraryDialog(
                 FullScheduleScreen(
                     model = model,
                     disruptions = disruptions,
-                    watchedTrainCodes = watchedTrainCodes,
-                    onWatchCommuterLeg = onWatchCommuterLeg,
                     onBack = { showFullSchedule = false }
                 )
             }
@@ -3752,8 +3748,6 @@ private fun OverviewLegCard(
 private fun FullScheduleScreen(
     model: ItineraryModel,
     disruptions: List<TrainDisruption> = emptyList(),
-    watchedTrainCodes: Set<String> = emptySet(),
-    onWatchCommuterLeg: ((ItineraryLegModel) -> Unit)? = null,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -3886,9 +3880,7 @@ private fun FullScheduleScreen(
                     FullTrainTimelineCard(
                         leg = leg,
                         tripDate = model.tripDate,
-                        disruptions = disruptions,
-                        isWatched = leg.trainCode.trim().uppercase() in watchedTrainCodes,
-                        onWatchCommuterLeg = onWatchCommuterLeg
+                        disruptions = disruptions
                     )
                 }
                 if (idx < model.legs.lastIndex) {
@@ -4095,9 +4087,7 @@ private fun FullScheduleScreen(
 private fun FullTrainTimelineCard(
     leg: ItineraryLegModel,
     tripDate: LocalDate = LocalDate.now(),
-    disruptions: List<TrainDisruption> = emptyList(),
-    isWatched: Boolean = false,
-    onWatchCommuterLeg: ((ItineraryLegModel) -> Unit)? = null
+    disruptions: List<TrainDisruption> = emptyList()
 ) {
     val context = LocalContext.current
     val overlay = remember(leg, tripDate, disruptions, context) {
@@ -4143,21 +4133,6 @@ private fun FullTrainTimelineCard(
                             stringResource(R.string.search_duration_m, m)
                         }
                         Text(d, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (onWatchCommuterLeg != null && leg.trainCode.isNotBlank()) {
-                        IconButton(
-                            onClick = { onWatchCommuterLeg(leg) },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isWatched) Icons.Default.NotificationsActive else Icons.Outlined.Notifications,
-                                contentDescription = stringResource(
-                                    if (isWatched) R.string.itin_watch_commuter_active_cd else R.string.itin_watch_commuter_add_cd
-                                ),
-                                tint = if (isWatched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
                     }
                 }
             }

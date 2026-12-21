@@ -2107,12 +2107,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fromStopName: String,
         toStopName: String,
         daysMask: Int = CommuterTrainHelper.WEEKDAYS_MASK,
-        depTimeHint: String = ""
+        depTimeHint: String = "",
+        reminderLeadMinutes: Int? = null
     ) {
         viewModelScope.launch {
             val app = getApplication<Application>()
             val updated = withContext(Dispatchers.IO) {
-                val items = commuterTrainStore.addOrUpdate(trainCode, fromStopName, toStopName, daysMask, depTimeHint)
+                val items = commuterTrainStore.addOrUpdate(
+                    trainCode = trainCode,
+                    fromStopName = fromStopName,
+                    toStopName = toStopName,
+                    daysMask = daysMask,
+                    depTimeHint = depTimeHint,
+                    reminderLeadMinutes = reminderLeadMinutes,
+                    overrideSchedule = true
+                )
                 TripAlarmReceiver.syncCommuterAlarms(app)
                 items
             }

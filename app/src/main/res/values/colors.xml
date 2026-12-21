@@ -7,4 +7,7 @@
     <color name="widget_text_secondary">#545E6C</color>
     <color name="widget_accent">#1D5BB8</color>
     <color name="widget_accent_muted">#2D68C4</color>
+    <!-- Semi-transparent One UI tint (alpha 1..254) for native Samsung Home blur -->
+    <color name="widget_oneui_blur_tint">#99FCFCFF</color>
+    <color name="widget_divider_color">#1A000000</color>
 </resources>

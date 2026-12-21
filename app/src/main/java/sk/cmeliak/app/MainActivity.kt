@@ -1125,9 +1125,6 @@ private fun CmeliakRoot(
             uiState.activeTripSnapshot?.matchesTickets(attachedIds) == true
         val isItineraryArchived = attachedTickets.isNotEmpty() &&
             attachedTickets.last().isExpired(System.currentTimeMillis())
-        val watchedCodes = remember(uiState.commuterTrains) {
-            uiState.commuterTrains.map { it.trainCode.trim().uppercase() }.toSet()
-        }
         RouteItineraryDialog(
             model = model,
             showTicketButton = attachedTickets.isNotEmpty(),
@@ -1139,15 +1136,6 @@ private fun CmeliakRoot(
             graph = viewModel.getLoadedGraphForDate(model.tripDate),
             activeDelayMinutes = if (isItineraryPinned) uiState.nowBarDelayMinutes else 0,
             disruptions = uiState.disruptions,
-            watchedTrainCodes = watchedCodes,
-            onWatchCommuterLeg = { leg ->
-                viewModel.addCommuterTrain(
-                    trainCode = leg.trainCode,
-                    fromStopName = leg.fromName,
-                    toStopName = leg.toName,
-                    depTimeHint = leg.depTime
-                )
-            },
             onOpenTicket = if (attachedTickets.isNotEmpty()) {
                 {
                     activeItinerary = null
@@ -1378,6 +1366,28 @@ private fun CmeliakRoot(
             hasExactAlarmPermission = reliabilityStatus.canScheduleExactAlarms,
             isIgnoringBatteryOptimizations = reliabilityStatus.ignoringBatteryOptimizations,
             isXiaomiFamily = reliabilityStatus.isXiaomiFamily,
+            commuterTrains = uiState.commuterTrains,
+            graph = viewModel.getLoadedGraphForDate(LocalDate.now()),
+            onAddCommuterTrain = { trainCode, fromStop, toStop, daysMask, depTimeHint, leadMinutes ->
+                if (leadMinutes != null) ensureNotificationPermission()
+                viewModel.addCommuterTrain(
+                    trainCode = trainCode,
+                    fromStopName = fromStop,
+                    toStopName = toStop,
+                    daysMask = daysMask,
+                    depTimeHint = depTimeHint,
+                    reminderLeadMinutes = leadMinutes
+                )
+            },
+            onUpdateCommuterSchedule = { subId, daysMask, leadMinutes ->
+                if (leadMinutes != null) ensureNotificationPermission()
+                viewModel.updateCommuterTrainSchedule(subId, daysMask, leadMinutes)
+            },
+            onPinCommuterTrain = { sub ->
+                ensureNotificationPermission()
+                viewModel.pinCommuterTrainToNowBar(context, sub)
+            },
+            onRemoveCommuterTrain = viewModel::removeCommuterTrain,
             onRequestExactAlarmPermission = { showExactAlarmPermissionDialog = true },
             onOpenBatteryOptimization = { BatteryReliabilityHelper.openBatteryOptimizationSettings(context) },
             onOpenXiaomiAutostart = { BatteryReliabilityHelper.openXiaomiAutostartSettings(context) },
@@ -1392,15 +1402,6 @@ private fun CmeliakRoot(
             disruptions = uiState.disruptions,
             settings = uiState.disruptionSettings,
             commuterTrains = uiState.commuterTrains,
-            onPinCommuterTrain = { sub ->
-                ensureNotificationPermission()
-                viewModel.pinCommuterTrainToNowBar(context, sub)
-            },
-            onUpdateCommuterSchedule = { subId, daysMask, leadMinutes ->
-                if (leadMinutes != null) ensureNotificationPermission()
-                viewModel.updateCommuterTrainSchedule(subId, daysMask, leadMinutes)
-            },
-            onRemoveCommuterTrain = viewModel::removeCommuterTrain,
             onRefresh = { viewModel.refreshDisruptions(force = true) },
             onOpenSettings = { showDisruptionSettingsSheet = true },
             onDismiss = { showDisruptionsSheet = false }

@@ -406,6 +406,26 @@ object RouteBannerCatalog {
             timeOfDay = BannerTimeOfDay.DAY,
             traction = BannerTraction.DIESEL,
             serviceClass = BannerServiceClass.LOCAL_BRANCH
+        ),
+        RouteBannerAsset(
+            id = "okuliarnik_753_rural_branch",
+            drawableRes = R.drawable.banner_rail_okuliarnik_753_rural_branch,
+            titleRes = R.string.banner_okuliarnik_753_rural_branch,
+            title = "Okuliarnik 753 na vidieckej trati",
+            season = BannerSeason.SUMMER,
+            timeOfDay = BannerTimeOfDay.DAY,
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO
+        ),
+        RouteBannerAsset(
+            id = "vectron_white_city_station",
+            drawableRes = R.drawable.banner_rail_vectron_white_city_station,
+            titleRes = R.string.banner_vectron_white_city_station,
+            title = "Biely Vectron na mestskej stanici",
+            season = BannerSeason.SUMMER,
+            timeOfDay = BannerTimeOfDay.DAY,
+            traction = BannerTraction.ELECTRIC,
+            serviceClass = BannerServiceClass.EXPRESS_CORRIDOR
         )
     )
 

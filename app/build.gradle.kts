@@ -1,9 +1,8 @@
 import java.util.Properties
 
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
 }
 
 val keystorePropsFile = rootProject.file("keystore.properties")
@@ -32,16 +31,20 @@ val autoVersionCode = (((System.currentTimeMillis() / 1000L) - 1_793_000_000L) /
     .coerceAtLeast(100)
 val resolvedVersionCode = System.getenv("CMELIAK_VERSION_CODE")?.toIntOrNull() ?: autoVersionCode
 val resolvedVersionName = System.getenv("CMELIAK_VERSION_NAME")?.takeIf { it.isNotBlank() }
-    ?: "1.3.0-dev.$resolvedVersionCode"
+    ?: "1.3.1-dev.$resolvedVersionCode"
 
 android {
     namespace = "sk.cmeliak.app"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "sk.cmeliak.app"
         minSdk = 29
-        targetSdk = 36
+        targetSdk = 37
         versionCode = resolvedVersionCode
         versionName = resolvedVersionName
 
@@ -87,10 +90,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
     }
@@ -116,26 +115,32 @@ android {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.06.01")
-    implementation(composeBom)
+    implementation(platform(libs.androidx.compose.bom))
 
-    implementation("androidx.core:core-ktx:1.18.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
-    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.activity.compose)
 
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("dev.chrisbanes.haze:haze:1.7.2")
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
 
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    implementation("com.google.zxing:core:3.6.0")
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.zxing.core)
 
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20261213")
-    debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation(libs.junit)
+    testImplementation(libs.org.json)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }

@@ -6,10 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
+import android.view.View
 import android.widget.RemoteViews
 import kotlinx.coroutines.runBlocking
 import sk.cmeliak.app.MainActivity
@@ -20,6 +18,7 @@ import sk.cmeliak.app.tickets.ResolvedTripGroup
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.tickets.TicketRepository
 import sk.cmeliak.app.trip.ActiveTripService
+import sk.cmeliak.app.trip.Carrier
 import sk.cmeliak.app.trip.ZsskLauncher
 import sk.cmeliak.app.ui.theme.AppUiStyle
 
@@ -33,6 +32,10 @@ class CmeliakTicketWidget : AppWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             updateSingleWidget(context, appWidgetManager, appWidgetId)
         }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        WidgetConfigStore.delete(context, appWidgetIds)
     }
 
     companion object {
@@ -86,7 +89,7 @@ class CmeliakTicketWidget : AppWidgetProvider() {
             return (activeSingles.ifEmpty { allTickets }) to activeGroup
         }
 
-        private fun updateSingleWidget(
+        internal fun updateSingleWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int
@@ -97,32 +100,76 @@ class CmeliakTicketWidget : AppWidgetProvider() {
             val primaryTicket = activeGroup?.tickets?.firstOrNull() ?: tickets.firstOrNull()
 
             val views = RemoteViews(context.packageName, R.layout.widget_cmeliak_ticket)
+            val style = AppUiStyle.load(context)
             WidgetThemeApplier.apply(
                 context = context,
                 views = views,
-                rootId = R.id.widget_root,
+                appWidgetId = appWidgetId,
+                rootId = android.R.id.background,
                 pillIds = intArrayOf(
                     R.id.widget_countdown_pill,
+                    R.id.widget_btn_code,
                     R.id.widget_btn_nowbar,
                     R.id.widget_btn_zssk,
                     R.id.widget_btn_search
+                ),
+                textPrimaryIds = intArrayOf(
+                    R.id.widget_dep_time,
+                    R.id.widget_route_title
+                ),
+                textSecondaryIds = intArrayOf(
+                    R.id.widget_arr_time,
+                    R.id.widget_ticket_extra
+                ),
+                accentTextIds = intArrayOf(
+                    R.id.widget_btn_nowbar_label,
+                    R.id.widget_btn_zssk_label,
+                    R.id.widget_btn_search
+                ),
+                accentMutedTextIds = intArrayOf(
+                    R.id.widget_route_meta
+                ),
+                iconTintIds = intArrayOf(
+                    R.id.widget_btn_code_icon,
+                    R.id.widget_btn_nowbar_icon,
+                    R.id.widget_btn_zssk_icon
                 )
             )
-            if (AppUiStyle.load(context) == AppUiStyle.ONE_UI) {
+            if (style == AppUiStyle.ONE_UI) {
                 views.setInt(R.id.widget_countdown_pill, "setBackgroundResource", R.drawable.widget_countdown_pill_oneui)
                 views.setTextColor(R.id.widget_countdown_pill, Color.WHITE)
             } else {
                 views.setTextColor(R.id.widget_countdown_pill, context.getColor(R.color.widget_accent))
             }
+
             if (primaryTicket != null) {
                 val depTime = SlovakDateFormat.extractTimePart(primaryTicket.validFromDisplay, fallback = "--:--")
                 val datePart = SlovakDateFormat.extractDatePart(primaryTicket.validFromDisplay)
-                val title = activeGroup?.combinedTitle ?: primaryTicket.title
+                val title = activeGroup?.combinedTitle(context) ?: primaryTicket.title
                 val trains = activeGroup?.allTrainsSummary?.ifBlank { primaryTicket.trainsSummary }
                     ?: primaryTicket.trainsSummary
                 val countdown = formatCountdown(context, primaryTicket.departureEpochMillis, now, datePart)
 
                 views.setTextViewText(R.id.widget_dep_time, depTime)
+                val lastTicket = activeGroup?.tickets?.lastOrNull() ?: primaryTicket
+                val frozenArr = lastTicket.frozenRoute?.legs?.lastOrNull()?.arrTime?.trim().orEmpty()
+                val arrTime = frozenArr.ifBlank {
+                    val durMs = lastTicket.arrivalEpochMillis - primaryTicket.departureEpochMillis
+                    val arrDatePart = SlovakDateFormat.extractDatePart(lastTicket.validToDisplay)
+                    val arrCandidate = SlovakDateFormat.extractTimePart(lastTicket.validToDisplay)
+                    if (primaryTicket.departureEpochMillis > 0L && durMs in 60_000L..(10 * 3600_000L) && arrDatePart == datePart && arrCandidate.isNotBlank()) {
+                        arrCandidate
+                    } else {
+                        ""
+                    }
+                }
+                if (arrTime.isNotBlank()) {
+                    views.setTextViewText(R.id.widget_arr_time, "→ $arrTime")
+                    views.setViewVisibility(R.id.widget_arr_time, View.VISIBLE)
+                } else {
+                    views.setViewVisibility(R.id.widget_arr_time, View.GONE)
+                }
+
                 views.setTextViewText(R.id.widget_countdown_pill, countdown)
                 views.setTextViewText(R.id.widget_route_title, title)
                 val meta = listOfNotNull(
@@ -132,17 +179,33 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                 ).joinToString(" • ")
                 views.setTextViewText(R.id.widget_route_meta, meta.ifBlank { datePart })
 
-                // Render crisp mini Aztec bitmap from the stored BitMatrix
-                val aztecBmp = renderMatrixBitmap(primaryTicket, 220)
-                if (aztecBmp != null) {
-                    views.setImageViewBitmap(R.id.widget_aztec_image, aztecBmp)
+                val carrierLabel = Carrier.fromId(primaryTicket.carrierId).shortLabel
+                val shortDate = SlovakDateFormat.extractShortDayMonth(datePart)
+                val showDateInExtra = datePart.isNotBlank() && (shortDate.isBlank() || !countdown.contains(shortDate))
+                val extra = listOfNotNull(
+                    primaryTicket.seatNote.takeIf { it.isNotBlank() },
+                    carrierLabel.takeIf { it.isNotBlank() && (primaryTicket.carrierId != "zssk" || activeGroup == null) },
+                    datePart.takeIf { showDateInExtra }
+                ).joinToString(" • ")
+                if (extra.isNotBlank()) {
+                    views.setTextViewText(R.id.widget_ticket_extra, extra)
+                    views.setViewVisibility(R.id.widget_ticket_extra, View.VISIBLE)
+                } else {
+                    views.setViewVisibility(R.id.widget_ticket_extra, View.GONE)
                 }
+
+                views.setViewVisibility(
+                    R.id.widget_btn_code,
+                    if (primaryTicket.hasBarcode) View.VISIBLE else View.GONE
+                )
             } else {
                 views.setTextViewText(R.id.widget_dep_time, "--:--")
+                views.setViewVisibility(R.id.widget_arr_time, View.GONE)
                 views.setTextViewText(R.id.widget_countdown_pill, context.getString(R.string.app_name))
                 views.setTextViewText(R.id.widget_route_title, context.getString(R.string.widget_ticket_none_title))
                 views.setTextViewText(R.id.widget_route_meta, context.getString(R.string.widget_ticket_none_subtitle))
-                views.setImageViewResource(R.id.widget_aztec_image, R.drawable.ic_stat_cmeliak)
+                views.setViewVisibility(R.id.widget_ticket_extra, View.GONE)
+                views.setViewVisibility(R.id.widget_btn_code, View.GONE)
             }
 
             val openTicketPending = PendingIntent.getActivity(
@@ -154,8 +217,9 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            views.setOnClickPendingIntent(android.R.id.background, openTicketPending)
             views.setOnClickPendingIntent(R.id.widget_ticket_area, openTicketPending)
-            views.setOnClickPendingIntent(R.id.widget_aztec_box, openTicketPending)
+            views.setOnClickPendingIntent(R.id.widget_btn_code, openTicketPending)
 
             val startNowBarPending = PendingIntent.getBroadcast(
                 context,
@@ -211,29 +275,6 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                     SlovakDateFormat.extractShortDayMonth(dateFallback)
                 )
             }
-        }
-
-        private fun renderMatrixBitmap(ticket: StoredTicket, sizePx: Int): Bitmap? {
-            if (ticket.matrixSize <= 0 || ticket.matrixBitsBase64.isBlank()) return null
-            return runCatching {
-                val bits = ticket.decodeMatrix()
-                val n = ticket.matrixSize
-                val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-                val canvas = Canvas(bmp)
-                canvas.drawColor(Color.WHITE)
-                val paint = Paint().apply { color = Color.BLACK; isAntiAlias = false }
-                val cell = sizePx.toFloat() / n.toFloat()
-                for (y in 0 until n) {
-                    val row = y * n
-                    val top = y * cell
-                    for (x in 0 until n) {
-                        if (bits[row + x]) {
-                            canvas.drawRect(x * cell, top, (x + 1) * cell + 0.5f, top + cell + 0.5f, paint)
-                        }
-                    }
-                }
-                bmp
-            }.getOrNull()
         }
     }
 }

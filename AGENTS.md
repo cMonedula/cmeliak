@@ -4,7 +4,7 @@ Engineering instructions for coding agents working in `cmeliak` (`sk.cmeliak.app
 
 ## Project scope and data policy
 
-The app targets Android 10+ (`minSdk 29`, `compileSdk 36`, `targetSdk 36`) using Kotlin `2.2.21`, Android Gradle Plugin `8.13.2`, Gradle `8.14.9`, Java 17, Jetpack Compose BOM `2026.06.01`, Haze `1.7.2`, and ZXing `3.6.0`. Its resource filter ships `sk`, `cs`, and `en` locales (`app/build.gradle.kts`).
+The app targets Android 10+ (`minSdk 29`, `compileSdk 37.1`, `targetSdk 37`) using Kotlin `2.5.0`, Android Gradle Plugin `9.5.3` (built-in Kotlin), Gradle `9.9.4`, Java 17, Jetpack Compose BOM `2026.12.00`, Haze `2.3.0` (`haze` + `haze-blur`), ZXing `3.6.0`, and a Gradle Version Catalog (`gradle/libs.versions.toml`). Its resource filter ships `sk`, `cs`, and `en` locales (`app/build.gradle.kts`).
 
 Do not add unofficial or reverse-engineered API clients for ŽSR, ZSSK, České dráhy, RegioJet, or Leo Express. Production features read only public sources or local files provided by the user:
 
@@ -133,7 +133,7 @@ Three calculation rules apply to `CmeliakWrappedEngine` and `RailStatsSheet`:
 
 ## UI, localization, and writing rules
 
-`AppUiStyle` defines three styles in `Theme.kt`: `ONE_UI`, `MATERIAL_YOU`, and `MATERIAL_AMOLED`. One UI surfaces use Haze backdrop blur (`dev.chrisbanes.haze:haze:1.7.2`). Verify foreground/background contrast across both light and dark modes whenever editing cards, badges, gradients, or exported Wrapped posters.
+`AppUiStyle` defines three styles in `Theme.kt`: `ONE_UI`, `MATERIAL_YOU`, and `MATERIAL_AMOLED`. One UI surfaces use Haze 2 backdrop blur (`dev.chrisbanes.haze:haze:2.3.0` and `haze-blur:2.3.0`). Verify foreground/background contrast across both light and dark modes whenever editing cards, badges, gradients, or exported Wrapped posters.
 
 `MainActivity` declares `android:resizeableActivity="true"` and handles `orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density|fontScale|keyboard|keyboardHidden|navigation` via `configChanges` so window resizing and theme switches reflow without resetting state. Keep `locale` and `layoutDirection` out of `configChanges`, and keep active tab and modal flags in `rememberSaveable`.
 

@@ -78,9 +78,9 @@
     <string name="tile_archive_count">Archív (%1$d)</string>
     <string name="shortcut_next_ticket">Najbližší lístok</string>
 
-    <string name="widget_ticket_label">Čmeliak – Boarding Pass</string>
-    <string name="widget_route_label">Čmeliak – Obľúbená trasa</string>
-    <string name="widget_board_label">Čmeliak – Odchodová tabuľa</string>
+    <string name="widget_ticket_label">Boarding Pass</string>
+    <string name="widget_route_label">Obľúbená trasa</string>
+    <string name="widget_board_label">Odchodová tabuľa</string>
     <string name="widget_board_title_default">Odchody zo stanice</string>
     <string name="widget_board_title_station">Odchody • %1$s</string>
     <string name="widget_board_refresh_cd">Obnoviť odchody</string>
@@ -102,6 +102,26 @@
     <string name="widget_countdown_minutes">O %1$d min</string>
     <string name="widget_countdown_hours_minutes">O %1$d h %2$d min</string>
     <string name="widget_countdown_days_date">O %1$d d • %2$s</string>
+    <string name="widget_ticket_desc">Najbližší aktívny lístok, odpočítavanie do odchodu a rýchly prístup ku kódu na domovskej obrazovke.</string>
+    <string name="widget_route_desc">Najbližšie spoje na obľúbenej trase s prepínaním smeru.</string>
+    <string name="widget_board_desc">Aktuálne odchody vlakov z tvojej stanice.</string>
+    <string name="widget_preview_countdown">O 42 min</string>
+    <string name="widget_preview_ticket_meta">R 916 • 2. tr.</string>
+    <string name="widget_preview_board_title">Odchody • Žilina</string>
+    <string name="widget_ticket_open_code_cd">Otvoriť kód lístka</string>
+    <string name="widget_config_title">Nastavenia widgetu</string>
+    <string name="widget_config_bg_theme">Farba pozadia</string>
+    <string name="widget_config_theme_system">Podľa systému</string>
+    <string name="widget_config_theme_light">Svetlé</string>
+    <string name="widget_config_theme_dark">Tmavé</string>
+    <string name="widget_config_opacity">Nepriehľadnosť pozadia</string>
+    <string name="widget_config_opacity_hint" formatted="false">0 % = čistý blur • 100 % = plné pozadie podľa témy</string>
+    <string name="widget_config_route_section">Trasa widgetu</string>
+    <string name="widget_config_route_auto">Automaticky (prvá obľúbená trasa)</string>
+    <string name="widget_config_station_section">Stanica widgetu</string>
+    <string name="widget_config_station_auto">Automaticky (z obľúbenej trasy)</string>
+    <string name="widget_config_station_label">Stanica</string>
+    <string name="widget_config_favorites_quick">Z obľúbených</string>
 
     <!-- App Icons -->
     <string name="icon_cat_cmeliak">Čmeliak 770 / 771</string>
@@ -345,6 +365,8 @@
     <string name="banner_okuliarnik_754_mountain_station">Okuliarnik 754 pod letnými horami</string>
     <string name="banner_okuliarnik_753_stone_bridge">Okuliarnik 753 na kamennom moste</string>
     <string name="banner_zvolen_castle_812">Motorák 812 pod Zvolenským zámkom</string>
+    <string name="banner_okuliarnik_753_rural_branch">Okuliarnik 753 na vidieckej trati</string>
+    <string name="banner_vectron_white_city_station">Biely Vectron na mestskej stanici</string>
 
     <!-- ActiveTripService & Notifications -->
     <string name="notif_channel_live_name">Aktuálna jazda vlakom (Now Bar)</string>
@@ -398,7 +420,7 @@
     <!-- TripAlarmReceiver -->
     <string name="alarm_channel_name">Budík na výstup a pripomienky odchodu</string>
     <string name="alarm_channel_desc">Budíky pred vystúpením a upozornenia pred odchodom vlaku</string>
-    <string name="alarm_default_title">Čmeliak – Pripomienka</string>
+    <string name="alarm_default_title">Pripomienka</string>
     <string name="alarm_default_body">Blíži sa tvoj vlak.</string>
     <string name="alarm_train_fallback">Tvoj spoj</string>
     <string name="alarm_title_transfer_alight">Výstup na prestup: %1$s</string>
@@ -684,7 +706,7 @@
     <string name="settings_gtfs_cz_downloading">Sťahujem český železničný grafikon (iba vlaky)…</string>
     <string name="settings_gtfs_cz_off_fallback">Vypnuté • zapnutím sa stiahne železničný grafikon ČR</string>
     <string name="settings_gtfs_cz_update_title">Aktualizovať český grafikon</string>
-    <string name="settings_gtfs_cz_update_sub">Skontrolovať a pripraviť aktuálny/nový GVD ČR</string>
+    <string name="settings_gtfs_cz_update_sub">Skontrolovať a stiahnuť aktuálny alebo nový GVD ČR</string>
     <string name="settings_gtfs_cz_downloading_btn">Sťahujem český grafikon…</string>
     <string name="settings_gtfs_no_mobile_title">Neaktualizovať grafikony na dátach</string>
     <string name="settings_gtfs_no_mobile_sub">Grafikony sa samovoľne neaktualizujú na mobilných dátach; ručné tlačidlo Aktualizovať funguje vždy</string>
@@ -1163,6 +1185,28 @@
     <string name="alarms_target_arrival">Príchod do %1$s o %2$s • %3$d min vopred%4$s</string>
     <string name="alarms_target_departure">Odchod z %1$s o %2$s • %3$d min vopred%4$s</string>
     <string name="alarms_activates_at">Aktivuje sa: %1$s</string>
+    <string name="alarms_commuter_section_title">Pravidelné vlaky</string>
+    <string name="alarms_scheduled_section_title">Naplánované budíky</string>
+    <string name="alarms_commuter_add_btn">Pridať</string>
+    <string name="alarms_commuter_empty_desc">Pridaj pravidelný dochádzkový vlak pre sledovanie mimoriadností, opakované upozornenia pred odchodom a rýchle pripnutie do Now Bar.</string>
+    <plurals name="alarms_commuter_count_subtitle">
+        <item quantity="one">%1$d pravidelný vlak</item>
+        <item quantity="few">%1$d pravidelné vlaky</item>
+        <item quantity="other">%1$d pravidelných vlakov</item>
+    </plurals>
+    <string name="alarms_commuter_dialog_title">Pridať pravidelný vlak</string>
+    <string name="alarms_commuter_mode_route">Podľa trasy</string>
+    <string name="alarms_commuter_mode_code">Podľa vlaku</string>
+    <string name="alarms_commuter_from_label">Odkiaľ</string>
+    <string name="alarms_commuter_to_label">Kam</string>
+    <string name="alarms_commuter_code_label">Číslo alebo označenie vlaku</string>
+    <string name="alarms_commuter_code_hint">Napr. R 916 alebo 3307</string>
+    <string name="alarms_commuter_select_train">Vyber spoj</string>
+    <string name="alarms_commuter_select_segment">Úsek cesty</string>
+    <string name="alarms_commuter_no_direct_trains">Medzi týmito stanicami nebol nájdený žiadny priamy vlak.</string>
+    <string name="alarms_commuter_no_code_matches">V grafikone sa nenašiel žiadny zodpovedajúci vlak.</string>
+    <string name="alarms_commuter_add_gtfs_loading">Grafikon sa ešte načítava. Skús o chvíľu znova.</string>
+    <string name="alarms_commuter_add_confirm">Pridať vlak</string>
 
     <string name="station_action_navigate">Navigovať</string>
     <string name="station_action_departures">Odchody</string>
@@ -1214,7 +1258,7 @@
     <string name="stats_value_kg">%1$s kg</string>
     <string name="stats_top_station">Najčastejšia stanica</string>
     <string name="stats_top_train">Najčastejší vlak</string>
-    <string name="stats_map_title">Mapa tvojich trás po Slovensku</string>
+    <string name="stats_map_title">Mapa tvojich trás</string>
 
     <!-- Wave 4B: Route Itinerary & Alarm Config -->
     <string name="itin_class_ordinal">%1$s. trieda</string>
@@ -1317,8 +1361,6 @@
     <string name="itin_gps_km">%1$s km</string>
     <string name="itin_gps_m">%1$d m</string>
     <string name="itin_full_schedule_title">Rozpis cesty</string>
-    <string name="itin_watch_commuter_active_cd">Sledovaný pravidelný vlak</string>
-    <string name="itin_watch_commuter_add_cd">Pridať medzi pravidelné vlaky</string>
     <string name="itin_wheelchair_accessible">Bezbariérový</string>
     <string name="itin_border_point_tag">Hraničný bod SR</string>
     <string name="itin_beyond_border_tag">Za hranicami</string>

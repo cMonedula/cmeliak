@@ -59,11 +59,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import java.util.function.Consumer
 import kotlin.math.roundToInt
 
@@ -418,18 +419,20 @@ fun Modifier.oneUiGlass(
         .then(
             if (resolvedBlurEnabled && hazeState != null) {
                 val effectiveFillAlpha = fillAlphaOverride ?: fillAlpha
-                Modifier
-                    .hazeEffect(
-                        state = hazeState,
-                        style = HazeStyle(
-                            backgroundColor = scheme.background,
-                            tint = HazeTint(baseColor.copy(alpha = effectiveFillAlpha)),
-                            blurRadius = resolvedBlurRadius,
-                            noiseFactor = OneUiGlassTokens.NOISE_FACTOR
-                        )
-                    ) {
-                        this.blurEnabled = true
+                val blurStyle = remember(scheme.background, baseColor, effectiveFillAlpha, resolvedBlurRadius) {
+                    HazeBlurStyle {
+                        blurEnabled(true)
+                        backgroundColor(scheme.background)
+                        colorEffects(listOf(HazeColorEffect.tint(baseColor.copy(alpha = effectiveFillAlpha))))
+                        blurRadius(resolvedBlurRadius)
+                        noiseFactor(OneUiGlassTokens.NOISE_FACTOR)
                     }
+                }
+                Modifier
+                    .hazeBlur(
+                        input = HazeInput.Sources(state = hazeState),
+                        style = blurStyle
+                    )
                     .then(
                         if (isDark) {
                             Modifier.background(
@@ -509,21 +512,25 @@ fun OneUiProgressiveEdgeBlur(
         modifier = modifier
             .then(
                 if (blurEnabled && hazeState != null) {
-                    Modifier.hazeEffect(
-                        state = hazeState,
-                        style = HazeStyle(
-                            backgroundColor = canvasColor,
-                            tint = HazeTint(canvasColor.copy(alpha = edgeTintAlpha)),
-                            blurRadius = edgeBlurRadius,
-                            noiseFactor = 0f
-                        )
-                    ) {
-                        this.blurEnabled = true
-                        progressive = HazeProgressive.verticalGradient(
-                            startIntensity = if (isTop) 1f else 0f,
-                            endIntensity = if (isTop) 0f else 1f
-                        )
+                    val edgeBlurStyle = remember(canvasColor, edgeTintAlpha, edgeBlurRadius, isTop) {
+                        HazeBlurStyle {
+                            blurEnabled(true)
+                            backgroundColor(canvasColor)
+                            colorEffects(listOf(HazeColorEffect.tint(canvasColor.copy(alpha = edgeTintAlpha))))
+                            blurRadius(edgeBlurRadius)
+                            noiseFactor(0f)
+                            progressive(
+                                HazeProgressive.verticalGradient(
+                                    startIntensity = if (isTop) 1f else 0f,
+                                    endIntensity = if (isTop) 0f else 1f
+                                )
+                            )
+                        }
                     }
+                    Modifier.hazeBlur(
+                        input = HazeInput.Sources(state = hazeState),
+                        style = edgeBlurStyle
+                    )
                 } else {
                     Modifier
                 }

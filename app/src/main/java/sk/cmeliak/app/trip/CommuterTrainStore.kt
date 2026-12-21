@@ -8,6 +8,7 @@ import sk.cmeliak.app.gtfs.GtfsGraph
 import sk.cmeliak.app.gtfs.Journey
 import sk.cmeliak.app.gtfs.JourneyLeg
 import sk.cmeliak.app.gtfs.StationNameMatcher
+import sk.cmeliak.app.gtfs.formatGtfsTime
 import sk.cmeliak.app.gtfs.normalizeSk
 import java.io.File
 import java.time.Instant
@@ -70,6 +71,18 @@ data class NextCommuterTrigger(
     val triggerAtMillis: Long,
     val targetDepartureMillis: Long,
     val date: LocalDate
+)
+
+data class CommuterTrainCandidate(
+    val tripIndex: Int,
+    val trainCode: String,
+    val fromStopName: String,
+    val toStopName: String,
+    val depSec: Int,
+    val arrSec: Int,
+    val daysMask: Int,
+    val stopNames: List<String> = emptyList(),
+    val stopDepSecs: List<Int> = emptyList()
 )
 
 object CommuterTrainHelper {
@@ -211,6 +224,124 @@ object CommuterTrainHelper {
             )
         )
     }
+
+    fun findDirectTrainsBetween(
+        graph: GtfsGraph,
+        fromStopIndex: Int,
+        toStopIndex: Int,
+        limit: Int = 40
+    ): List<CommuterTrainCandidate> {
+        if (fromStopIndex == toStopIndex) return emptyList()
+        if (fromStopIndex !in graph.tripsByStop.indices || toStopIndex !in graph.tripsByStop.indices) {
+            return emptyList()
+        }
+        val byKey = LinkedHashMap<Pair<String, Int>, CommuterTrainCandidate>()
+        for (tripIdx in graph.tripsByStop[fromStopIndex]) {
+            val entries = graph.tripStops.getOrNull(tripIdx) ?: continue
+            var boardIdx = -1
+            var alightIdx = -1
+            for (i in entries.indices) {
+                val sIdx = entries[i].stopIndex
+                if (boardIdx < 0) {
+                    if (sIdx == fromStopIndex) boardIdx = i
+                } else if (sIdx == toStopIndex) {
+                    alightIdx = i
+                    break
+                }
+            }
+            if (boardIdx < 0 || alightIdx <= boardIdx) continue
+            val trip = graph.trips[tripIdx]
+            val trainCode = trip.route.shortName.trim().ifBlank { trip.shortName.trim() }
+            if (trainCode.isBlank()) continue
+            val depSec = entries[boardIdx].departureSec
+            val arrSec = entries[alightIdx].arrivalSec
+            val calDaysMask = graph.calendars[trip.serviceId]?.daysMask
+                ?.takeIf { it in 1..ALL_DAYS_MASK }
+                ?: WEEKDAYS_MASK
+            val key = trainCode.uppercase() to (depSec / 60)
+            val existing = byKey[key]
+            if (existing != null) {
+                byKey[key] = existing.copy(daysMask = (existing.daysMask or calDaysMask) and ALL_DAYS_MASK)
+            } else {
+                byKey[key] = CommuterTrainCandidate(
+                    tripIndex = tripIdx,
+                    trainCode = trainCode,
+                    fromStopName = graph.stops[fromStopIndex].name,
+                    toStopName = graph.stops[toStopIndex].name,
+                    depSec = depSec,
+                    arrSec = arrSec,
+                    daysMask = calDaysMask
+                )
+            }
+        }
+        return byKey.values
+            .sortedWith(compareBy({ it.depSec }, { it.trainCode }))
+            .take(limit)
+    }
+
+    fun searchTrainsByCode(
+        graph: GtfsGraph,
+        query: String,
+        limit: Int = 20
+    ): List<CommuterTrainCandidate> {
+        val clean = query.trim()
+        if (clean.length < 2) return emptyList()
+        val qLower = clean.lowercase()
+        val qDigits = clean.filter { it.isDigit() }
+        data class RankedCandidate(val rank: Int, val candidate: CommuterTrainCandidate)
+        val byKey = LinkedHashMap<Triple<String, Int, Int>, RankedCandidate>()
+        for (tripIdx in graph.trips.indices) {
+            val entries = graph.tripStops.getOrNull(tripIdx) ?: continue
+            if (entries.size < 2) continue
+            val trip = graph.trips[tripIdx]
+            val trainCode = trip.route.shortName.trim().ifBlank { trip.shortName.trim() }
+            if (trainCode.isBlank()) continue
+            val codeLower = trainCode.lowercase()
+            val snLower = trip.shortName.trim().lowercase()
+            val rank = when {
+                codeLower == qLower || snLower == qLower -> 0
+                codeLower.startsWith(qLower) || (qDigits.isNotEmpty() && snLower == qDigits) -> 1
+                codeLower.contains(qLower) || (qDigits.length >= 2 && snLower.startsWith(qDigits)) -> 2
+                else -> continue
+            }
+            val first = entries.first()
+            val last = entries.last()
+            val calDaysMask = graph.calendars[trip.serviceId]?.daysMask
+                ?.takeIf { it in 1..ALL_DAYS_MASK }
+                ?: WEEKDAYS_MASK
+            val key = Triple(trainCode.uppercase(), first.stopIndex, first.departureSec / 60)
+            val existing = byKey[key]
+            if (existing != null) {
+                val mergedMask = (existing.candidate.daysMask or calDaysMask) and ALL_DAYS_MASK
+                val bestRank = minOf(existing.rank, rank)
+                byKey[key] = existing.copy(
+                    rank = bestRank,
+                    candidate = existing.candidate.copy(daysMask = mergedMask)
+                )
+            } else {
+                byKey[key] = RankedCandidate(
+                    rank = rank,
+                    candidate = CommuterTrainCandidate(
+                        tripIndex = tripIdx,
+                        trainCode = trainCode,
+                        fromStopName = graph.stops[first.stopIndex].name,
+                        toStopName = graph.stops[last.stopIndex].name,
+                        depSec = first.departureSec,
+                        arrSec = last.arrivalSec,
+                        daysMask = calDaysMask,
+                        stopNames = entries.map { graph.stops[it.stopIndex].name },
+                        stopDepSecs = entries.map { it.departureSec }
+                    )
+                )
+            }
+        }
+        return byKey.values
+            .sortedWith(compareBy({ it.rank }, { it.candidate.depSec }, { it.candidate.trainCode }))
+            .take(limit)
+            .map { it.candidate }
+    }
+
+    fun formatCandidateDepTime(depSec: Int): String = formatGtfsTime(depSec)
 }
 
 class CommuterTrainStore(private val appContext: Context) {
@@ -226,7 +357,9 @@ class CommuterTrainStore(private val appContext: Context) {
         fromStopName: String,
         toStopName: String,
         daysMask: Int = CommuterTrainHelper.WEEKDAYS_MASK,
-        depTimeHint: String = ""
+        depTimeHint: String = "",
+        reminderLeadMinutes: Int? = null,
+        overrideSchedule: Boolean = false
     ): List<CommuterTrainSubscription> = synchronized(ioLock) {
         val cleanTrain = trainCode.trim().take(24)
         val cleanFrom = fromStopName.trim().take(60)
@@ -240,14 +373,23 @@ class CommuterTrainStore(private val appContext: Context) {
                 normalizeSk(it.toStopName) == normalizeSk(cleanTo)
         }
         val existing = if (existingIdx >= 0) current[existingIdx] else null
+        val useIncomingSchedule = existing == null || overrideSchedule
         val item = CommuterTrainSubscription(
             id = existing?.id ?: UUID.randomUUID().toString(),
             trainCode = cleanTrain,
             fromStopName = cleanFrom,
             toStopName = cleanTo,
-            daysMask = existing?.daysMask ?: daysMask.coerceIn(1, CommuterTrainHelper.ALL_DAYS_MASK),
+            daysMask = if (useIncomingSchedule) {
+                daysMask.coerceIn(1, CommuterTrainHelper.ALL_DAYS_MASK)
+            } else {
+                existing.daysMask
+            },
             depTimeHint = depTimeHint.trim().take(10).ifBlank { existing?.depTimeHint.orEmpty() },
-            reminderLeadMinutes = existing?.reminderLeadMinutes,
+            reminderLeadMinutes = if (useIncomingSchedule) {
+                reminderLeadMinutes?.coerceIn(5, 120)
+            } else {
+                existing.reminderLeadMinutes
+            },
             createdAtMillis = existing?.createdAtMillis ?: System.currentTimeMillis()
         )
         if (existingIdx >= 0) current.removeAt(existingIdx)

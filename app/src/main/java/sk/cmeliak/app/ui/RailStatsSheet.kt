@@ -72,17 +72,23 @@ fun RailStatsSheet(
     val activeWrappedPeriod = remember { WrappedPeriod.activeWrappedPeriod() }
     val currentTimetable = remember { WrappedPeriod.currentTimetable() }
     var selectedScope by remember { mutableStateOf(RailStatsScope.ALL_RECORDED) }
-    val activeFilterPeriod = if (selectedScope == RailStatsScope.CURRENT_TIMETABLE) currentTimetable else null
-    val statsState by produceState<ComputedRailStats?>(initialValue = null, tickets, graph, activeFilterPeriod) {
+    val statsPairState by produceState<Pair<ComputedRailStats, ComputedRailStats>?>(
+        initialValue = null,
+        tickets,
+        graph,
+        currentTimetable
+    ) {
         value = withContext(Dispatchers.Default) {
-            computeRailStats(tickets = tickets, graph = graph, period = activeFilterPeriod)
+            val all = computeRailStats(tickets = tickets, graph = graph, period = null)
+            val current = computeRailStats(tickets = tickets, graph = graph, period = currentTimetable)
+            all to current
         }
     }
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
 
     OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
-        val stats = statsState
-        if (stats == null) {
+        val statsPair = statsPairState
+        if (statsPair == null) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -93,6 +99,12 @@ fun RailStatsSheet(
                 CircularProgressIndicator()
             }
         } else {
+            val allStats = statsPair.first
+            val stats = if (selectedScope == RailStatsScope.CURRENT_TIMETABLE) {
+                statsPair.second
+            } else {
+                statsPair.first
+            }
             Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -206,7 +218,7 @@ fun RailStatsSheet(
                         icon = Icons.Default.Route,
                         label = distanceLabel,
                         valueText = kmText,
-                        fraction = if (stats.totalKm <= 0) 0f else (stats.totalKm / 1000f).coerceIn(0.08f, 1f),
+                        fraction = computeMetricBarFraction(stats.totalKm.toDouble(), allStats.totalKm.toDouble()),
                         accentStart = Color(0xFF0E7490),
                         accentEnd = Color(0xFF1D4ED8)
                     )
@@ -214,7 +226,7 @@ fun RailStatsSheet(
                         icon = Icons.Default.ConfirmationNumber,
                         label = ticketsLabel,
                         valueText = "${stats.totalTickets}",
-                        fraction = if (stats.totalTickets <= 0) 0f else (stats.totalTickets / 30f).coerceIn(0.08f, 1f),
+                        fraction = computeMetricBarFraction(stats.totalTickets.toDouble(), allStats.totalTickets.toDouble()),
                         accentStart = Color(0xFF1D4ED8),
                         accentEnd = Color(0xFF4F46E5)
                     )
@@ -222,7 +234,7 @@ fun RailStatsSheet(
                         icon = Icons.Default.Eco,
                         label = stringResource(R.string.stats_label_co2_saved),
                         valueText = co2Text,
-                        fraction = if (stats.co2SavedKg <= 0.0) 0f else (stats.co2SavedKg.toFloat() / 150f).coerceIn(0.08f, 1f),
+                        fraction = computeMetricBarFraction(stats.co2SavedKg, allStats.co2SavedKg),
                         accentStart = Color(0xFF15803D),
                         accentEnd = Color(0xFF0F766E)
                     )
@@ -562,4 +574,9 @@ internal fun computeRailStats(
         topTrain = trainCounts.maxByOrNull { it.value }?.key,
         routePolylines = polylines
     )
+}
+
+internal fun computeMetricBarFraction(currentValue: Double, allTimeValue: Double): Float {
+    if (currentValue <= 0.0 || allTimeValue <= 0.0) return 0f
+    return (currentValue / allTimeValue).toFloat().coerceIn(0f, 1f)
 }

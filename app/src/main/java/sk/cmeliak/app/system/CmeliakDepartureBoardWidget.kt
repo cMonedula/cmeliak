@@ -24,6 +24,10 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
         for (id in appWidgetIds) updateWidget(context, appWidgetManager, id)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        WidgetConfigStore.delete(context, appWidgetIds)
+    }
+
     companion object {
         const val ACTION_REFRESH = "sk.cmeliak.app.BOARD_WIDGET_REFRESH"
 
@@ -33,24 +37,52 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
             for (id in ids) updateWidget(context, mgr, id)
         }
 
-        private fun updateWidget(context: Context, mgr: AppWidgetManager, widgetId: Int) {
+        internal fun updateWidget(context: Context, mgr: AppWidgetManager, widgetId: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_cmeliak_board)
-            WidgetThemeApplier.apply(
+            val style = AppUiStyle.load(context)
+            val config = WidgetThemeApplier.apply(
                 context = context,
                 views = views,
-                rootId = R.id.widget_board_root,
-                pillIds = intArrayOf(R.id.widget_board_refresh)
+                appWidgetId = widgetId,
+                rootId = android.R.id.background,
+                pillIds = intArrayOf(R.id.widget_board_refresh),
+                textPrimaryIds = intArrayOf(
+                    R.id.widget_board_title,
+                    R.id.widget_board_row1_route
+                ),
+                textSecondaryIds = intArrayOf(
+                    R.id.widget_board_updated,
+                    R.id.widget_board_row2_route,
+                    R.id.widget_board_row3_route,
+                    R.id.widget_board_row4_route,
+                    R.id.widget_board_row5_route,
+                    R.id.widget_board_row2_time,
+                    R.id.widget_board_row3_time,
+                    R.id.widget_board_row4_time,
+                    R.id.widget_board_row5_time
+                ),
+                accentTextIds = if (style == AppUiStyle.ONE_UI) {
+                    intArrayOf(R.id.widget_board_row1_time)
+                } else {
+                    intArrayOf(R.id.widget_board_row1_time, R.id.widget_board_refresh)
+                },
+                dividerIds = intArrayOf(R.id.widget_board_divider)
             )
-            if (AppUiStyle.load(context) == AppUiStyle.ONE_UI) {
+            if (style == AppUiStyle.ONE_UI) {
                 views.setInt(R.id.widget_board_refresh, "setBackgroundResource", R.drawable.widget_accent_circle_oneui)
                 views.setTextColor(R.id.widget_board_refresh, Color.WHITE)
             } else {
                 views.setTextColor(R.id.widget_board_refresh, context.getColor(R.color.widget_accent))
             }
+            val nowSec = LocalTime.now().toSecondOfDay()
+            views.setTextViewText(R.id.widget_board_updated, formatGtfsTime(nowSec))
+
             runCatching {
                 val (graph, router) = runBlocking { GtfsRepository(context.applicationContext).ensureLoaded() }
+                val customStop = config.customStationName.takeIf { it.isNotBlank() }?.let { graph.findBestStop(it) }
                 val favs = FavoriteRoutesStore(context.applicationContext).load(graph)
-                val stop = favs.firstOrNull()?.first
+                val stop = customStop
+                    ?: favs.firstOrNull()?.first
                     ?: graph.stops.firstOrNull { it.name.equals("Bratislava hl.st.", ignoreCase = true) }
                     ?: graph.stops.firstOrNull()
 
@@ -59,22 +91,24 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
                     val deps = router.getStationDepartures(
                         stopIndex = stop.index,
                         date = LocalDate.now(),
-                        fromSec = LocalTime.now().toSecondOfDay(),
-                        limit = 4
+                        fromSec = nowSec,
+                        limit = 5
                     )
                     val routeIds = intArrayOf(
                         R.id.widget_board_row1_route,
                         R.id.widget_board_row2_route,
                         R.id.widget_board_row3_route,
-                        R.id.widget_board_row4_route
+                        R.id.widget_board_row4_route,
+                        R.id.widget_board_row5_route
                     )
                     val timeIds = intArrayOf(
                         R.id.widget_board_row1_time,
                         R.id.widget_board_row2_time,
                         R.id.widget_board_row3_time,
-                        R.id.widget_board_row4_time
+                        R.id.widget_board_row4_time,
+                        R.id.widget_board_row5_time
                     )
-                    for (i in 0..3) {
+                    for (i in 0..4) {
                         val dep = deps.getOrNull(i)
                         if (dep != null) {
                             val train = dep.combinedTrainLabel ?: dep.trip.route.shortName.ifBlank { dep.trip.shortName }
@@ -104,7 +138,7 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            views.setOnClickPendingIntent(R.id.widget_board_root, openApp)
+            views.setOnClickPendingIntent(android.R.id.background, openApp)
 
             mgr.updateAppWidget(widgetId, views)
         }

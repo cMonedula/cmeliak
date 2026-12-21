@@ -1,5 +1,6 @@
 package sk.cmeliak.app.system
 
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -23,7 +24,11 @@ class CmeliakWidgetActionReceiver : BroadcastReceiver() {
                         CmeliakTicketWidget.startNowBarFromWidget(appContext)
                     }
                     CmeliakFavoriteRouteWidget.ACTION_SWAP -> {
-                        CmeliakFavoriteRouteWidget.toggleReversedAndRefresh(appContext)
+                        val widgetId = intent.getIntExtra(
+                            AppWidgetManager.EXTRA_APPWIDGET_ID,
+                            AppWidgetManager.INVALID_APPWIDGET_ID
+                        )
+                        CmeliakFavoriteRouteWidget.toggleReversedAndRefresh(appContext, widgetId)
                     }
                     CmeliakFavoriteRouteWidget.ACTION_REFRESH -> {
                         CmeliakFavoriteRouteWidget.refreshAll(appContext)
