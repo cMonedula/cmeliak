@@ -21,6 +21,14 @@ object StationNameMatcher {
     private val HL_ST_REGEX = Regex("""\bhl\.\s*st\.?""")
     private val HL_N_REGEX = Regex("""\bhl\.\s*n\.?""")
     private val OS_ST_REGEX = Regex("""\b(?:osob|os)\.\s*st\.?""")
+    private val NAKL_ST_REGEX = Regex("""\b(?:nakl\.?\s*st\.?|nakladna\s+stanica)""")
+    private val ZAST_REGEX = Regex("""\bzastavka\b""")
+    private val PREDM_REGEX = Regex("""\bpredmestie\b""")
+    private val NAD_REGEX = Regex("""\bnad\s+""")
+    private val POD_REGEX = Regex("""\bpod\s+""")
+    private val NOVA_VES_REGEX = Regex("""\bnova\s+ves\b""")
+    private val DASH_NOVE_MESTO_REGEX = Regex("""-nove\s+mesto\b""")
+    private val DOT_SPACE_REGEX = Regex("""\.\s+""")
     private val PAREN_REGEX = Regex("""\s*\([^)]*\)""")
 
     private val BORDER_MARKER_SUFFIXES = listOf(
@@ -168,6 +176,14 @@ object StationNameMatcher {
         s = HL_ST_REGEX.replace(s, "hl.st.")
         s = HL_N_REGEX.replace(s, "hl.n.")
         s = OS_ST_REGEX.replace(s, "os.st.")
+        s = NAKL_ST_REGEX.replace(s, "nakl.st.")
+        s = ZAST_REGEX.replace(s, "zast.")
+        s = PREDM_REGEX.replace(s, "predm.")
+        s = NAD_REGEX.replace(s, "n.")
+        s = POD_REGEX.replace(s, "p.")
+        s = NOVA_VES_REGEX.replace(s, "n.ves")
+        s = DASH_NOVE_MESTO_REGEX.replace(s, "-n.mesto")
+        s = DOT_SPACE_REGEX.replace(s, ".")
         for (suffix in BORDER_MARKER_SUFFIXES) {
             val trimmedSuffix = suffix.trim()
             if (s.endsWith(" $trimmedSuffix")) {

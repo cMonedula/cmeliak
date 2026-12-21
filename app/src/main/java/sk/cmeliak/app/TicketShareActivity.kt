@@ -9,6 +9,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import sk.cmeliak.app.security.SecurityValidators
 import sk.cmeliak.app.system.AppIconManager
+import sk.cmeliak.app.tickets.HistoricTrainJsonParser
 
 /**
  * Extracts all shared/opened ticket URIs from VIEW, SEND, SEND_MULTIPLE, or forwarded
@@ -73,6 +74,31 @@ fun extractIncomingTicketUris(intent: Intent?, appPackageName: String? = null): 
     }
 }
 
+private const val MAX_SHARED_JSON_TEXT_LENGTH = 2_000_000
+
+/**
+ * Extracts raw historic-train JSON text shared via `EXTRA_TEXT` (or forwarded via
+ * [TicketShareActivity.EXTRA_SHARED_JSON_TEXT]). Returns `null` for normal notes or URLs.
+ */
+fun extractIncomingHistoricJsonText(intent: Intent?): String? {
+    if (intent == null) return null
+    val raw: String? = when (intent.action) {
+        TicketShareActivity.ACTION_IMPORT_SHARED_TICKETS ->
+            intent.getStringExtra(TicketShareActivity.EXTRA_SHARED_JSON_TEXT)
+        Intent.ACTION_SEND ->
+            intent.getStringExtra(Intent.EXTRA_TEXT)
+                ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+        else -> null
+    }
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isBlank() || trimmed.length > MAX_SHARED_JSON_TEXT_LENGTH) return null
+    return if (HistoricTrainJsonParser.isHistoricTrainJsonBytes(trimmed.toByteArray(Charsets.UTF_8))) {
+        trimmed
+    } else {
+        null
+    }
+}
+
 /**
  * Translucent trampoline that catches external SEND / VIEW share intents in a neutral task,
  * forwards temporary URI read permissions into the existing singleTask MainActivity (via its
@@ -97,6 +123,12 @@ class TicketShareActivity : ComponentActivity() {
                 clipData.addItem(ClipData.Item(uris[i]))
             }
             forwardIntent.clipData = clipData
+        } else {
+            val sharedJson = extractIncomingHistoricJsonText(intent)
+            if (sharedJson != null) {
+                forwardIntent.action = ACTION_IMPORT_SHARED_TICKETS
+                forwardIntent.putExtra(EXTRA_SHARED_JSON_TEXT, sharedJson)
+            }
         }
 
         val started = runCatching {
@@ -120,5 +152,6 @@ class TicketShareActivity : ComponentActivity() {
     companion object {
         const val ACTION_IMPORT_SHARED_TICKETS = "sk.cmeliak.app.ACTION_IMPORT_SHARED_TICKETS"
         const val EXTRA_SHARED_URIS = "sk.cmeliak.app.EXTRA_SHARED_URIS"
+        const val EXTRA_SHARED_JSON_TEXT = "sk.cmeliak.app.EXTRA_SHARED_JSON_TEXT"
     }
 }

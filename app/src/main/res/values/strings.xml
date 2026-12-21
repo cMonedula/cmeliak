@@ -334,6 +334,8 @@
     <string name="banner_vectron_switches_aerial">Vectron crossing station switches</string>
     <string name="banner_vectron_peach_sunset">Vectron at sunset beside the platform</string>
     <string name="banner_okuliarnik_754_mountain_station">Class 754 Okuliarnik under summer mountains</string>
+    <string name="banner_okuliarnik_753_stone_bridge">Class 753 Okuliarnik on a stone bridge</string>
+    <string name="banner_zvolen_castle_812">Railbus 812 below Zvolen Castle</string>
 
     <!-- ActiveTripService & Notifications -->
     <string name="notif_channel_live_name">Active train journey (Now Bar)</string>
@@ -714,6 +716,21 @@
     <string name="settings_carrier_link_title">Carrier app shortcut in notification</string>
     <string name="settings_carrier_link_sub_short">Shortcut to ZSSK, RegioJet or ČD in the live notification</string>
     <string name="settings_carrier_link_sub_long">Shows a button in the live notification to open the carrier app (ZSSK, RegioJet, ČD…).</string>
+    <string name="settings_nowbar_accent_title">Live notification accent</string>
+    <string name="settings_nowbar_accent_sub">Accent color in Now Bar (route segment colors stay carrier-based).</string>
+    <string name="nowbar_accent_system_primary">System (primary)</string>
+    <string name="nowbar_accent_system_secondary">System (secondary)</string>
+    <string name="nowbar_accent_carrier">By carrier</string>
+    <string name="nowbar_accent_cmeliak">Čmeliak</string>
+    <string name="nowbar_swatch_green">Green</string>
+    <string name="nowbar_swatch_red">Red</string>
+    <string name="nowbar_swatch_cream">Cream</string>
+    <string name="nowbar_swatch_yellow">Yellow</string>
+    <string name="nowbar_swatch_steel">Steel</string>
+    <string name="nowbar_swatch_ice_blue">Ice blue</string>
+    <string name="nowbar_swatch_forest">Forest</string>
+    <string name="nowbar_swatch_amber">Amber</string>
+    <string name="nowbar_swatch_mint">Mint</string>
     <string name="settings_gps_thresholds_header">GPS notification thresholds</string>
     <string name="settings_gps_min_confidence">Minimum confidence: %1$d %%</string>
     <string name="settings_gps_min_delay">Minimum delay to notify: %1$d min</string>
@@ -750,6 +767,32 @@
     <string name="settings_disclaimer">Čmeliak is an independent app and is not an official product of ŽSR, ZSSK or any other carrier.</string>
     <string name="cd_selected_icon">Selected icon</string>
     <string name="settings_icon_change_hint">Your home screen may refresh briefly when changing the icon.</string>
+    <string name="settings_hub_title">Settings</string>
+    <string name="cd_settings_back">Back to settings categories</string>
+    <string name="settings_cat_appearance_title">Appearance and interface</string>
+    <string name="settings_cat_live_title">Live journey and Now Bar</string>
+    <string name="settings_cat_live_sub_attention">Permissions or battery need attention</string>
+    <string name="settings_cat_live_sub_active">Now Bar is active</string>
+    <string name="settings_cat_live_sub_ok">Now Bar, alarms and GPS delay detection</string>
+    <string name="settings_live_basic_header">Now Bar and display</string>
+    <string name="settings_live_reliability_header">Permissions and reliability</string>
+    <string name="settings_live_gps_advanced_title">Advanced GPS delay settings</string>
+    <string name="settings_live_gps_advanced_sub_on">Enabled • %1$d%% confidence • from +%2$d min</string>
+    <string name="settings_live_gps_advanced_sub_off">Off • tap to expand options</string>
+    <string name="settings_cat_data_title">Timetables, closures and backup</string>
+    <string name="settings_cat_data_feeds_sk_cz">ŽSR + CZ</string>
+    <string name="settings_cat_data_feeds_sk">ŽSR</string>
+    <string name="settings_timetables_header">Timetables</string>
+    <string name="settings_disruptions_calendar_header">Disruptions and calendar</string>
+    <string name="settings_backup_header">Backup</string>
+    <string name="settings_cat_zssk_title">ZSSK e-shop and tickets</string>
+    <string name="settings_cat_zssk_sub_signed_in">Account saved • %1$s</string>
+    <string name="settings_cat_zssk_sub_guest">Purchase defaults • %1$s</string>
+    <string name="settings_cat_stats_title">Statistics and Wrapped</string>
+    <string name="settings_cat_stats_sub_on">Personal statistics enabled</string>
+    <string name="settings_cat_stats_sub_off">Personal statistics disabled</string>
+    <string name="settings_cat_about_title">About and licenses</string>
+    <string name="settings_cat_about_sub">Data sources and open-source libraries</string>
 
     <!-- SearchScreen -->
     <string name="search_from_label">From</string>
@@ -1431,6 +1474,9 @@
     <string name="wrapped_personal_dep_alerts">Departure reminders</string>
     <string name="wrapped_personal_missed_conn">At-risk transfers detected</string>
     <string name="wrapped_personal_clear">Clear personal stats</string>
+    <string name="settings_personal_stats_view_title">View recorded stats</string>
+    <string name="settings_personal_stats_view_sub">Overview of delays, arrival punctuality, and alarms</string>
+    <string name="settings_personal_stats_sheet_title">Personal stats</string>
 
     <string name="wrapped_poster_on_time_pill">On time: %1$d%%</string>
     <string name="wrapped_poster_delays_pill">Delays: %1$s</string>
@@ -1479,4 +1525,6 @@
     <string name="wrapped_exporter_on_time_badge">ON TIME %1$d%%</string>
     <string name="wrapped_exporter_arrival_delays">Arrival delays: %1$s</string>
     <string name="wrapped_exporter_delay_record_suffix">" (record +%1$d min)"</string>
+    <string name="ticket_no_barcode_title">Historic train record</string>
+    <string name="ticket_no_barcode_subtitle">No electronic barcode • used for route tracking, map, and stats</string>
 </resources>

@@ -27,6 +27,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +59,8 @@ import sk.cmeliak.app.gtfs.Journey
 import sk.cmeliak.app.gtfs.JourneyLeg
 import sk.cmeliak.app.gtfs.formatGtfsTime
 import sk.cmeliak.app.gtfs.parseGtfsTimeToSec
+import sk.cmeliak.app.system.AppIconManager
+import sk.cmeliak.app.system.AppIconOption
 import sk.cmeliak.app.tickets.ResolvedTripGroup
 import sk.cmeliak.app.tickets.RouteOverrideEngine
 import sk.cmeliak.app.tickets.RouteOverrideStore
@@ -67,10 +70,105 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+enum class NowBarAccentMode(val id: String, @StringRes val labelRes: Int) {
+    SYSTEM_PRIMARY("system_primary", R.string.nowbar_accent_system_primary),
+    SYSTEM_SECONDARY("system_secondary", R.string.nowbar_accent_system_secondary),
+    CARRIER("carrier", R.string.nowbar_accent_carrier),
+    CMELIAK_ICON("cmeliak_icon", R.string.nowbar_accent_cmeliak);
+
+    companion object {
+        fun fromId(id: String?): NowBarAccentMode =
+            entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) } ?: SYSTEM_PRIMARY
+    }
+}
+
+data class NowBarAccentSwatch(
+    @StringRes val labelRes: Int,
+    val colorInt: Int
+)
+
+object NowBarAccentPalette {
+    private const val FALLBACK_SYSTEM_PRIMARY = 0xFF0381FE.toInt()
+    private const val FALLBACK_SYSTEM_SECONDARY = 0xFF5B8A9C.toInt()
+
+    fun swatchesForIcon(icon: AppIconOption): List<NowBarAccentSwatch> = when (icon) {
+        AppIconOption.CMELIAK_770_CLASSIC -> listOf(
+            NowBarAccentSwatch(R.string.nowbar_swatch_green, 0xFF178E57.toInt()),
+            NowBarAccentSwatch(R.string.nowbar_swatch_red, 0xFFD8321E.toInt()),
+            NowBarAccentSwatch(R.string.nowbar_swatch_cream, 0xFFD4BE78.toInt())
+        )
+        AppIconOption.CMELIAK_770_INDUSTRIAL -> listOf(
+            NowBarAccentSwatch(R.string.nowbar_swatch_green, 0xFF178D55.toInt()),
+            NowBarAccentSwatch(R.string.nowbar_swatch_yellow, 0xFFE5B617.toInt()),
+            NowBarAccentSwatch(R.string.nowbar_swatch_steel, 0xFF4E5861.toInt())
+        )
+        AppIconOption.CMELIAK_771_SIDE -> listOf(
+            NowBarAccentSwatch(R.string.nowbar_swatch_green, 0xFF1A965B.toInt()),
+            NowBarAccentSwatch(R.string.nowbar_swatch_red, 0xFFD8321E.toInt()),
+            NowBarAccentSwatch(R.string.nowbar_swatch_cream, 0xFFD4BE78.toInt())
+        )
+        AppIconOption.CMELIAK_770_WINTER -> listOf(
+            NowBarAccentSwatch(R.string.nowbar_swatch_ice_blue, 0xFF5B9BB8.toInt()),
+            NowBarAccentSwatch(R.string.nowbar_swatch_red, 0xFFD8321E.toInt()),
+            NowBarAccentSwatch(R.string.nowbar_swatch_green, 0xFF178E57.toInt())
+        )
+        AppIconOption.LEGACY_CLASSIC -> listOf(
+            NowBarAccentSwatch(R.string.nowbar_swatch_forest, 0xFF2D6A4F.toInt()),
+            NowBarAccentSwatch(R.string.nowbar_swatch_amber, 0xFFFFB703.toInt()),
+            NowBarAccentSwatch(R.string.nowbar_swatch_mint, 0xFF40916C.toInt())
+        )
+    }
+
+    fun resolveColorInt(
+        mode: NowBarAccentMode,
+        swatchIndex: Int,
+        activeIcon: AppIconOption,
+        carrierColorInt: Int,
+        systemPrimaryColorInt: Int,
+        systemSecondaryColorInt: Int
+    ): Int = when (mode) {
+        NowBarAccentMode.SYSTEM_PRIMARY -> systemPrimaryColorInt
+        NowBarAccentMode.SYSTEM_SECONDARY -> systemSecondaryColorInt
+        NowBarAccentMode.CARRIER -> carrierColorInt
+        NowBarAccentMode.CMELIAK_ICON -> {
+            val swatches = swatchesForIcon(activeIcon)
+            swatches[swatchIndex.coerceIn(0, swatches.lastIndex)].colorInt
+        }
+    }
+
+    fun resolveForContext(context: Context, carrierColorInt: Int): Int {
+        val mode = LiveNotificationPrefs.getAccentMode(context)
+        val swatchIdx = LiveNotificationPrefs.getCmeliakSwatchIndex(context)
+        val activeIcon = AppIconManager.getActiveIcon(context)
+        val sysPrimary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { ContextCompat.getColor(context, android.R.color.system_accent1_500) }
+                .getOrDefault(FALLBACK_SYSTEM_PRIMARY)
+        } else {
+            FALLBACK_SYSTEM_PRIMARY
+        }
+        val sysSecondary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { ContextCompat.getColor(context, android.R.color.system_accent2_500) }
+                .getOrDefault(FALLBACK_SYSTEM_SECONDARY)
+        } else {
+            FALLBACK_SYSTEM_SECONDARY
+        }
+        return resolveColorInt(
+            mode = mode,
+            swatchIndex = swatchIdx,
+            activeIcon = activeIcon,
+            carrierColorInt = carrierColorInt,
+            systemPrimaryColorInt = sysPrimary,
+            systemSecondaryColorInt = sysSecondary
+        )
+    }
+}
+
 object LiveNotificationPrefs {
     private const val PREFS_NAME = "cmeliak_live_notif_prefs"
     private const val KEY_LOCKSCREEN_PUBLIC = "lockscreen_public"
     private const val KEY_SHOW_CARRIER_LINK = "show_carrier_link"
+    private const val KEY_ACCENT_MODE = "nowbar_accent_mode"
+    private const val KEY_CMELIAK_SWATCH_INDEX = "nowbar_cmeliak_swatch_index"
 
     fun isLockscreenPublic(context: Context): Boolean {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -93,6 +191,32 @@ object LiveNotificationPrefs {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_SHOW_CARRIER_LINK, enabled)
+            .apply()
+    }
+
+    fun getAccentMode(context: Context): NowBarAccentMode {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_ACCENT_MODE, null)
+        return NowBarAccentMode.fromId(raw)
+    }
+
+    fun setAccentMode(context: Context, mode: NowBarAccentMode) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_ACCENT_MODE, mode.id)
+            .apply()
+    }
+
+    fun getCmeliakSwatchIndex(context: Context): Int {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_CMELIAK_SWATCH_INDEX, 0)
+            .coerceAtLeast(0)
+    }
+
+    fun setCmeliakSwatchIndex(context: Context, index: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_CMELIAK_SWATCH_INDEX, index.coerceAtLeast(0))
             .apply()
     }
 }
@@ -316,7 +440,9 @@ class ActiveTripService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var tickerJob: Job? = null
     private var disruptionCheckJob: Job? = null
+    private var restoreJob: Job? = null
     private var activeSpec: LiveTripSpec? = null
+    private val recentDismissTimestamps = ArrayList<Long>()
     private val checkedStopKeys = HashSet<String>()
     private val retriedTunnelKeys = HashSet<String>()
     private val lastConfirmedAnchors = HashMap<Int, TrackAnchor>()
@@ -346,6 +472,8 @@ class ActiveTripService : Service() {
     override fun onDestroy() {
         tickerJob?.cancel()
         disruptionCheckJob?.cancel()
+        restoreJob?.cancel()
+        recentDismissTimestamps.clear()
         cancelGpsAlarm()
         cancelMilestoneAlarm()
         unregisterScreenWakeReceiver()
@@ -363,10 +491,17 @@ class ActiveTripService : Service() {
                 ACTION_STOP -> {
                 recoveredSpec?.let { spec ->
                     val now = System.currentTimeMillis()
-                    recordArrivedSegmentDelays(spec, LiveTripTimeline.resolve(spec, now), now)
+                    recordArrivedSegmentDelays(
+                        spec = spec,
+                        resolved = LiveTripTimeline.resolve(spec, now),
+                        nowMs = now,
+                        manualStop = true
+                    )
                 }
                 tickerJob?.cancel()
                 disruptionCheckJob?.cancel()
+                restoreJob?.cancel()
+                recentDismissTimestamps.clear()
                 cancelGpsAlarm()
                 cancelMilestoneAlarm()
                 unregisterScreenWakeReceiver()
@@ -494,6 +629,52 @@ class ActiveTripService : Service() {
                 }
                 return START_REDELIVER_INTENT
             }
+            ACTION_NOTIFICATION_DISMISSED -> {
+                val current = recoveredSpec ?: return START_NOT_STICKY
+                val now = System.currentTimeMillis()
+                val resolved = LiveTripTimeline.resolve(current, now)
+                val isExpired = now > resolved.tripEndMs + LiveTripTimeline.AUTO_STOP_AFTER_ARRIVAL_MS
+                if (isExpired) {
+                    finishExpiredTrip(now)
+                    return START_NOT_STICKY
+                }
+                val nm = getSystemService(NotificationManager::class.java)
+                val channelEnabled = nm?.getNotificationChannel(CHANNEL_ID)?.importance !=
+                    NotificationManager.IMPORTANCE_NONE
+                val notificationsEnabled = nm?.areNotificationsEnabled() == true && channelEnabled
+                val decision = evaluateSwipeRestore(
+                    recentDismissMs = recentDismissTimestamps,
+                    nowMs = now,
+                    isTripActive = activeSpec != null || recoveredSpec != null,
+                    isTripExpired = false,
+                    wasRecentlyStopped = wasRecentlyStopped(now),
+                    notificationsEnabled = notificationsEnabled
+                )
+                recentDismissTimestamps.clear()
+                recentDismissTimestamps.addAll(decision.prunedHistory)
+                if (!decision.shouldRestore) {
+                    return START_REDELIVER_INTENT
+                }
+                restoreJob?.cancel()
+                restoreJob = serviceScope.launch {
+                    delay(decision.delayMs)
+                    val specNow = activeSpec ?: return@launch
+                    val postNow = System.currentTimeMillis()
+                    if (wasRecentlyStopped(postNow)) return@launch
+                    val resolvedNow = LiveTripTimeline.resolve(specNow, postNow)
+                    if (postNow > resolvedNow.tripEndMs + LiveTripTimeline.AUTO_STOP_AFTER_ARRIVAL_MS) {
+                        finishExpiredTrip(postNow)
+                        return@launch
+                    }
+                    val rebuilt = buildRichNotification(specNow, postNow, silentRepost = true)
+                    if (isRunning) {
+                        getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, rebuilt)
+                    } else {
+                        startForegroundCompat(rebuilt)
+                    }
+                }
+                return START_REDELIVER_INTENT
+            }
         }
 
         val specJson = intent?.getStringExtra(EXTRA_SPEC_JSON)
@@ -520,6 +701,8 @@ class ActiveTripService : Service() {
 
         clearRecentStopMarker()
         disruptionCheckJob?.cancel()
+        restoreJob?.cancel()
+        recentDismissTimestamps.clear()
         _preAnnouncedDelayPrompt.value = null
         activeSpec = spec
         isRunning = true
@@ -585,6 +768,8 @@ class ActiveTripService : Service() {
             recordArrivedSegmentDelays(spec, LiveTripTimeline.resolve(spec, nowMs), nowMs)
         }
         tickerJob?.cancel()
+        restoreJob?.cancel()
+        recentDismissTimestamps.clear()
         cancelGpsAlarm()
         cancelMilestoneAlarm()
         unregisterScreenWakeReceiver()
@@ -1208,7 +1393,8 @@ class ActiveTripService : Service() {
     private fun recordArrivedSegmentDelays(
         spec: LiveTripSpec,
         resolved: ResolvedLiveTrip,
-        nowMs: Long
+        nowMs: Long,
+        manualStop: Boolean = false
     ) {
         if (spec.isDemo || !PersonalStatsStore.isEnabled(this)) return
         val firstTrainStart = spec.segments.firstOrNull { !it.isTransfer }?.startEpochMs
@@ -1221,8 +1407,8 @@ class ActiveTripService : Service() {
             trainLabels = spec.segments.filterNot { it.isTransfer }.map { it.trainLabel }
         )
         resolved.segments.forEachIndexed { idx, seg ->
-            if (!seg.isTransfer && nowMs >= seg.endEpochMs) {
-                val delayMin = (spec.segmentDelays[idx] ?: 0).coerceAtLeast(0)
+            val delayMin = (spec.segmentDelays[idx] ?: 0).coerceAtLeast(0)
+            if (shouldRecordSegmentArrival(seg, nowMs, delayMin, manualStop)) {
                 PersonalStatsStore.recordArrivalOutcome(
                     context = this,
                     legKey = "$baseKey:seg:$idx",
@@ -1233,7 +1419,11 @@ class ActiveTripService : Service() {
         }
     }
 
-    private fun buildRichNotification(spec: LiveTripSpec, nowMs: Long): Notification {
+    private fun buildRichNotification(
+        spec: LiveTripSpec,
+        nowMs: Long,
+        silentRepost: Boolean = false
+    ): Notification {
         val zone = ZoneId.of("Europe/Bratislava")
         val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
         val resolved = LiveTripTimeline.resolve(spec, nowMs)
@@ -1369,6 +1559,13 @@ class ActiveTripService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val dismissRestoreIntent = PendingIntent.getService(
+            this,
+            DISMISS_RESTORE_REQ_CODE,
+            Intent(this, ActiveTripService::class.java).apply { action = ACTION_NOTIFICATION_DISMISSED },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val openDokladPending = if (spec.ticketIds.isNotEmpty()) {
             PendingIntent.getActivity(
                 this,
@@ -1401,6 +1598,8 @@ class ActiveTripService : Service() {
             Notification.VISIBILITY_PRIVATE
         }
         val showCarrierLink = LiveNotificationPrefs.isShowCarrierLink(this)
+        val carrierAccentColor = activeCarrierSegment?.colorInt ?: COLOR_ZSSK
+        val resolvedAccentColor = NowBarAccentPalette.resolveForContext(this, carrierAccentColor)
 
         // Native Android 16/17 (API 36+) Promoted Ongoing / Live Update with brand-colored Segments, short-transfer Points & Čmeliak tracker
         if (Build.VERSION.SDK_INT >= 36) {
@@ -1424,17 +1623,24 @@ class ActiveTripService : Service() {
 
             val nb = Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_cmeliak)
+                .setColor(resolvedAccentColor)
                 .setContentTitle(displayTitle)
                 .setContentText(subtitle)
                 .setOngoing(true)
+                .setAutoCancel(false)
                 .setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_TRANSPORT)
                 .setVisibility(lockscreenVisibility)
                 .setContentIntent(openAppIntent)
-                .setDeleteIntent(stopIntent)
+                .setDeleteIntent(dismissRestoreIntent)
                 .setShortCriticalText(criticalChipText)
                 .setStyle(style)
                 .addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+
+            if (silentRepost) {
+                nb.setGroup(SILENT_REPOST_GROUP_KEY)
+                    .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+            }
 
             if (lockscreenVisibility == Notification.VISIBILITY_PRIVATE) {
                 val publicPlaceholder = Notification.Builder(this, CHANNEL_ID)
@@ -1460,7 +1666,9 @@ class ActiveTripService : Service() {
                 nb.addAction(Notification.Action.Builder(null, activeCarrier.shortLabel, carrierPending).build())
             }
             nb.addAction(Notification.Action.Builder(null, getString(R.string.notif_action_stop), stopIntent).build())
-            val built = nb.build()
+            val built = nb.build().apply {
+                flags = flags or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR
+            }
             _lastNotificationPromotable.value = built.hasPromotableCharacteristics()
             return built
         }
@@ -1487,7 +1695,6 @@ class ActiveTripService : Service() {
                 }
             }
         }
-        val accentColor = activeCarrierSegment?.colorInt ?: COLOR_ZSSK
         val compatVisibility = if (lockscreenVisibility == Notification.VISIBILITY_PUBLIC) {
             NotificationCompat.VISIBILITY_PUBLIC
         } else {
@@ -1504,18 +1711,23 @@ class ActiveTripService : Service() {
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_cmeliak)
-            .setColor(accentColor)
+            .setColor(resolvedAccentColor)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedBody))
             .setSubText(compatSubText)
             .setOngoing(true)
+            .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setVisibility(compatVisibility)
             .setContentIntent(openAppIntent)
-            .setDeleteIntent(stopIntent)
+            .setDeleteIntent(dismissRestoreIntent)
             .setProgress(totalUnits, currentProgressUnits, false)
+
+        if (silentRepost) {
+            builder.setSilent(true)
+        }
 
         if (publicPlaceholder != null) {
             builder.setPublicVersion(publicPlaceholder)
@@ -1530,7 +1742,9 @@ class ActiveTripService : Service() {
         if (openDokladPending != null) builder.addAction(0, getString(R.string.notif_action_ticket), openDokladPending)
         if (showCarrierLink) builder.addAction(0, activeCarrier.shortLabel, carrierPending)
         builder.addAction(0, getString(R.string.notif_action_stop), stopIntent)
-        return builder.build()
+        return builder.build().apply {
+            flags = flags or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR
+        }
     }
 
     private fun shortenStop(name: String): String {
@@ -1550,7 +1764,10 @@ class ActiveTripService : Service() {
         private const val MISSED_CONNECTION_NOTIFICATION_ID = 7703
         private const val GPS_ALARM_REQ_CODE = 7709
         private const val LIVE_MILESTONE_REQ_CODE = 7710
+        private const val DISMISS_RESTORE_REQ_CODE = 7711
+        private const val SILENT_REPOST_GROUP_KEY = "cmeliak_live_trip_silent"
         const val ACTION_STOP = "sk.cmeliak.app.trip.STOP"
+        const val ACTION_NOTIFICATION_DISMISSED = "sk.cmeliak.app.trip.NOTIFICATION_DISMISSED"
         const val ACTION_SHIFT_DELAY = "sk.cmeliak.app.trip.SHIFT_DELAY"
         const val ACTION_SET_DELAY = "sk.cmeliak.app.trip.SET_DELAY"
         const val ACTION_RESET_DELAY = "sk.cmeliak.app.trip.RESET_DELAY"
@@ -1588,6 +1805,57 @@ class ActiveTripService : Service() {
         private val _stopVersion = MutableStateFlow(0L)
         val stopVersion: StateFlow<Long> = _stopVersion.asStateFlow()
         internal const val RECENT_STOP_GRACE_MS = 2_500L
+        internal const val MANUAL_STOP_ARRIVAL_GRACE_MS = 10 * 60_000L
+
+        internal fun shouldRecordSegmentArrival(
+            seg: LiveSegment,
+            nowMs: Long,
+            delayMinutes: Int,
+            manualStop: Boolean
+        ): Boolean {
+            if (seg.isTransfer) return false
+            if (nowMs >= seg.endEpochMs) return true
+            if (!manualStop || nowMs < seg.startEpochMs) return false
+            val remainingMs = seg.endEpochMs - nowMs
+            if (remainingMs <= MANUAL_STOP_ARRIVAL_GRACE_MS) return true
+            val durationMs = (seg.endEpochMs - seg.startEpochMs).coerceAtLeast(1L)
+            return delayMinutes > 0 && nowMs >= seg.startEpochMs + durationMs / 2L
+        }
+        internal const val RESTORE_POST_DELAY_MS = 250L
+        internal const val RESTORE_THROTTLE_DELAY_MS = 800L
+        internal const val RESTORE_RAPID_GAP_MS = 1_500L
+        internal const val RESTORE_WINDOW_MS = 15_000L
+        internal const val MAX_RESTORES_IN_WINDOW = 4
+
+        internal data class SwipeRestoreDecision(
+            val shouldRestore: Boolean,
+            val delayMs: Long,
+            val prunedHistory: List<Long>
+        )
+
+        internal fun evaluateSwipeRestore(
+            recentDismissMs: List<Long>,
+            nowMs: Long,
+            isTripActive: Boolean,
+            isTripExpired: Boolean,
+            wasRecentlyStopped: Boolean,
+            notificationsEnabled: Boolean
+        ): SwipeRestoreDecision {
+            val pruned = recentDismissMs.filter { ts -> ts <= nowMs && (nowMs - ts) <= RESTORE_WINDOW_MS }
+            if (!isTripActive || isTripExpired || wasRecentlyStopped || !notificationsEnabled) {
+                return SwipeRestoreDecision(shouldRestore = false, delayMs = 0L, prunedHistory = pruned)
+            }
+            if (pruned.size >= MAX_RESTORES_IN_WINDOW) {
+                return SwipeRestoreDecision(shouldRestore = false, delayMs = 0L, prunedHistory = pruned)
+            }
+            val isRapid = pruned.lastOrNull()?.let { (nowMs - it) < RESTORE_RAPID_GAP_MS } == true
+            val delayMs = if (isRapid) RESTORE_THROTTLE_DELAY_MS else RESTORE_POST_DELAY_MS
+            return SwipeRestoreDecision(
+                shouldRestore = true,
+                delayMs = delayMs,
+                prunedHistory = pruned + nowMs
+            )
+        }
         @Volatile
         private var lastStoppedAtMs: Long = 0L
         @Volatile

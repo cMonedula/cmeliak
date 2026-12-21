@@ -82,6 +82,15 @@ enum class Carrier(
         webUrl = "https://www.trezka.sk",
         brandBgArgb = 0xFF8B1E24, // Heritage TREŽ Maroon & Cream
         brandFgArgb = 0xFFFFF4DC
+    ),
+    HISTORIC(
+        id = "historic",
+        shortLabel = "VVUŽ-ŽMSR",
+        fullName = "VVUŽ-ŽMSR (Železničné múzeum SR)",
+        packages = emptyList(),
+        webUrl = "https://www.zeleznicnemuzeum.sk",
+        brandBgArgb = 0xFF1B6B46,
+        brandFgArgb = 0xFFFFF4DC
     );
 
     val brandBgColorInt: Int
@@ -96,8 +105,15 @@ enum class Carrier(
         }
 
     companion object {
-        fun fromId(id: String?): Carrier =
-            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: ZSSK
+        fun fromId(id: String?): Carrier {
+            val cleaned = id?.trim().orEmpty()
+            if (cleaned.isEmpty()) return ZSSK
+            entries.firstOrNull { it.id.equals(cleaned, ignoreCase = true) }?.let { return it }
+            return when (cleaned.lowercase()) {
+                "vvuz-zmsr", "vvuž-žmsr", "zmsr", "žmsr" -> HISTORIC
+                else -> ZSSK
+            }
+        }
 
         fun detect(route: RouteInfo?, trainCode: String = "", headsign: String = ""): Carrier {
             return detect(
@@ -128,6 +144,7 @@ enum class Carrier(
             if (aname.contains("regiojet")) return REGIOJET
             if (aname.contains("leo express") || aname.contains("leoexpress")) return LEO_EXPRESS
             if (aname.contains("trenčianska elektrická") || aname.contains("trež") || aname.contains("trezka")) return TREZ
+            if (aname.contains("vvuž") || aname.contains("vvuz") || aname.contains("žmsr") || aname.contains("zmsr") || aname.contains("železničné múzeum")) return HISTORIC
             if (aname.contains("české dráhy") || aname.contains("ceske drahy") || aname.contains("čd")) return CD
             if (aname.contains("öbb") || aname.contains("oebb") || aname.contains("österreich")) return OEBB
             if (aname.contains("máv") || aname.contains("mav-start") || aname.contains("gysev")) return MAV

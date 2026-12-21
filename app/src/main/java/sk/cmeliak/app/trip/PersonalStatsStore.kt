@@ -69,6 +69,13 @@ data class PersonalStatsSummary(
         get() = if (delayedArrivalsCount > 0) {
             (totalDelayMinutes.toDouble() / delayedArrivalsCount).roundToInt()
         } else null
+
+    val hasAnyData: Boolean
+        get() = totalRecordedArrivals > 0 ||
+            totalDelayMinutes > 0 ||
+            arrivalAlarmsCount > 0 ||
+            departureRemindersCount > 0 ||
+            missedConnectionAlertsCount > 0
 }
 
 /**

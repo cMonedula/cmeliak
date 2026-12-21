@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -102,6 +103,8 @@ import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.tickets.ResolvedTripGroup
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.trip.PersonalStatEvent
+import sk.cmeliak.app.trip.PersonalStatsLogic
+import sk.cmeliak.app.trip.PersonalStatsSummary
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
 import sk.cmeliak.app.ui.theme.LocalOneUiRootHazeState
@@ -513,12 +516,13 @@ fun CmeliakWrappedDialog(
                             }
                         }
 
-                        // Opt-in Personal Stats Card (always accessible so user can enable before future trips)
-                        WrappedPersonalStatsCard(
-                            stats = stats,
+                        // Opt-in Personal Stats Card (toggle + explanation only inside Wrapped)
+                        PersonalStatsSectionCard(
+                            summary = stats.personalStats,
                             enabled = personalStatsEnabled,
                             hasStoredEvents = personalStatsEvents.isNotEmpty(),
                             isOneUi = isOneUi,
+                            showMetrics = false,
                             onToggle = onTogglePersonalStats,
                             onClear = onClearPersonalStats
                         )
@@ -1651,12 +1655,95 @@ private fun WrappedTopListCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WrappedPersonalStatsCard(
-    stats: CmeliakWrappedStats,
+fun PersonalStatsSheet(
+    enabled: Boolean,
+    events: List<PersonalStatEvent>,
+    onToggle: (Boolean) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
+    val currentTimetable = remember { WrappedPeriod.currentTimetable() }
+    var selectedScope by remember { mutableStateOf(RailStatsScope.ALL_RECORDED) }
+    val activeFilterPeriod = if (selectedScope == RailStatsScope.CURRENT_TIMETABLE) currentTimetable else null
+    val summary = remember(events, activeFilterPeriod) {
+        PersonalStatsLogic.summarize(
+            events = events,
+            startDate = activeFilterPeriod?.startDate,
+            endDate = activeFilterPeriod?.endDate
+        )
+    }
+
+    OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .then(if (isOneUi) Modifier else Modifier.navigationBarsPadding()),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.settings_personal_stats_sheet_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val scopeLabels = RailStatsScope.entries.map { stringResource(it.labelRes) }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(RailStatsScope.entries.size) { idx ->
+                        val scope = RailStatsScope.entries[idx]
+                        val scopeLabel = scopeLabels[idx]
+                        val isSelected = selectedScope == scope
+                        if (isOneUi) {
+                            OneUiChipPill(
+                                label = scopeLabel,
+                                selected = isSelected,
+                                onClick = { selectedScope = scope }
+                            )
+                        } else {
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { selectedScope = scope },
+                                label = { Text(scopeLabel, maxLines = 1, softWrap = false) }
+                            )
+                        }
+                    }
+                }
+                if (selectedScope == RailStatsScope.CURRENT_TIMETABLE) {
+                    Text(
+                        text = "${currentTimetable.label} (${SlovakDateFormat.formatDate(currentTimetable.startDate)} – ${SlovakDateFormat.formatDate(currentTimetable.endDate)})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            PersonalStatsSectionCard(
+                summary = summary,
+                enabled = enabled,
+                hasStoredEvents = events.isNotEmpty(),
+                isOneUi = isOneUi,
+                showMetrics = true,
+                onToggle = onToggle,
+                onClear = onClear
+            )
+
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+internal fun PersonalStatsSectionCard(
+    summary: PersonalStatsSummary,
     enabled: Boolean,
     hasStoredEvents: Boolean,
     isOneUi: Boolean,
+    showMetrics: Boolean = true,
     onToggle: (Boolean) -> Unit,
     onClear: () -> Unit
 ) {
@@ -1690,54 +1777,56 @@ private fun WrappedPersonalStatsCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        val p = stats.personalStats
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PersonalMetricRow(
-                icon = Icons.Default.Timer,
-                label = stringResource(R.string.wrapped_personal_cum_delay),
-                value = formatWrappedDuration(context, p.totalDelayMinutes)
-            )
-            PersonalMetricRow(
-                icon = Icons.AutoMirrored.Filled.TrendingUp,
-                label = stringResource(R.string.wrapped_personal_max_delay),
-                value = if (p.maxSingleDelayMinutes > 0) {
-                    stringResource(R.string.wrapped_personal_max_delay_val, p.maxSingleDelayMinutes)
-                } else {
-                    stringResource(R.string.wrapped_duration_m, 0)
-                }
-            )
-            PersonalMetricRow(
-                icon = Icons.Default.CheckCircle,
-                label = stringResource(R.string.wrapped_personal_punctuality),
-                value = p.onTimePercent?.let {
-                    stringResource(R.string.wrapped_personal_on_time_val, it, p.onTimeArrivalsCount, p.totalRecordedArrivals)
-                } ?: stringResource(R.string.wrapped_personal_no_arrival)
-            )
-            PersonalMetricRow(
-                icon = Icons.Default.Alarm,
-                label = stringResource(R.string.wrapped_personal_alight_alarms),
-                value = "${p.arrivalAlarmsCount}"
-            )
-            PersonalMetricRow(
-                icon = Icons.Default.NotificationsActive,
-                label = stringResource(R.string.wrapped_personal_dep_alerts),
-                value = "${p.departureRemindersCount}"
-            )
-            PersonalMetricRow(
-                icon = Icons.Default.WarningAmber,
-                label = stringResource(R.string.wrapped_personal_missed_conn),
-                value = "${p.missedConnectionAlertsCount}"
-            )
-        }
-        if (hasStoredEvents) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onClear) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.wrapped_personal_clear))
+        if (showMetrics) {
+            val p = summary
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PersonalMetricRow(
+                    icon = Icons.Default.Timer,
+                    label = stringResource(R.string.wrapped_personal_cum_delay),
+                    value = formatWrappedDuration(context, p.totalDelayMinutes)
+                )
+                PersonalMetricRow(
+                    icon = Icons.AutoMirrored.Filled.TrendingUp,
+                    label = stringResource(R.string.wrapped_personal_max_delay),
+                    value = if (p.maxSingleDelayMinutes > 0) {
+                        stringResource(R.string.wrapped_personal_max_delay_val, p.maxSingleDelayMinutes)
+                    } else {
+                        stringResource(R.string.wrapped_duration_m, 0)
+                    }
+                )
+                PersonalMetricRow(
+                    icon = Icons.Default.CheckCircle,
+                    label = stringResource(R.string.wrapped_personal_punctuality),
+                    value = p.onTimePercent?.let {
+                        stringResource(R.string.wrapped_personal_on_time_val, it, p.onTimeArrivalsCount, p.totalRecordedArrivals)
+                    } ?: stringResource(R.string.wrapped_personal_no_arrival)
+                )
+                PersonalMetricRow(
+                    icon = Icons.Default.Alarm,
+                    label = stringResource(R.string.wrapped_personal_alight_alarms),
+                    value = "${p.arrivalAlarmsCount}"
+                )
+                PersonalMetricRow(
+                    icon = Icons.Default.NotificationsActive,
+                    label = stringResource(R.string.wrapped_personal_dep_alerts),
+                    value = "${p.departureRemindersCount}"
+                )
+                PersonalMetricRow(
+                    icon = Icons.Default.WarningAmber,
+                    label = stringResource(R.string.wrapped_personal_missed_conn),
+                    value = "${p.missedConnectionAlertsCount}"
+                )
+            }
+            if (hasStoredEvents) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onClear) {
+                        Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.wrapped_personal_clear))
+                    }
                 }
             }
         }

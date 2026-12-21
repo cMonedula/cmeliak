@@ -1,6 +1,7 @@
 package sk.cmeliak.app.trip
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -119,5 +120,41 @@ class PersonalStatsLogicTest {
         assertEquals(25, summary.maxSingleDelayMinutes)
         assertEquals(20, summary.avgDelayMinutes)
         assertEquals(1, summary.missedConnectionAlertsCount)
+    }
+
+    @Test
+    fun summaryExcludesNewTimetableEventsFromPreviousWrappedButIncludesInAllAndCurrentTimetable() {
+        var events = emptyList<PersonalStatEvent>()
+        events = PersonalStatsLogic.recordArrivalOutcome(events, "dec18:seg0", 20261218, 22)
+        events = PersonalStatsLogic.recordArrivalOutcome(events, "dec18b:seg0", 20261218, 0)
+        events = PersonalStatsLogic.upsertEvent(
+            events,
+            PersonalStatEvent("alarm:dec18", PersonalStatEventKind.ARRIVAL_ALARM, 20261218, 1)
+        )
+
+        // GVD 2025/2026 window (still visible in Wrapped during 1 month post-end) excludes 2026-12-18
+        val gvd2025Summary = PersonalStatsLogic.summarize(
+            events = events,
+            startDate = LocalDate.of(2025, 12, 14),
+            endDate = LocalDate.of(2026, 12, 12)
+        )
+        assertFalse(gvd2025Summary.hasAnyData)
+        assertEquals(0, gvd2025Summary.totalDelayMinutes)
+        assertEquals(0, gvd2025Summary.totalRecordedArrivals)
+
+        // GVD 2026/2027 window and unbounded "All recorded" summary include 2026-12-18 events
+        val gvd2026Summary = PersonalStatsLogic.summarize(
+            events = events,
+            startDate = LocalDate.of(2026, 12, 13),
+            endDate = LocalDate.of(2027, 12, 11)
+        )
+        assertTrue(gvd2026Summary.hasAnyData)
+        assertEquals(22, gvd2026Summary.totalDelayMinutes)
+        assertEquals(2, gvd2026Summary.totalRecordedArrivals)
+        assertEquals(50, gvd2026Summary.onTimePercent)
+        assertEquals(1, gvd2026Summary.arrivalAlarmsCount)
+
+        val allRecorded = PersonalStatsLogic.summarize(events = events)
+        assertEquals(gvd2026Summary, allRecorded)
     }
 }

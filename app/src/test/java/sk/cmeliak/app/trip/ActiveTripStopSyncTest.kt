@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sk.cmeliak.app.system.AppIconOption
 
 class ActiveTripStopSyncTest {
 
@@ -67,5 +68,236 @@ class ActiveTripStopSyncTest {
         assertEquals("12m+125", samples[6])
         assertEquals("2h +30m", samples[7])
         assertEquals("V cieli", samples[8])
+    }
+
+    @Test
+    fun swipeRestoreGuardRestoresSilentlyThrottlesRapidSwipesAndBreaksDismissLoops() {
+        val t0 = 1_797_500_000_000L
+
+        // Normal swipe on active trip restores quickly (250 ms)
+        val first = ActiveTripService.evaluateSwipeRestore(
+            recentDismissMs = emptyList(),
+            nowMs = t0,
+            isTripActive = true,
+            isTripExpired = false,
+            wasRecentlyStopped = false,
+            notificationsEnabled = true
+        )
+        assertTrue(first.shouldRestore)
+        assertEquals(ActiveTripService.RESTORE_POST_DELAY_MS, first.delayMs)
+        assertEquals(listOf(t0), first.prunedHistory)
+
+        // Rapid second swipe within 1.5 s throttles to 800 ms
+        val second = ActiveTripService.evaluateSwipeRestore(
+            recentDismissMs = first.prunedHistory,
+            nowMs = t0 + 500L,
+            isTripActive = true,
+            isTripExpired = false,
+            wasRecentlyStopped = false,
+            notificationsEnabled = true
+        )
+        assertTrue(second.shouldRestore)
+        assertEquals(ActiveTripService.RESTORE_THROTTLE_DELAY_MS, second.delayMs)
+
+        // 3rd and 4th swipes within 15 s window still restore
+        val third = ActiveTripService.evaluateSwipeRestore(
+            recentDismissMs = second.prunedHistory,
+            nowMs = t0 + 2_500L,
+            isTripActive = true,
+            isTripExpired = false,
+            wasRecentlyStopped = false,
+            notificationsEnabled = true
+        )
+        assertTrue(third.shouldRestore)
+        assertEquals(ActiveTripService.RESTORE_POST_DELAY_MS, third.delayMs)
+
+        val fourth = ActiveTripService.evaluateSwipeRestore(
+            recentDismissMs = third.prunedHistory,
+            nowMs = t0 + 4_500L,
+            isTripActive = true,
+            isTripExpired = false,
+            wasRecentlyStopped = false,
+            notificationsEnabled = true
+        )
+        assertTrue(fourth.shouldRestore)
+
+        // 5th swipe inside 15 s window breaks potential system dismiss loop
+        val fifthBlocked = ActiveTripService.evaluateSwipeRestore(
+            recentDismissMs = fourth.prunedHistory,
+            nowMs = t0 + 6_000L,
+            isTripActive = true,
+            isTripExpired = false,
+            wasRecentlyStopped = false,
+            notificationsEnabled = true
+        )
+        assertFalse(fifthBlocked.shouldRestore)
+
+        // Once 15 s window elapses, stale history prunes and restore works again
+        val recoveredAfterWindow = ActiveTripService.evaluateSwipeRestore(
+            recentDismissMs = fifthBlocked.prunedHistory,
+            nowMs = t0 + ActiveTripService.RESTORE_WINDOW_MS + 5_000L,
+            isTripActive = true,
+            isTripExpired = false,
+            wasRecentlyStopped = false,
+            notificationsEnabled = true
+        )
+        assertTrue(recoveredAfterWindow.shouldRestore)
+        assertEquals(ActiveTripService.RESTORE_POST_DELAY_MS, recoveredAfterWindow.delayMs)
+        assertEquals(listOf(t0 + ActiveTripService.RESTORE_WINDOW_MS + 5_000L), recoveredAfterWindow.prunedHistory)
+
+        // Never restores when trip is inactive, expired, recently stopped, or notifications disabled
+        assertFalse(
+            ActiveTripService.evaluateSwipeRestore(emptyList(), t0, false, false, false, true).shouldRestore
+        )
+        assertFalse(
+            ActiveTripService.evaluateSwipeRestore(emptyList(), t0, true, true, false, true).shouldRestore
+        )
+        assertFalse(
+            ActiveTripService.evaluateSwipeRestore(emptyList(), t0, true, false, true, true).shouldRestore
+        )
+        assertFalse(
+            ActiveTripService.evaluateSwipeRestore(emptyList(), t0, true, false, false, false).shouldRestore
+        )
+    }
+
+    @Test
+    fun shouldRecordSegmentArrivalHandlesNormalAndEarlyManualStopWithDelays() {
+        val start = 1_797_600_000_000L
+        val end = start + 60 * 60_000L
+        val trainSeg = LiveSegment(
+            trainLabel = "R 933",
+            fromName = "Žilina",
+            toName = "Banská Bystrica",
+            startEpochMs = start,
+            endEpochMs = end,
+            colorInt = 0xFFE05A00.toInt(),
+            isTransfer = false
+        )
+        val transferSeg = trainSeg.copy(
+            trainLabel = "Prestup",
+            isTransfer = true
+        )
+
+        // Transfers never record arrivals
+        assertFalse(ActiveTripService.shouldRecordSegmentArrival(transferSeg, end + 60_000L, 0, manualStop = false))
+        assertFalse(ActiveTripService.shouldRecordSegmentArrival(transferSeg, end + 60_000L, 10, manualStop = true))
+
+        // Normal arrival at or after endEpochMs always records
+        assertTrue(ActiveTripService.shouldRecordSegmentArrival(trainSeg, end, 0, manualStop = false))
+        assertTrue(ActiveTripService.shouldRecordSegmentArrival(trainSeg, end + 1_000L, 15, manualStop = false))
+
+        // Before endEpochMs: automatic tick does NOT prematurely finalize arrival
+        assertFalse(ActiveTripService.shouldRecordSegmentArrival(trainSeg, end - 3 * 60_000L, 0, manualStop = false))
+
+        // Manual stop within 10 min of scheduled/delayed arrival DOES record
+        assertTrue(
+            ActiveTripService.shouldRecordSegmentArrival(
+                seg = trainSeg,
+                nowMs = end - ActiveTripService.MANUAL_STOP_ARRIVAL_GRACE_MS,
+                delayMinutes = 0,
+                manualStop = true
+            )
+        )
+        assertTrue(
+            ActiveTripService.shouldRecordSegmentArrival(
+                seg = trainSeg,
+                nowMs = end - 5 * 60_000L,
+                delayMinutes = 20,
+                manualStop = true
+            )
+        )
+
+        // Manual stop past halfway with a confirmed delay > 0 records even if shifted end is > 10 min away
+        assertTrue(
+            ActiveTripService.shouldRecordSegmentArrival(
+                seg = trainSeg,
+                nowMs = start + 35 * 60_000L,
+                delayMinutes = 15,
+                manualStop = true
+            )
+        )
+
+        // Manual stop > 10 min early without any delay (or before departure) does NOT record
+        assertFalse(
+            ActiveTripService.shouldRecordSegmentArrival(
+                seg = trainSeg,
+                nowMs = start + 35 * 60_000L,
+                delayMinutes = 0,
+                manualStop = true
+            )
+        )
+        assertFalse(
+            ActiveTripService.shouldRecordSegmentArrival(
+                seg = trainSeg,
+                nowMs = start - 5 * 60_000L,
+                delayMinutes = 15,
+                manualStop = true
+            )
+        )
+    }
+
+    @Test
+    fun nowBarAccentPaletteResolvesSystemCarrierAndActiveIconSwatches() {
+        assertEquals(NowBarAccentMode.SYSTEM_PRIMARY, NowBarAccentMode.fromId(null))
+        assertEquals(NowBarAccentMode.SYSTEM_PRIMARY, NowBarAccentMode.fromId("unknown"))
+        assertEquals(NowBarAccentMode.SYSTEM_SECONDARY, NowBarAccentMode.fromId("system_secondary"))
+        assertEquals(NowBarAccentMode.CARRIER, NowBarAccentMode.fromId("CARRIER"))
+        assertEquals(NowBarAccentMode.CMELIAK_ICON, NowBarAccentMode.fromId("cmeliak_icon"))
+
+        // Every launcher icon exposes 3 distinct opaque swatches
+        AppIconOption.entries.forEach { icon ->
+            val swatches = NowBarAccentPalette.swatchesForIcon(icon)
+            assertEquals("Expected 3 swatches for $icon", 3, swatches.size)
+            assertEquals(3, swatches.map { it.colorInt }.toSet().size)
+            swatches.forEach { swatch ->
+                assertEquals("Expected opaque ARGB for $icon", 0xFF, (swatch.colorInt ushr 24) and 0xFF)
+            }
+        }
+
+        // Default Čmeliak 770 palette matches green, red, and cream
+        val classic = NowBarAccentPalette.swatchesForIcon(AppIconOption.CMELIAK_770_CLASSIC)
+        assertEquals(listOf(0xFF178E57.toInt(), 0xFFD8321E.toInt(), 0xFFD4BE78.toInt()), classic.map { it.colorInt })
+
+        val sysPrimary = 0xFF112233.toInt()
+        val sysSecondary = 0xFF445566.toInt()
+        val carrier = 0xFFFF671F.toInt()
+
+        assertEquals(
+            sysPrimary,
+            NowBarAccentPalette.resolveColorInt(
+                NowBarAccentMode.SYSTEM_PRIMARY, 0, AppIconOption.CMELIAK_770_CLASSIC, carrier, sysPrimary, sysSecondary
+            )
+        )
+        assertEquals(
+            sysSecondary,
+            NowBarAccentPalette.resolveColorInt(
+                NowBarAccentMode.SYSTEM_SECONDARY, 0, AppIconOption.CMELIAK_770_CLASSIC, carrier, sysPrimary, sysSecondary
+            )
+        )
+        assertEquals(
+            carrier,
+            NowBarAccentPalette.resolveColorInt(
+                NowBarAccentMode.CARRIER, 0, AppIconOption.CMELIAK_770_CLASSIC, carrier, sysPrimary, sysSecondary
+            )
+        )
+        assertEquals(
+            0xFFD8321E.toInt(),
+            NowBarAccentPalette.resolveColorInt(
+                NowBarAccentMode.CMELIAK_ICON, 1, AppIconOption.CMELIAK_770_CLASSIC, carrier, sysPrimary, sysSecondary
+            )
+        )
+        // Out-of-bounds swatch index clamps safely
+        assertEquals(
+            0xFF178E57.toInt(),
+            NowBarAccentPalette.resolveColorInt(
+                NowBarAccentMode.CMELIAK_ICON, -5, AppIconOption.CMELIAK_770_CLASSIC, carrier, sysPrimary, sysSecondary
+            )
+        )
+        assertEquals(
+            0xFFD4BE78.toInt(),
+            NowBarAccentPalette.resolveColorInt(
+                NowBarAccentMode.CMELIAK_ICON, 99, AppIconOption.CMELIAK_770_CLASSIC, carrier, sysPrimary, sysSecondary
+            )
+        )
     }
 }

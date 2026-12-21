@@ -386,6 +386,26 @@ object RouteBannerCatalog {
             timeOfDay = BannerTimeOfDay.DAY,
             traction = BannerTraction.DIESEL,
             serviceClass = BannerServiceClass.DIESEL_LOCO
+        ),
+        RouteBannerAsset(
+            id = "okuliarnik_753_stone_bridge",
+            drawableRes = R.drawable.banner_rail_okuliarnik_753_stone_bridge,
+            titleRes = R.string.banner_okuliarnik_753_stone_bridge,
+            title = "Okuliarnik 753 na kamennom moste",
+            season = BannerSeason.SUMMER,
+            timeOfDay = BannerTimeOfDay.DAY,
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO
+        ),
+        RouteBannerAsset(
+            id = "zvolen_castle_812",
+            drawableRes = R.drawable.banner_rail_zvolen_castle_812,
+            titleRes = R.string.banner_zvolen_castle_812,
+            title = "Motorák 812 pod Zvolenským zámkom",
+            season = BannerSeason.SPRING_AUTUMN,
+            timeOfDay = BannerTimeOfDay.DAY,
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.LOCAL_BRANCH
         )
     )
 

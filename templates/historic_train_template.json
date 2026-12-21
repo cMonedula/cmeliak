@@ -1,0 +1,46 @@
+{
+  "format": "cmeliak-historic-train",
+  "schemaVersion": 1,
+  "id": "hist-2026-06-20-parny-vlak-trnava",
+  "title": "Parný vlak na Rendez",
+  "date": "2026-06-20",
+  "carrier": "historic",
+  "organizer": "Železničné múzeum SR",
+  "train": "MOs 30101",
+  "trainName": "Parný vlak",
+  "locomotive": "477.013 Papagáj",
+  "travelClass": "2. trieda",
+  "price": "8,00 €",
+  "tariff": "Mimoriadny historický vlak",
+  "passengerName": "",
+  "seatNote": "Vozeň 2, miesto 14",
+  "distanceKm": 46,
+  "stops": [
+    {
+      "name": "Bratislava východ",
+      "dep": "09:15",
+      "lat": 48.1981,
+      "lon": 17.1636
+    },
+    {
+      "name": "Bratislava hl.st.",
+      "arr": "09:28",
+      "dep": "09:40",
+      "lat": 48.1583,
+      "lon": 17.1066
+    },
+    {
+      "name": "Pezinok",
+      "arr": "10:02",
+      "dep": "10:05",
+      "lat": 48.2841,
+      "lon": 17.2698
+    },
+    {
+      "name": "Trnava",
+      "arr": "10:35",
+      "lat": 48.3709,
+      "lon": 17.5819
+    }
+  ]
+}

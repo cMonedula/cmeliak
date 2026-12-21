@@ -798,8 +798,10 @@ fun OneUiFloatingModalSheet(
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
     val rootHazeState = LocalOneUiRootHazeState.current
     if (!isOneUi) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
+            sheetState = sheetState,
             contentColor = MaterialTheme.colorScheme.onSurface,
             content = content
         )

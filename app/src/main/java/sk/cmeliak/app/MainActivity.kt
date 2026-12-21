@@ -3,6 +3,7 @@ package sk.cmeliak.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.Train
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,6 +114,8 @@ import sk.cmeliak.app.trip.DisruptionSettings
 import sk.cmeliak.app.trip.DisruptionSourceConfig
 import sk.cmeliak.app.trip.DisruptionSourceSlot
 import sk.cmeliak.app.trip.LiveTripTimeline
+import sk.cmeliak.app.trip.NowBarAccentMode
+import sk.cmeliak.app.trip.NowBarAccentPalette
 import sk.cmeliak.app.trip.SmartDelayPrefs
 import sk.cmeliak.app.trip.TripAlarmReceiver
 import sk.cmeliak.app.trip.ZsskLauncher
@@ -124,11 +128,14 @@ import sk.cmeliak.app.ui.ItineraryModel
 import sk.cmeliak.app.ui.MainViewModel
 import sk.cmeliak.app.ui.PendingRouteEditRequest
 import sk.cmeliak.app.ui.CmeliakWrappedDialog
+import sk.cmeliak.app.ui.PersonalStatsSheet
 import sk.cmeliak.app.ui.RailStatsSheet
 import sk.cmeliak.app.ui.WrappedPeriod
 import sk.cmeliak.app.ui.RouteEditorSheet
 import sk.cmeliak.app.ui.RouteItineraryDialog
 import sk.cmeliak.app.ui.SearchScreen
+import sk.cmeliak.app.ui.SettingsAndTestSheet
+import sk.cmeliak.app.ui.SettingsCategory
 import sk.cmeliak.app.ui.ZsskAgeCategoryPickerDialog
 import sk.cmeliak.app.ui.ZsskDiscountPickerDialog
 import sk.cmeliak.app.ui.journeyMatchKey
@@ -137,6 +144,7 @@ import sk.cmeliak.app.ui.theme.CmeliakTheme
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
 import sk.cmeliak.app.ui.theme.LocalOneUiRootHazeState
 import sk.cmeliak.app.ui.theme.OneUiBlurTier
+import sk.cmeliak.app.ui.theme.OneUiChipPill
 import sk.cmeliak.app.ui.theme.OneUiColorTokens
 import sk.cmeliak.app.ui.theme.OneUiDialogWindowBlur
 import sk.cmeliak.app.ui.theme.OneUiGlassCapsuleButton
@@ -229,6 +237,7 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshTicketsOnResume()
         viewModel.syncActiveTripNotificationState()
         viewModel.refreshActiveAlarms()
+        viewModel.refreshPersonalStats()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -236,6 +245,11 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) {
             viewModel.syncActiveTripNotificationState()
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableEdgeToEdge()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -293,6 +307,12 @@ class MainActivity : ComponentActivity() {
         if (incomingUris.isNotEmpty()) {
             viewModel.importTicketsFromUris(incomingUris)
             requestedTab = CmeliakTab.TICKETS
+            return
+        }
+        val sharedJson = extractIncomingHistoricJsonText(intent)
+        if (sharedJson != null) {
+            viewModel.importHistoricJsonText(sharedJson)
+            requestedTab = CmeliakTab.TICKETS
         }
     }
 }
@@ -316,25 +336,32 @@ private fun CmeliakRoot(
     val context = LocalContext.current
     val uiScope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsState()
-    var currentTab by remember { mutableStateOf(CmeliakTab.SEARCH) }
+    var currentTab by rememberSaveable { mutableStateOf(CmeliakTab.SEARCH) }
     LaunchedEffect(uiState.showWebShopTab) {
         if (!uiState.showWebShopTab && currentTab == CmeliakTab.WEBSHOP) {
             currentTab = CmeliakTab.SEARCH
         }
     }
-    var showSettingsSheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    var initialSettingsCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
     var selectedAppIcon by remember { mutableStateOf(AppIconManager.getActiveIcon(context)) }
     LaunchedEffect(showSettingsSheet) {
         if (showSettingsSheet) {
             selectedAppIcon = AppIconManager.getActiveIcon(context)
         }
     }
-    var showStatsSheet by remember { mutableStateOf(false) }
-    var showWrappedDialog by remember { mutableStateOf(false) }
+    var showStatsSheet by rememberSaveable { mutableStateOf(false) }
+    var showWrappedDialog by rememberSaveable { mutableStateOf(false) }
+    var showPersonalStatsSheet by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showPersonalStatsSheet, showWrappedDialog) {
+        if (showPersonalStatsSheet || showWrappedDialog) {
+            viewModel.refreshPersonalStats()
+        }
+    }
     val activeWrappedPeriod = remember { WrappedPeriod.activeWrappedPeriod() }
-    var showAlarmsSheet by remember { mutableStateOf(false) }
-    var showDisruptionsSheet by remember { mutableStateOf(false) }
-    var showDisruptionSettingsSheet by remember { mutableStateOf(false) }
+    var showAlarmsSheet by rememberSaveable { mutableStateOf(false) }
+    var showDisruptionsSheet by rememberSaveable { mutableStateOf(false) }
+    var showDisruptionSettingsSheet by rememberSaveable { mutableStateOf(false) }
     var showGpsPermissionDialog by remember { mutableStateOf(false) }
     var showExactAlarmPermissionDialog by remember { mutableStateOf(false) }
     var pendingNearestTarget by remember { mutableStateOf<Pair<Boolean, Boolean>>(true to false) }
@@ -661,6 +688,7 @@ private fun CmeliakRoot(
                                             role = Role.Button
                                         ) {
                                             headerHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            initialSettingsCategory = null
                                             showSettingsSheet = true
                                         },
                                     contentAlignment = Alignment.Center
@@ -750,7 +778,10 @@ private fun CmeliakRoot(
                                 contentDescription = stringResource(R.string.cd_rail_journal)
                             )
                         }
-                        IconButton(onClick = { showSettingsSheet = true }) {
+                        IconButton(onClick = {
+                            initialSettingsCategory = null
+                            showSettingsSheet = true
+                        }) {
                             Icon(
                                 Icons.Default.Tune,
                                 contentDescription = stringResource(R.string.cd_settings)
@@ -799,7 +830,18 @@ private fun CmeliakRoot(
                         isMergeMode = ticketMergeMode,
                         onToggleMergeMode = { ticketMergeMode = !ticketMergeMode },
                         onAddTicket = if (currentTab == CmeliakTab.TICKETS) {
-                            { ticketImportLauncher.launch(arrayOf("application/pdf", "image/*")) }
+                            {
+                                ticketImportLauncher.launch(
+                                    arrayOf(
+                                        "application/pdf",
+                                        "image/*",
+                                        "application/json",
+                                        "text/plain",
+                                        "application/octet-stream",
+                                        "*/*"
+                                    )
+                                )
+                            }
                         } else null,
                         onSelectTab = { currentTab = it }
                     )
@@ -1041,7 +1083,10 @@ private fun CmeliakRoot(
                     ticketPreferences = uiState.zsskTicketPrefs,
                     railCards = uiState.railCards,
                     contentPadding = screenContentPadding,
-                    onOpenAccountSettings = { showSettingsSheet = true },
+                    onOpenAccountSettings = {
+                        initialSettingsCategory = SettingsCategory.ZSSK_ESHOP
+                        showSettingsSheet = true
+                    },
                     onTicketBytesDownloaded = { bytes ->
                         val ok = viewModel.importDownloadedTicketBytes(bytes)
                         if (ok) {
@@ -1292,6 +1337,16 @@ private fun CmeliakRoot(
         )
     }
 
+    if (showPersonalStatsSheet) {
+        PersonalStatsSheet(
+            enabled = uiState.personalStatsEnabled,
+            events = uiState.personalStatsEvents,
+            onToggle = viewModel::setPersonalStatsEnabled,
+            onClear = viewModel::clearPersonalStats,
+            onDismiss = { showPersonalStatsSheet = false }
+        )
+    }
+
     if (showWrappedDialog && activeWrappedPeriod != null) {
         CmeliakWrappedDialog(
             tickets = uiState.tickets,
@@ -1369,6 +1424,7 @@ private fun CmeliakRoot(
             onSelectAppIcon = { option ->
                 if (option != selectedAppIcon && AppIconManager.selectIcon(context, option)) {
                     selectedAppIcon = option
+                    ActiveTripService.refreshNotification(context)
                     Toast.makeText(
                         context,
                         context.getString(R.string.settings_icon_changed_toast, context.getString(option.titleRes)),
@@ -1418,6 +1474,10 @@ private fun CmeliakRoot(
             onToggleLockscreenPublicNowBar = viewModel::setLockscreenPublicNowBar,
             showCarrierLinkInNowBar = uiState.showCarrierLinkInNowBar,
             onToggleShowCarrierLinkInNowBar = viewModel::setShowCarrierLinkInNowBar,
+            nowBarAccentMode = uiState.nowBarAccentMode,
+            onChangeNowBarAccentMode = viewModel::setNowBarAccentMode,
+            nowBarCmeliakSwatchIndex = uiState.nowBarCmeliakSwatchIndex,
+            onChangeNowBarCmeliakSwatchIndex = viewModel::setNowBarCmeliakSwatchIndex,
             showHeaderZsskButton = uiState.showHeaderZsskButton,
             onToggleShowHeaderZsskButton = viewModel::setShowHeaderZsskButton,
             showWebShopTab = uiState.showWebShopTab,
@@ -1430,6 +1490,10 @@ private fun CmeliakRoot(
             onToggleShowAlightingConnections = viewModel::setShowAlightingConnections,
             personalStatsEnabled = uiState.personalStatsEnabled,
             onTogglePersonalStats = viewModel::setPersonalStatsEnabled,
+            onOpenPersonalStats = {
+                showSettingsSheet = false
+                showPersonalStatsSheet = true
+            },
             activeWrappedPeriod = activeWrappedPeriod,
             onOpenWrapped = {
                 showSettingsSheet = false
@@ -1472,7 +1536,11 @@ private fun CmeliakRoot(
                 viewModel.startDemoNowBar(context)
             },
             onStopNowBar = { viewModel.stopPinnedJourney(context) },
-            onDismiss = { showSettingsSheet = false }
+            initialCategory = initialSettingsCategory,
+            onDismiss = {
+                showSettingsSheet = false
+                initialSettingsCategory = null
+            }
         )
     }
 
@@ -2191,2010 +2259,3 @@ private fun OneUiFloatingPillNavBar(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun SettingsAndTestSheet(
-    uiStyle: AppUiStyle,
-    onChangeUiStyle: (AppUiStyle) -> Unit,
-    selectedAppIcon: AppIconOption,
-    onSelectAppIcon: (AppIconOption) -> Unit,
-    autoPinNowBar: Boolean,
-    onToggleAutoPinNowBar: (Boolean) -> Unit,
-    smartDelayGpsEnabled: Boolean,
-    onToggleSmartDelayGps: (Boolean) -> Unit,
-    smartDelayAllowInPowerSave: Boolean,
-    onToggleSmartDelayAllowInPowerSave: (Boolean) -> Unit,
-    smartDelayExactAlarmsEnabled: Boolean,
-    onToggleSmartDelayExactAlarms: (Boolean) -> Unit,
-    smartDelayExactInPowerSave: Boolean,
-    onToggleSmartDelayExactInPowerSave: (Boolean) -> Unit,
-    smartDelayMinConfidencePercent: Int,
-    onChangeSmartDelayMinConfidence: (Int) -> Unit,
-    smartDelayMinDelayMinutes: Int,
-    onChangeSmartDelayMinDelayMinutes: (Int) -> Unit,
-    lockscreenPublicNowBar: Boolean,
-    onToggleLockscreenPublicNowBar: (Boolean) -> Unit,
-    showCarrierLinkInNowBar: Boolean,
-    onToggleShowCarrierLinkInNowBar: (Boolean) -> Unit,
-    showHeaderZsskButton: Boolean,
-    onToggleShowHeaderZsskButton: (Boolean) -> Unit,
-    showWebShopTab: Boolean,
-    onToggleShowWebShopTab: (Boolean) -> Unit,
-    showPerLegAlarmButtons: Boolean,
-    onToggleShowPerLegAlarmButtons: (Boolean) -> Unit,
-    showStationNavigationButtons: Boolean,
-    onToggleShowStationNavigationButtons: (Boolean) -> Unit,
-    showAlightingConnections: Boolean,
-    onToggleShowAlightingConnections: (Boolean) -> Unit,
-    personalStatsEnabled: Boolean,
-    onTogglePersonalStats: (Boolean) -> Unit,
-    activeWrappedPeriod: WrappedPeriod?,
-    onOpenWrapped: () -> Unit,
-    onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit,
-    activeDisruptionSourcesCount: Int,
-    onOpenDisruptionSettings: () -> Unit,
-    accountStatus: ZsskAccountStatus,
-    onLoadCredentials: suspend () -> ZsskCredentials,
-    zsskTicketPrefs: ZsskTicketPreferences,
-    onUpdateZsskTicketPrefs: (ZsskTicketPreferences) -> Unit,
-    isNowBarActive: Boolean,
-    feedInfoText: String,
-    isUpdatingGtfs: Boolean,
-    czechRailEnabled: Boolean,
-    isUpdatingCzechGtfs: Boolean,
-    czechFeedInfoText: String,
-    blockAutoGtfsUpdateOnMobileData: Boolean,
-    onToggleBlockAutoGtfsUpdateOnMobileData: (Boolean) -> Unit,
-    onSaveCredentials: (String, String, Boolean) -> Unit,
-    onClearCredentials: () -> Unit,
-    onClearWebShopCache: () -> Unit,
-    onUpdateGtfs: () -> Unit,
-    onToggleCzechRail: (Boolean) -> Unit,
-    onUpdateCzechGtfs: () -> Unit,
-    onRefreshAutoNowBar: () -> Unit = {},
-    onTestNowBar: () -> Unit,
-    onStopNowBar: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var autoLogin by remember(accountStatus.autoLogin) { mutableStateOf(accountStatus.autoLogin) }
-    var showPassword by remember { mutableStateOf(false) }
-
-    LaunchedEffect(accountStatus.isConfigured) {
-        if (accountStatus.isConfigured) {
-            val loaded = onLoadCredentials()
-            email = loaded.email
-            password = loaded.password
-            autoLogin = loaded.autoLogin
-        } else {
-            email = ""
-            password = ""
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            password = ""
-        }
-    }
-
-    val sheetContext = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val lastPromotable by ActiveTripService.lastNotificationPromotable.collectAsState()
-    var promotedStatus by remember { mutableStateOf(ActiveTripService.inspectPromotedStatus(sheetContext)) }
-    var reliabilityStatus by remember { mutableStateOf(BatteryReliabilityHelper.inspect(sheetContext)) }
-    var alarmClockModeEnabled by remember { mutableStateOf(reliabilityStatus.alarmClockModeEnabled) }
-    LaunchedEffect(lastPromotable) {
-        promotedStatus = ActiveTripService.inspectPromotedStatus(sheetContext)
-    }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                promotedStatus = ActiveTripService.inspectPromotedStatus(sheetContext)
-                reliabilityStatus = BatteryReliabilityHelper.inspect(sheetContext)
-                alarmClockModeEnabled = reliabilityStatus.alarmClockModeEnabled
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    val promotedStatusSubtitle = when {
-        !promotedStatus.apiSupported ->
-            stringResource(R.string.settings_promoted_unsupported)
-        promotedStatus.canPostPromoted && promotedStatus.hasPromotableStructure != false ->
-            stringResource(R.string.settings_promoted_ok)
-        promotedStatus.canPostPromoted ->
-            stringResource(R.string.settings_promoted_tap)
-        promotedStatus.hasPromotableStructure == true ->
-            stringResource(R.string.settings_promoted_blocked_struct_ok)
-        else ->
-            stringResource(R.string.settings_promoted_blocked)
-    }
-    val promotedOk = promotedStatus.canPostPromoted && promotedStatus.hasPromotableStructure != false
-
-    val haptic = LocalHapticFeedback.current
-    val isOneUi = uiStyle == AppUiStyle.ONE_UI
-    val openExternalUrl: (String) -> Unit = { url ->
-        runCatching {
-            sheetContext.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }
-    }
-    val availableCalendarApps = remember { CalendarExporter.resolveCalendarApps(sheetContext) }
-    var preferredCalendarPkg by remember { mutableStateOf(CalendarExporter.getPreferredCalendarPackage(sheetContext)) }
-    var calendarMenuExpanded by remember { mutableStateOf(false) }
-    val calendarLabelCounts = remember(availableCalendarApps) {
-        availableCalendarApps.groupingBy { it.label.lowercase() }.eachCount()
-    }
-    val selectedCalendarApp = CalendarExporter.selectPreferredCalendarApp(availableCalendarApps, preferredCalendarPkg)
-    val preferredCalendarSubtitle = when {
-        availableCalendarApps.isEmpty() -> stringResource(R.string.settings_calendar_none)
-        selectedCalendarApp == null -> stringResource(R.string.settings_calendar_always_ask)
-        else -> CalendarExporter.formatCalendarOptionLabel(
-            selectedCalendarApp,
-            (calendarLabelCounts[selectedCalendarApp.label.lowercase()] ?: 0) > 1,
-            sheetContext
-        )
-    }
-    val calendarDropdownMenu: @Composable () -> Unit = {
-        DropdownMenu(
-            expanded = calendarMenuExpanded,
-            onDismissRequest = { calendarMenuExpanded = false },
-            modifier = Modifier.heightIn(max = 360.dp)
-        ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.settings_calendar_always_ask)) },
-                trailingIcon = {
-                    if (selectedCalendarApp == null) {
-                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
-                },
-                onClick = {
-                    preferredCalendarPkg = null
-                    CalendarExporter.setPreferredCalendarPackage(sheetContext, null)
-                    calendarMenuExpanded = false
-                }
-            )
-            availableCalendarApps.forEach { app ->
-                val isSelected = selectedCalendarApp?.packageName == app.packageName
-                val optionLabel = CalendarExporter.formatCalendarOptionLabel(
-                    app,
-                    (calendarLabelCounts[app.label.lowercase()] ?: 0) > 1,
-                    sheetContext
-                )
-                DropdownMenuItem(
-                    text = { Text(optionLabel) },
-                    trailingIcon = {
-                        if (isSelected) {
-                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
-                    },
-                    onClick = {
-                        preferredCalendarPkg = app.packageName
-                        CalendarExporter.setPreferredCalendarPackage(sheetContext, app.packageName)
-                        calendarMenuExpanded = false
-                    }
-                )
-            }
-        }
-    }
-
-    OneUiFloatingModalSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
-                .then(if (isOneUi) Modifier else Modifier.navigationBarsPadding()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                stringResource(R.string.settings_appearance_heading),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            Surface(
-                shape = CircleShape,
-                color = if (isOneUi) {
-                    MaterialTheme.colorScheme.surfaceContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    AppUiStyle.entries.forEach { option ->
-                        val selected = option == uiStyle
-                        val pillInteraction = remember { MutableInteractionSource() }
-                        val pillBg by animateColorAsState(
-                            targetValue = when {
-                                !selected -> Color.Transparent
-                                isOneUi -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-                                else -> MaterialTheme.colorScheme.primaryContainer
-                            },
-                            label = "theme_pill_bg"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .then(
-                                    if (isOneUi) {
-                                        Modifier.oneUiRecoilScale(pillInteraction, OneUiRecoilPreset.BUTTON)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .clip(CircleShape)
-                                .background(pillBg)
-                                .clickable(
-                                    interactionSource = pillInteraction,
-                                    indication = LocalIndication.current
-                                ) {
-                                    if (!selected) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onChangeUiStyle(option)
-                                    }
-                                }
-                                .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = option.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) {
-                                    if (isOneUi) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    }
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (isOneUi) {
-                OneUiFocusBlock(header = stringResource(R.string.settings_app_icon_heading)) {
-                    AppIconPickerSection(
-                        selectedIcon = selectedAppIcon,
-                        onSelectIcon = { option ->
-                            if (option != selectedAppIcon) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelectAppIcon(option)
-                            }
-                        }
-                    )
-                }
-                OneUiSettingsGroup(header = stringResource(R.string.settings_interface_heading)) {
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_header_zssk_title),
-                        subtitle = stringResource(R.string.settings_header_zssk_sub),
-                        checked = showHeaderZsskButton,
-                        onCheckedChange = onToggleShowHeaderZsskButton
-                    )
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_eshop_tab_title),
-                        subtitle = stringResource(R.string.settings_eshop_tab_sub),
-                        checked = showWebShopTab,
-                        onCheckedChange = onToggleShowWebShopTab
-                    )
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_leg_alarms_title),
-                        subtitle = stringResource(R.string.settings_leg_alarms_sub),
-                        checked = showPerLegAlarmButtons,
-                        onCheckedChange = onToggleShowPerLegAlarmButtons
-                    )
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_station_nav_title),
-                        subtitle = stringResource(R.string.settings_station_nav_sub),
-                        checked = showStationNavigationButtons,
-                        onCheckedChange = onToggleShowStationNavigationButtons
-                    )
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_alighting_connections_title),
-                        subtitle = stringResource(R.string.settings_alighting_connections_sub),
-                        checked = showAlightingConnections,
-                        onCheckedChange = onToggleShowAlightingConnections
-                    )
-                }
-            } else {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
-                Text(
-                    stringResource(R.string.settings_app_icon_heading),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                AppIconPickerSection(
-                    selectedIcon = selectedAppIcon,
-                    onSelectIcon = { option ->
-                        if (option != selectedAppIcon) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectAppIcon(option)
-                        }
-                    }
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_header_zssk_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_header_zssk_sub),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = showHeaderZsskButton,
-                        onCheckedChange = onToggleShowHeaderZsskButton
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_eshop_tab_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_eshop_tab_sub),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = showWebShopTab,
-                        onCheckedChange = onToggleShowWebShopTab
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_leg_alarms_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_leg_alarms_sub),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = showPerLegAlarmButtons,
-                        onCheckedChange = onToggleShowPerLegAlarmButtons
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_station_nav_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_station_nav_sub),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = showStationNavigationButtons,
-                        onCheckedChange = onToggleShowStationNavigationButtons
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_alighting_connections_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_alighting_connections_sub),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = showAlightingConnections,
-                        onCheckedChange = onToggleShowAlightingConnections
-                    )
-                }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
-            }
-
-            val zsskSection: @Composable ColumnScope.() -> Unit = {
-                val fieldShape = if (isOneUi) RoundedCornerShape(16.dp) else OutlinedTextFieldDefaults.shape
-                if (!isOneUi) {
-                    Text(
-                        stringResource(R.string.settings_zssk_account_header_full),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text(stringResource(R.string.settings_zssk_email_label)) },
-                    singleLine = true,
-                    shape = fieldShape,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text(stringResource(R.string.settings_zssk_password_label)) },
-                    singleLine = true,
-                    shape = fieldShape,
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { showPassword = !showPassword }) {
-                            Icon(
-                                if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = stringResource(R.string.cd_show_password)
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (isOneUi) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .toggleable(
-                                value = autoLogin,
-                                role = Role.Switch,
-                                onValueChange = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    autoLogin = it
-                                }
-                            )
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_zssk_autologin_full),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        OneUiSwitch(checked = autoLogin, onCheckedChange = null)
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
-                    ) {
-                        if (accountStatus.isConfigured) {
-                            OneUiPillButton(
-                                text = stringResource(R.string.common_delete),
-                                onClick = {
-                                    email = ""
-                                    password = ""
-                                    onClearCredentials()
-                                },
-                                destructive = true
-                            )
-                        }
-                        OneUiPillButton(
-                            text = stringResource(R.string.settings_zssk_save_account),
-                            onClick = {
-                                onSaveCredentials(email, password, autoLogin)
-                                onDismiss()
-                            },
-                            primary = true,
-                            enabled = email.isNotBlank() && password.isNotBlank()
-                        )
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(stringResource(R.string.settings_zssk_autologin_short), style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = autoLogin, onCheckedChange = { autoLogin = it })
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
-                    ) {
-                        if (accountStatus.isConfigured) {
-                            TextButton(
-                                onClick = {
-                                    email = ""
-                                    password = ""
-                                    onClearCredentials()
-                                }
-                            ) {
-                                Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                        Button(
-                            onClick = {
-                                onSaveCredentials(email, password, autoLogin)
-                                onDismiss()
-                            },
-                            enabled = email.isNotBlank() && password.isNotBlank()
-                        ) {
-                            Text(stringResource(R.string.settings_zssk_save_account))
-                        }
-                    }
-                }
-
-                if (isOneUi) OneUiInsetDivider() else HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                Text(
-                    text = stringResource(R.string.settings_zssk_ticket_prefs_heading),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (isOneUi) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .toggleable(
-                                value = zsskTicketPrefs.autoPrefillPassengerAndOffer,
-                                role = Role.Switch,
-                                onValueChange = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onUpdateZsskTicketPrefs(zsskTicketPrefs.copy(autoPrefillPassengerAndOffer = it))
-                                }
-                            )
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_zssk_autoprefill_label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        OneUiSwitch(checked = zsskTicketPrefs.autoPrefillPassengerAndOffer, onCheckedChange = null)
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_zssk_autoprefill_label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = zsskTicketPrefs.autoPrefillPassengerAndOffer,
-                            onCheckedChange = {
-                                onUpdateZsskTicketPrefs(zsskTicketPrefs.copy(autoPrefillPassengerAndOffer = it))
-                            }
-                        )
-                    }
-                }
-
-                var ageMenuOpen by remember { mutableStateOf(false) }
-                OutlinedButton(
-                    onClick = { ageMenuOpen = true },
-                    shape = fieldShape,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_zssk_age_button, stringResource(zsskTicketPrefs.ageCategory.labelRes)),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                }
-                if (ageMenuOpen) {
-                    ZsskAgeCategoryPickerDialog(
-                        selected = zsskTicketPrefs.ageCategory,
-                        onSelect = { cat ->
-                            val nextDisc = if (!cat.isYouthOrChild && zsskTicketPrefs.discountPreference.studentOnly) {
-                                ZsskDiscountPreference.NONE
-                            } else {
-                                zsskTicketPrefs.discountPreference
-                            }
-                            onUpdateZsskTicketPrefs(
-                                zsskTicketPrefs.copy(
-                                    ageCategory = cat,
-                                    discountPreference = nextDisc
-                                )
-                            )
-                            ageMenuOpen = false
-                        },
-                        onDismiss = { ageMenuOpen = false }
-                    )
-                }
-
-                var discMenuOpen by remember { mutableStateOf(false) }
-                OutlinedButton(
-                    onClick = { discMenuOpen = true },
-                    shape = fieldShape,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_zssk_discount_button, stringResource(zsskTicketPrefs.discountPreference.labelRes)),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                }
-                if (discMenuOpen) {
-                    ZsskDiscountPickerDialog(
-                        options = ZsskDiscountPreference.availableFor(zsskTicketPrefs.ageCategory),
-                        selected = zsskTicketPrefs.discountPreference,
-                        unsetLabel = null,
-                        onSelect = { chosen ->
-                            if (chosen != null) {
-                                onUpdateZsskTicketPrefs(zsskTicketPrefs.copy(discountPreference = chosen))
-                            }
-                            discMenuOpen = false
-                        },
-                        onDismiss = { discMenuOpen = false }
-                    )
-                }
-
-                zsskTicketPrefs.discountPreference.noteRes?.let { noteRes ->
-                    Text(
-                        text = stringResource(noteRes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ZsskTravelClassPreference.entries.forEach { cls ->
-                        FilterChip(
-                            selected = zsskTicketPrefs.travelClass == cls,
-                            onClick = {
-                                onUpdateZsskTicketPrefs(zsskTicketPrefs.copy(travelClass = cls))
-                            },
-                            label = { Text(stringResource(cls.labelRes)) }
-                        )
-                    }
-                    ZsskSeatReservationPreference.entries.forEach { seat ->
-                        FilterChip(
-                            selected = zsskTicketPrefs.seatReservation == seat,
-                            onClick = {
-                                onUpdateZsskTicketPrefs(zsskTicketPrefs.copy(seatReservation = seat))
-                            },
-                            label = { Text(stringResource(seat.labelRes)) }
-                        )
-                    }
-                }
-            }
-            if (isOneUi) {
-                OneUiFocusBlock(header = stringResource(R.string.settings_zssk_account_header_short), content = zsskSection)
-
-                OneUiSettingsGroup(header = stringResource(R.string.settings_data_sources_header)) {
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_disruptions_title),
-                        subtitle = pluralStringResource(R.plurals.settings_disruptions_sub, activeDisruptionSourcesCount, activeDisruptionSourcesCount),
-                        leadingIcon = Icons.Default.Campaign,
-                        trailingContent = {
-                            Icon(
-                                Icons.Default.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        onClick = onOpenDisruptionSettings
-                    )
-                    OneUiInsetDivider()
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        OneUiSettingsRow(
-                            title = stringResource(R.string.settings_default_calendar_title),
-                            subtitle = preferredCalendarSubtitle,
-                            leadingIcon = Icons.Default.CalendarMonth,
-                            enabled = availableCalendarApps.isNotEmpty(),
-                            trailingContent = {
-                                Icon(
-                                    Icons.Default.ArrowDropDown,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            },
-                            onClick = { calendarMenuExpanded = true }
-                        )
-                        calendarDropdownMenu()
-                    }
-                    OneUiInsetDivider()
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_gtfs_sk_title),
-                        subtitle = feedInfoText.ifBlank { stringResource(R.string.settings_gtfs_sk_fallback) },
-                        leadingIcon = Icons.Default.CloudDownload,
-                        enabled = !isUpdatingGtfs,
-                        trailingContent = {
-                            if (isUpdatingGtfs) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                            } else {
-                                Text(
-                                    text = stringResource(R.string.common_update),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        },
-                        onClick = onUpdateGtfs
-                    )
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_gtfs_cz_title),
-                        subtitle = if (isUpdatingCzechGtfs) {
-                            stringResource(R.string.settings_gtfs_cz_downloading)
-                        } else {
-                            czechFeedInfoText.ifBlank { stringResource(R.string.settings_gtfs_cz_off_fallback) }
-                        },
-                        checked = czechRailEnabled,
-                        enabled = !isUpdatingCzechGtfs,
-                        onCheckedChange = onToggleCzechRail
-                    )
-                    if (czechRailEnabled) {
-                        OneUiInsetDivider()
-                        OneUiSettingsRow(
-                            title = stringResource(R.string.settings_gtfs_cz_update_title),
-                            subtitle = if (isUpdatingCzechGtfs) {
-                                stringResource(R.string.settings_gtfs_downloading_short)
-                            } else {
-                                stringResource(R.string.settings_gtfs_cz_update_sub)
-                            },
-                            leadingIcon = Icons.Default.CloudDownload,
-                            enabled = !isUpdatingCzechGtfs,
-                            trailingContent = {
-                                if (isUpdatingCzechGtfs) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Text(
-                                        text = stringResource(R.string.common_update),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            },
-                            onClick = onUpdateCzechGtfs
-                        )
-                    }
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_gtfs_no_mobile_title),
-                        subtitle = stringResource(R.string.settings_gtfs_no_mobile_sub),
-                        checked = blockAutoGtfsUpdateOnMobileData,
-                        onCheckedChange = onToggleBlockAutoGtfsUpdateOnMobileData
-                    )
-                    OneUiInsetDivider()
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_backup_export_title),
-                        subtitle = stringResource(R.string.settings_backup_export_sub),
-                        leadingIcon = Icons.Default.FileUpload,
-                        onClick = onExportBackup
-                    )
-                    OneUiInsetDivider()
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_backup_import_title),
-                        leadingIcon = Icons.Default.FileDownload,
-                        onClick = onImportBackup
-                    )
-                    OneUiInsetDivider()
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_clear_eshop_cache_title),
-                        subtitle = stringResource(R.string.settings_clear_eshop_cache_sub),
-                        leadingIcon = Icons.Default.DeleteSweep,
-                        onClick = onClearWebShopCache
-                    )
-                }
-
-                OneUiSettingsGroup(header = stringResource(R.string.settings_nowbar_header)) {
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_promoted_status_title),
-                        subtitle = promotedStatusSubtitle,
-                        leadingIcon = if (promotedOk) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
-                        leadingTint = if (promotedOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        onClick = { ActiveTripService.openPromotedNotificationSettings(sheetContext) }
-                    )
-                    OneUiInsetDivider()
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_battery_opt_title),
-                        subtitle = if (reliabilityStatus.ignoringBatteryOptimizations) {
-                            stringResource(R.string.settings_battery_opt_unrestricted)
-                        } else {
-                            stringResource(R.string.settings_battery_opt_restricted)
-                        },
-                        leadingIcon = if (reliabilityStatus.ignoringBatteryOptimizations) Icons.Default.CheckCircle else Icons.Default.BatteryAlert,
-                        leadingTint = if (reliabilityStatus.ignoringBatteryOptimizations) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        onClick = { BatteryReliabilityHelper.openBatteryOptimizationSettings(sheetContext) }
-                    )
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_alarm_clock_mode_title),
-                        subtitle = stringResource(R.string.settings_alarm_clock_mode_sub),
-                        checked = alarmClockModeEnabled,
-                        onCheckedChange = { enabled ->
-                            alarmClockModeEnabled = enabled
-                            BatteryReliabilityHelper.setAlarmClockModeEnabled(sheetContext, enabled)
-                            TripAlarmReceiver.rescheduleAllPendingAlarms(sheetContext)
-                            onRefreshAutoNowBar()
-                        }
-                    )
-                    if (reliabilityStatus.isXiaomiFamily) {
-                        OneUiInsetDivider()
-                        OneUiSettingsRow(
-                            title = stringResource(R.string.settings_xiaomi_autostart_title),
-                            subtitle = stringResource(R.string.settings_xiaomi_autostart_sub),
-                            leadingIcon = Icons.Default.Autorenew,
-                            onClick = { BatteryReliabilityHelper.openXiaomiAutostartSettings(sheetContext) }
-                        )
-                        OneUiInsetDivider()
-                        OneUiSettingsRow(
-                            title = stringResource(R.string.settings_xiaomi_battery_title),
-                            subtitle = stringResource(R.string.settings_xiaomi_battery_sub),
-                            leadingIcon = Icons.Default.BatterySaver,
-                            onClick = { BatteryReliabilityHelper.openXiaomiBatterySaverSettings(sheetContext) }
-                        )
-                    }
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_autopin_title),
-                        checked = autoPinNowBar,
-                        onCheckedChange = onToggleAutoPinNowBar
-                    )
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_gps_delay_title),
-                        subtitle = if (smartDelayAllowInPowerSave) {
-                            stringResource(R.string.settings_gps_delay_sub_powersave)
-                        } else {
-                            stringResource(R.string.settings_gps_delay_sub_normal)
-                        },
-                        checked = smartDelayGpsEnabled,
-                        onCheckedChange = onToggleSmartDelayGps
-                    )
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_gps_powersave_title),
-                        subtitle = stringResource(R.string.settings_gps_powersave_sub),
-                        checked = smartDelayAllowInPowerSave,
-                        enabled = smartDelayGpsEnabled,
-                        onCheckedChange = onToggleSmartDelayAllowInPowerSave
-                    )
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_exact_timing_title),
-                        subtitle = stringResource(R.string.settings_exact_timing_sub_short),
-                        checked = smartDelayExactAlarmsEnabled,
-                        onCheckedChange = onToggleSmartDelayExactAlarms
-                    )
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_exact_powersave_title),
-                        subtitle = stringResource(R.string.settings_exact_powersave_sub),
-                        checked = smartDelayExactInPowerSave,
-                        enabled = smartDelayExactAlarmsEnabled,
-                        onCheckedChange = onToggleSmartDelayExactInPowerSave
-                    )
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_lockscreen_route_title),
-                        subtitle = stringResource(R.string.settings_lockscreen_route_sub),
-                        checked = lockscreenPublicNowBar,
-                        onCheckedChange = onToggleLockscreenPublicNowBar
-                    )
-                    OneUiInsetDivider()
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_carrier_link_title),
-                        subtitle = stringResource(R.string.settings_carrier_link_sub_short),
-                        checked = showCarrierLinkInNowBar,
-                        onCheckedChange = onToggleShowCarrierLinkInNowBar
-                    )
-                }
-
-                OneUiFocusBlock(header = stringResource(R.string.settings_gps_thresholds_header)) {
-                    Text(
-                        stringResource(R.string.settings_gps_min_confidence, smartDelayMinConfidencePercent),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    OneUiThickPillSlider(
-                        value = smartDelayMinConfidencePercent.toFloat(),
-                        onValueChange = { raw ->
-                            val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(
-                                SmartDelayPrefs.MIN_CONFIDENCE_LOWER,
-                                SmartDelayPrefs.MIN_CONFIDENCE_UPPER
-                            )
-                            onChangeSmartDelayMinConfidence(snapped)
-                        },
-                        valueRange = SmartDelayPrefs.MIN_CONFIDENCE_LOWER.toFloat()..SmartDelayPrefs.MIN_CONFIDENCE_UPPER.toFloat(),
-                        steps = 14
-                    )
-                    Text(
-                        stringResource(R.string.settings_gps_min_delay, smartDelayMinDelayMinutes),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    OneUiThickPillSlider(
-                        value = smartDelayMinDelayMinutes.toFloat(),
-                        onValueChange = { raw ->
-                            onChangeSmartDelayMinDelayMinutes(
-                                raw.roundToInt().coerceIn(
-                                    SmartDelayPrefs.MIN_DELAY_LOWER,
-                                    SmartDelayPrefs.MIN_DELAY_UPPER
-                                )
-                            )
-                        },
-                        valueRange = SmartDelayPrefs.MIN_DELAY_LOWER.toFloat()..SmartDelayPrefs.MIN_DELAY_UPPER.toFloat(),
-                        steps = 28
-                    )
-                }
-
-                OneUiSettingsGroup {
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_demo_nowbar_title),
-                        subtitle = stringResource(R.string.settings_demo_nowbar_sub_short),
-                        leadingIcon = Icons.Default.NotificationsActive,
-                        onClick = onTestNowBar
-                    )
-                    if (isNowBarActive) {
-                        OneUiInsetDivider()
-                        OneUiSettingsRow(
-                            title = stringResource(R.string.settings_stop_nowbar_title),
-                            titleColor = MaterialTheme.colorScheme.error,
-                            leadingIcon = Icons.Default.Close,
-                            leadingTint = MaterialTheme.colorScheme.error,
-                            onClick = onStopNowBar
-                        )
-                    }
-                }
-                OneUiSettingsGroup(header = stringResource(R.string.settings_wrapped_header)) {
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.settings_personal_stats_title),
-                        subtitle = stringResource(R.string.settings_personal_stats_sub),
-                        checked = personalStatsEnabled,
-                        onCheckedChange = onTogglePersonalStats
-                    )
-                    if (activeWrappedPeriod != null) {
-                        OneUiInsetDivider()
-                        OneUiSettingsRow(
-                            title = stringResource(R.string.settings_open_wrapped_title),
-                            subtitle = stringResource(
-                                R.string.settings_open_wrapped_sub,
-                                SlovakDateFormat.formatDate(activeWrappedPeriod.startDate),
-                                SlovakDateFormat.formatDate(activeWrappedPeriod.endDate)
-                            ),
-                            leadingIcon = Icons.Default.AutoAwesome,
-                            onClick = onOpenWrapped
-                        )
-                    }
-                }
-                OneUiSettingsGroup(header = stringResource(R.string.settings_licenses_header)) {
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_license_gtfs_sk_title),
-                        subtitle = stringResource(R.string.settings_license_gtfs_sk_sub),
-                        leadingIcon = Icons.Default.Train,
-                        onClick = { openExternalUrl("https://data.gov.sk/set/ebeeedf1-aca2-451a-bdc0-35d536714888") }
-                    )
-                    OneUiInsetDivider()
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_license_map_title),
-                        subtitle = stringResource(R.string.settings_license_map_sub),
-                        leadingIcon = Icons.Default.Map,
-                        onClick = { openExternalUrl("https://www.openstreetmap.org/copyright") }
-                    )
-                    OneUiInsetDivider()
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_license_gtfs_cz_title),
-                        subtitle = stringResource(R.string.settings_license_gtfs_cz_sub),
-                        leadingIcon = Icons.Default.Public,
-                        onClick = { openExternalUrl("https://github.com/tangero/jizdni-rady-czech-republic") }
-                    )
-                    OneUiInsetDivider()
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_license_weather_title),
-                        subtitle = stringResource(R.string.settings_license_weather_sub),
-                        leadingIcon = Icons.Default.WbSunny,
-                        onClick = { openExternalUrl("https://open-meteo.com/en/terms") }
-                    )
-                    OneUiInsetDivider()
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_license_closures_title),
-                        subtitle = stringResource(R.string.settings_license_closures_sub),
-                        leadingIcon = Icons.Default.Campaign,
-                        onClick = { openExternalUrl("https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/") }
-                    )
-                }
-                OneUiSettingsGroup(header = stringResource(R.string.settings_oss_header)) {
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_oss_haze_title),
-                        subtitle = stringResource(R.string.settings_oss_haze_sub),
-                        leadingIcon = Icons.Default.BlurOn,
-                        onClick = { openExternalUrl("https://github.com/chrisbanes/haze") }
-                    )
-                    OneUiInsetDivider()
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_oss_zxing_title),
-                        subtitle = stringResource(R.string.settings_oss_zxing_sub),
-                        leadingIcon = Icons.Default.QrCode2,
-                        onClick = { openExternalUrl("https://github.com/zxing/zxing") }
-                    )
-                    OneUiInsetDivider()
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_oss_compose_title),
-                        subtitle = stringResource(R.string.settings_oss_compose_sub),
-                        leadingIcon = Icons.Default.Layers,
-                        onClick = { openExternalUrl("https://developer.android.com/jetpack/compose") }
-                    )
-                    OneUiInsetDivider()
-                    OneUiSettingsRow(
-                        title = stringResource(R.string.settings_oss_kotlin_title),
-                        subtitle = stringResource(R.string.settings_oss_kotlin_sub),
-                        leadingIcon = Icons.Default.Code,
-                        onClick = { openExternalUrl("https://github.com/Kotlin/kotlinx.coroutines") }
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.settings_disclaimer),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 6.dp)
-                )
-                Spacer(Modifier.height(12.dp))
-            } else {
-                zsskSection()
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                // Clean 1-line jump to dedicated Disruption RSS/JSON Sources sheet
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.medium)
-                        .clickable(onClick = onOpenDisruptionSettings)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Default.Campaign,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_disruptions_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = pluralStringResource(R.plurals.settings_disruptions_sub, activeDisruptionSourcesCount, activeDisruptionSourcesCount),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.medium)
-                            .clickable(enabled = availableCalendarApps.isNotEmpty()) {
-                                calendarMenuExpanded = true
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Default.CalendarMonth,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.settings_default_calendar_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = preferredCalendarSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                Icons.Default.ArrowDropDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    calendarDropdownMenu()
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                Text(
-                    stringResource(R.string.settings_gtfs_sk_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = feedInfoText.ifBlank { stringResource(R.string.settings_gtfs_sk_fallback) },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    FilledTonalButton(
-                        onClick = onUpdateGtfs,
-                        enabled = !isUpdatingGtfs
-                    ) {
-                        if (isUpdatingGtfs) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.settings_gtfs_downloading_short))
-                        } else {
-                            Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.common_update))
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_gtfs_cz_title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = if (isUpdatingCzechGtfs) {
-                                stringResource(R.string.settings_gtfs_cz_downloading)
-                            } else {
-                                czechFeedInfoText.ifBlank { stringResource(R.string.settings_gtfs_cz_off_fallback) }
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Switch(
-                        checked = czechRailEnabled,
-                        enabled = !isUpdatingCzechGtfs,
-                        onCheckedChange = onToggleCzechRail
-                    )
-                }
-                if (czechRailEnabled) {
-                    OutlinedButton(
-                        onClick = onUpdateCzechGtfs,
-                        enabled = !isUpdatingCzechGtfs,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (isUpdatingCzechGtfs) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.settings_gtfs_cz_downloading_btn))
-                        } else {
-                            Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.settings_gtfs_cz_update_title))
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_gtfs_no_mobile_title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            stringResource(R.string.settings_gtfs_no_mobile_sub),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Switch(
-                        checked = blockAutoGtfsUpdateOnMobileData,
-                        onCheckedChange = onToggleBlockAutoGtfsUpdateOnMobileData
-                    )
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                Text(
-                    stringResource(R.string.settings_backup_section_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    stringResource(R.string.settings_backup_section_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = onExportBackup,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.common_export), maxLines = 1, softWrap = false)
-                    }
-                    OutlinedButton(
-                        onClick = onImportBackup,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.common_restore), maxLines = 1, softWrap = false)
-                    }
-                }
-                OutlinedButton(
-                    onClick = onClearWebShopCache,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.settings_clear_eshop_cache_title))
-                }
-                Text(
-                    stringResource(R.string.settings_clear_eshop_cache_sub_material),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                Text(
-                    stringResource(R.string.settings_nowbar_header),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    tonalElevation = 1.dp,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    onClick = { ActiveTripService.openPromotedNotificationSettings(sheetContext) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (promotedOk) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
-                            contentDescription = null,
-                            tint = if (promotedOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.settings_promoted_status_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                promotedStatusSubtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = stringResource(R.string.cd_open_promoted_settings),
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    tonalElevation = 1.dp,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    onClick = { BatteryReliabilityHelper.openBatteryOptimizationSettings(sheetContext) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (reliabilityStatus.ignoringBatteryOptimizations) {
-                                Icons.Default.CheckCircle
-                            } else {
-                                Icons.Default.BatteryAlert
-                            },
-                            contentDescription = null,
-                            tint = if (reliabilityStatus.ignoringBatteryOptimizations) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.error
-                            }
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.settings_battery_opt_title),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                if (reliabilityStatus.ignoringBatteryOptimizations) {
-                                    stringResource(R.string.settings_battery_opt_unrestricted)
-                                } else {
-                                    stringResource(R.string.settings_battery_opt_restricted)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_alarm_clock_mode_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_alarm_clock_mode_sub),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = alarmClockModeEnabled,
-                        onCheckedChange = { enabled ->
-                            alarmClockModeEnabled = enabled
-                            BatteryReliabilityHelper.setAlarmClockModeEnabled(sheetContext, enabled)
-                            TripAlarmReceiver.rescheduleAllPendingAlarms(sheetContext)
-                            onRefreshAutoNowBar()
-                        }
-                    )
-                }
-                if (reliabilityStatus.isXiaomiFamily) {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        tonalElevation = 1.dp,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        onClick = { BatteryReliabilityHelper.openXiaomiAutostartSettings(sheetContext) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(Icons.Default.Autorenew, contentDescription = null)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    stringResource(R.string.settings_xiaomi_autostart_title),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    stringResource(R.string.settings_xiaomi_autostart_sub),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        tonalElevation = 1.dp,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        onClick = { BatteryReliabilityHelper.openXiaomiBatterySaverSettings(sheetContext) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(Icons.Default.BatterySaver, contentDescription = null)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    stringResource(R.string.settings_xiaomi_battery_title),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    stringResource(R.string.settings_xiaomi_battery_sub),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                Icons.AutoMirrored.Filled.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        stringResource(R.string.settings_autopin_title),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(checked = autoPinNowBar, onCheckedChange = onToggleAutoPinNowBar)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_gps_delay_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            if (smartDelayAllowInPowerSave) {
-                                stringResource(R.string.settings_gps_delay_sub_powersave)
-                            } else {
-                                stringResource(R.string.settings_gps_delay_sub_normal)
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = smartDelayGpsEnabled, onCheckedChange = onToggleSmartDelayGps)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_gps_powersave_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_gps_powersave_sub),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = smartDelayAllowInPowerSave,
-                        enabled = smartDelayGpsEnabled,
-                        onCheckedChange = onToggleSmartDelayAllowInPowerSave
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_exact_timing_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_exact_timing_sub_long),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = smartDelayExactAlarmsEnabled, onCheckedChange = onToggleSmartDelayExactAlarms)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_exact_powersave_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_exact_powersave_sub),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = smartDelayExactInPowerSave,
-                        enabled = smartDelayExactAlarmsEnabled,
-                        onCheckedChange = onToggleSmartDelayExactInPowerSave
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_lockscreen_route_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_lockscreen_route_sub),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = lockscreenPublicNowBar, onCheckedChange = onToggleLockscreenPublicNowBar)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_carrier_link_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_carrier_link_sub_long),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = showCarrierLinkInNowBar, onCheckedChange = onToggleShowCarrierLinkInNowBar)
-                }
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    tonalElevation = 1.dp,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            stringResource(R.string.settings_gps_thresholds_header),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            stringResource(R.string.settings_gps_min_confidence, smartDelayMinConfidencePercent),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Slider(
-                            value = smartDelayMinConfidencePercent.toFloat(),
-                            onValueChange = { raw ->
-                                val snapped = ((raw / 5f).roundToInt() * 5).coerceIn(
-                                    SmartDelayPrefs.MIN_CONFIDENCE_LOWER,
-                                    SmartDelayPrefs.MIN_CONFIDENCE_UPPER
-                                )
-                                onChangeSmartDelayMinConfidence(snapped)
-                            },
-                            valueRange = SmartDelayPrefs.MIN_CONFIDENCE_LOWER.toFloat()..SmartDelayPrefs.MIN_CONFIDENCE_UPPER.toFloat(),
-                            steps = 14
-                        )
-                        Text(
-                            stringResource(R.string.settings_gps_min_delay, smartDelayMinDelayMinutes),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Slider(
-                            value = smartDelayMinDelayMinutes.toFloat(),
-                            onValueChange = { raw ->
-                                onChangeSmartDelayMinDelayMinutes(
-                                    raw.roundToInt().coerceIn(
-                                        SmartDelayPrefs.MIN_DELAY_LOWER,
-                                        SmartDelayPrefs.MIN_DELAY_UPPER
-                                    )
-                                )
-                            },
-                            valueRange = SmartDelayPrefs.MIN_DELAY_LOWER.toFloat()..SmartDelayPrefs.MIN_DELAY_UPPER.toFloat(),
-                            steps = 28
-                        )
-                    }
-                }
-                Text(
-                    stringResource(R.string.settings_demo_nowbar_sub_long),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilledTonalButton(
-                        onClick = onTestNowBar,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.settings_demo_nowbar_title))
-                    }
-                    if (isNowBarActive) {
-                        OutlinedButton(onClick = onStopNowBar) {
-                            Text(stringResource(R.string.common_stop))
-                        }
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                Text(
-                    stringResource(R.string.settings_wrapped_header),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.settings_personal_stats_title), style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            stringResource(R.string.settings_personal_stats_sub),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = personalStatsEnabled, onCheckedChange = onTogglePersonalStats)
-                }
-                if (activeWrappedPeriod != null) {
-                    OutlinedButton(
-                        onClick = onOpenWrapped,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.settings_open_wrapped_period_btn, activeWrappedPeriod.label))
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                Text(
-                    stringResource(R.string.settings_licenses_header),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                MaterialAttributionCard(
-                    items = listOf(
-                        Triple(
-                            stringResource(R.string.settings_license_gtfs_sk_title),
-                            stringResource(R.string.settings_license_gtfs_sk_sub),
-                            "https://data.gov.sk/set/ebeeedf1-aca2-451a-bdc0-35d536714888"
-                        ),
-                        Triple(
-                            stringResource(R.string.settings_license_map_title),
-                            stringResource(R.string.settings_license_map_sub),
-                            "https://www.openstreetmap.org/copyright"
-                        ),
-                        Triple(
-                            stringResource(R.string.settings_license_gtfs_cz_title),
-                            stringResource(R.string.settings_license_gtfs_cz_sub),
-                            "https://github.com/tangero/jizdni-rady-czech-republic"
-                        ),
-                        Triple(
-                            stringResource(R.string.settings_license_weather_title),
-                            stringResource(R.string.settings_license_weather_sub),
-                            "https://open-meteo.com/en/terms"
-                        ),
-                        Triple(
-                            stringResource(R.string.settings_license_closures_title),
-                            stringResource(R.string.settings_license_closures_sub),
-                            "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/"
-                        )
-                    ),
-                    onOpenUrl = openExternalUrl
-                )
-                Text(
-                    stringResource(R.string.settings_oss_header),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                MaterialAttributionCard(
-                    items = listOf(
-                        Triple(
-                            stringResource(R.string.settings_oss_haze_title),
-                            stringResource(R.string.settings_oss_haze_sub),
-                            "https://github.com/chrisbanes/haze"
-                        ),
-                        Triple(
-                            stringResource(R.string.settings_oss_zxing_title),
-                            stringResource(R.string.settings_oss_zxing_sub),
-                            "https://github.com/zxing/zxing"
-                        ),
-                        Triple(
-                            stringResource(R.string.settings_oss_compose_title),
-                            stringResource(R.string.settings_oss_compose_sub),
-                            "https://developer.android.com/jetpack/compose"
-                        ),
-                        Triple(
-                            stringResource(R.string.settings_oss_kotlin_title),
-                            stringResource(R.string.settings_oss_kotlin_sub),
-                            "https://github.com/Kotlin/kotlinx.coroutines"
-                        )
-                    ),
-                    onOpenUrl = openExternalUrl
-                )
-                Text(
-                    text = stringResource(R.string.settings_disclaimer),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun MaterialAttributionCard(
-    items: List<Triple<String, String, String>>,
-    onOpenUrl: (String) -> Unit
-) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        tonalElevation = 1.dp,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            items.forEachIndexed { idx, (label, sub, url) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenUrl(url) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = sub,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (idx < items.lastIndex) {
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppIconPickerSection(
-    selectedIcon: AppIconOption,
-    onSelectIcon: (AppIconOption) -> Unit
-) {
-    val availableIcons = remember { AppIconOption.availableOptions() }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            items(availableIcons, key = { it.id }) { option ->
-                val isSelected = option == selectedIcon
-                val cardShape = RoundedCornerShape(16.dp)
-                val cardBg = if (isSelected) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                }
-                val borderColor = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                }
-
-                Column(
-                    modifier = Modifier
-                        .width(106.dp)
-                        .clip(cardShape)
-                        .background(cardBg)
-                        .border(if (isSelected) 2.dp else 1.dp, borderColor, cardShape)
-                        .semantics { selected = isSelected }
-                        .clickable(role = Role.RadioButton) { onSelectIcon(option) }
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(modifier = Modifier.size(58.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .align(Alignment.Center)
-                                .clip(RoundedCornerShape(16.dp))
-                        ) {
-                            val iconTitle = stringResource(option.titleRes)
-                            Image(
-                                painter = painterResource(option.previewBgRes),
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .scale(1.38f),
-                                contentScale = ContentScale.Crop
-                            )
-                            Image(
-                                painter = painterResource(option.previewFgRes),
-                                contentDescription = iconTitle,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .scale(1.38f),
-                                contentScale = ContentScale.Crop
-                            )
-                        }
-                        if (isSelected) {
-                            Box(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .align(Alignment.BottomEnd)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = stringResource(R.string.cd_selected_icon),
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = stringResource(option.titleRes),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = stringResource(option.subtitleRes),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-        Text(
-            text = stringResource(R.string.settings_icon_change_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}

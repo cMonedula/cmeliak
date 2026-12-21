@@ -1,0 +1,2748 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Čmeliak – Zostavovač historického vlaku</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f3ee;
+      --surface: #ffffff;
+      --surface-alt: #f8f7f2;
+      --surface-hover: #efede6;
+      --border: #d9d5c8;
+      --border-strong: #beb8a6;
+      --text: #1c211e;
+      --text-muted: #59615c;
+      --green: #178e57;
+      --green-dark: #1b6b46;
+      --green-soft: rgba(23, 142, 87, 0.12);
+      --cream: #fff4dc;
+      --red: #d8321e;
+      --red-soft: rgba(216, 50, 30, 0.11);
+      --amber: #b4690e;
+      --amber-soft: rgba(180, 105, 14, 0.12);
+      --map-land: #e6efe9;
+      --map-border: #8fb29d;
+      --map-bg: #f2f6f3;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 6px 18px rgba(0, 0, 0, 0.04);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #101412;
+        --surface: #171d1a;
+        --surface-alt: #1f2723;
+        --surface-hover: #26302b;
+        --border: #2c3832;
+        --border-strong: #3f4f47;
+        --text: #eef1ef;
+        --text-muted: #a2ada7;
+        --green: #22b26e;
+        --green-dark: #178e57;
+        --green-soft: rgba(34, 178, 110, 0.16);
+        --cream: #fff4dc;
+        --red: #f05a47;
+        --red-soft: rgba(240, 90, 71, 0.16);
+        --amber: #ebb04d;
+        --amber-soft: rgba(235, 176, 77, 0.16);
+        --map-land: #1f2c25;
+        --map-border: #486b58;
+        --map-bg: #121815;
+        --shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #101412;
+      --surface: #171d1a;
+      --surface-alt: #1f2723;
+      --surface-hover: #26302b;
+      --border: #2c3832;
+      --border-strong: #3f4f47;
+      --text: #eef1ef;
+      --text-muted: #a2ada7;
+      --green: #22b26e;
+      --green-dark: #178e57;
+      --green-soft: rgba(34, 178, 110, 0.16);
+      --cream: #fff4dc;
+      --red: #f05a47;
+      --red-soft: rgba(240, 90, 71, 0.16);
+      --amber: #ebb04d;
+      --amber-soft: rgba(235, 176, 77, 0.16);
+      --map-land: #1f2c25;
+      --map-border: #486b58;
+      --map-bg: #121815;
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 16px 18px 40px;
+    }
+
+    /* Top header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Buttons & Inputs */
+    button, select, input, textarea {
+      font-family: inherit;
+      font-size: 13.5px;
+      color: var(--text);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--green-dark);
+      border-color: var(--green-dark);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--green);
+      border-color: var(--green);
+    }
+
+    .btn-danger {
+      color: var(--red);
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: var(--red-soft);
+      border-color: rgba(216, 50, 30, 0.28);
+    }
+
+    .btn-sm {
+      padding: 5px 9px;
+      font-size: 12.5px;
+      border-radius: 8px;
+    }
+
+    .btn-icon {
+      padding: 5px 7px;
+      min-width: 29px;
+      height: 29px;
+      font-size: 13px;
+    }
+
+    select, input[type="text"], input[type="date"], input[type="time"], input[type="number"] {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    select:focus, input:focus {
+      outline: none;
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px var(--green-soft);
+    }
+
+    .toolbar-select {
+      width: auto;
+      min-width: 210px;
+      padding: 7px 10px;
+    }
+
+    /* Main 2-column layout */
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.38fr) minmax(360px, 0.92fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 1020px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+      .preview-col {
+        position: static !important;
+      }
+    }
+
+    .editor-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .preview-col {
+      position: sticky;
+      top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 15px 16px;
+    }
+
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .card-subtitle {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Trip switcher */
+    .trip-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .trip-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      max-width: 240px;
+    }
+
+    .trip-tab span.label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .trip-tab.active {
+      background: var(--green-dark);
+      border-color: var(--green-dark);
+      color: #ffffff;
+    }
+
+    .trip-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Form grids */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 12px;
+    }
+
+    @media (max-width: 620px) {
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .field.span-2 {
+      grid-column: 1 / -1;
+    }
+
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .field label .opt {
+      font-weight: 400;
+      font-size: 11px;
+      opacity: 0.85;
+    }
+
+    .field-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .inline-input-group {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .inline-input-group input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* Legs & Stops */
+    .transfer-banner {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 6px 12px;
+      margin: -4px 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--surface-alt);
+      border: 1px dashed var(--border-strong);
+      border-radius: 999px;
+      align-self: center;
+    }
+
+    .leg-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 14px 16px;
+    }
+
+    .leg-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .leg-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--green-soft);
+      color: var(--green-dark);
+    }
+
+    :root[data-theme="dark"] .leg-badge {
+      color: #6ee7a8;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .leg-badge {
+        color: #6ee7a8;
+      }
+    }
+
+    .leg-meta-pills {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .overnight-pill {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--amber-soft);
+      color: var(--amber);
+      font-weight: 600;
+      font-size: 11px;
+    }
+
+    details.overrides {
+      margin-top: 8px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-alt);
+      padding: 6px 10px;
+    }
+
+    details.overrides summary {
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      user-select: none;
+      padding: 2px 0;
+    }
+
+    details.overrides[open] summary {
+      margin-bottom: 8px;
+    }
+
+    .stops-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .stop-row {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface-alt);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .stop-main {
+      display: grid;
+      grid-template-columns: 24px minmax(140px, 1.8fr) 92px 92px auto;
+      gap: 6px;
+      align-items: center;
+    }
+
+    @media (max-width: 720px) {
+      .stop-main {
+        grid-template-columns: 22px 1fr 1fr;
+      }
+      .stop-name-wrap {
+        grid-column: 2 / -1;
+      }
+      .stop-row-btns {
+        grid-column: 2 / -1;
+        justify-content: flex-end;
+      }
+    }
+
+    .stop-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 2.5px solid var(--green);
+      background: var(--surface);
+      margin: 0 auto;
+    }
+
+    .stop-dot.first {
+      background: var(--green);
+    }
+
+    .stop-dot.last {
+      background: var(--red);
+      border-color: var(--red);
+    }
+
+    .stop-time-col {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .stop-mini-label {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+      padding-left: 2px;
+    }
+
+    .stop-row-btns {
+      display: flex;
+      gap: 3px;
+      align-items: center;
+    }
+
+    .stop-coords {
+      display: grid;
+      grid-template-columns: 24px 1fr 1fr auto;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .stop-coords input {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 5px 8px;
+    }
+
+    .stops-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    /* Preview Ticket Card */
+    .ticket-preview {
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      overflow: hidden;
+    }
+
+    .ticket-preview-band {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .ticket-preview-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .carrier-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .no-code-chip {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.22);
+      color: inherit;
+    }
+
+    .ticket-preview-title {
+      font-size: 16.5px;
+      font-weight: 700;
+      line-height: 1.25;
+      margin: 2px 0 0;
+    }
+
+    .ticket-preview-route {
+      font-size: 13px;
+      opacity: 0.94;
+    }
+
+    .ticket-preview-body {
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .stat-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .stat-chip {
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .preview-timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12.5px;
+    }
+
+    .preview-leg {
+      padding: 7px 9px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .preview-leg-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 600;
+    }
+
+    .preview-leg-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* Map */
+    .map-wrap {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--map-bg);
+      overflow: hidden;
+    }
+
+    .map-wrap svg {
+      display: block;
+      width: 100%;
+      height: 215px;
+    }
+
+    .map-note {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      padding: 6px 10px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+
+    /* Validation */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .status-ok {
+      background: var(--green-soft);
+      color: var(--green-dark);
+    }
+
+    :root[data-theme="dark"] .status-ok {
+      color: #6ee7a8;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .status-ok {
+        color: #6ee7a8;
+      }
+    }
+
+    .status-err {
+      background: var(--red-soft);
+      color: var(--red);
+    }
+
+    .val-list {
+      margin: 8px 0 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+    }
+
+    .val-list li {
+      padding: 6px 9px;
+      border-radius: 8px;
+    }
+
+    .val-list li.err {
+      background: var(--red-soft);
+      color: var(--red);
+    }
+
+    .val-list li.warn {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    /* JSON preview & export */
+    .export-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .json-pre {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.45;
+      max-height: 240px;
+      overflow: auto;
+      white-space: pre;
+      tab-size: 2;
+    }
+
+    .export-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    .import-guide {
+      margin: 10px 0 0;
+      padding-left: 18px;
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    /* Drag & Drop overlay */
+    .drop-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(23, 142, 87, 0.22);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 20px;
+    }
+
+    .drop-overlay.active {
+      display: flex;
+    }
+
+    .drop-box {
+      padding: 28px 36px;
+      border-radius: 18px;
+      background: var(--surface);
+      border: 2px dashed var(--green);
+      box-shadow: var(--shadow);
+      text-align: center;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: var(--text);
+      color: var(--surface);
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 1000;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="2" y="2" width="60" height="60" rx="15" fill="#1b6b46"/>
+          <rect x="2" y="34" width="60" height="10" fill="#fff4dc"/>
+          <rect x="10" y="16" width="44" height="24" rx="6" fill="#d8321e"/>
+          <rect x="15" y="21" width="14" height="10" rx="2.5" fill="#fff4dc"/>
+          <rect x="35" y="21" width="14" height="10" rx="2.5" fill="#fff4dc"/>
+          <circle cx="20" cy="48" r="5" fill="#1c211e" stroke="#fff4dc" stroke-width="2"/>
+          <circle cx="44" cy="48" r="5" fill="#1c211e" stroke="#fff4dc" stroke-width="2"/>
+          <circle cx="32" cy="35" r="3" fill="#fff4dc"/>
+        </svg>
+        <div>
+          <h1>Čmeliak – Zostavovač historického vlaku</h1>
+          <p>Offline editor súborov JSON (<code>cmeliak-historic-train</code>, verzia 1) pre trasu, mapu a štatistiky bez kódu.</p>
+        </div>
+      </div>
+
+      <div class="toolbar-actions">
+        <input type="file" id="import-file-input" accept=".json,application/json,text/plain" class="hidden">
+        <button type="button" class="btn" id="btn-import">Načítať JSON</button>
+        <select id="preset-select" class="toolbar-select" aria-label="Načítať vzorový vlak">
+          <option value="">Vzorové šablóny…</option>
+          <option value="rendez">Parný vlak na Rendez</option>
+          <option value="stiavnica">Výlet do Banskej Štiavnice</option>
+          <option value="trez">TREŽ Trenčianske Teplice</option>
+        </select>
+        <button type="button" class="btn" id="btn-reset">Vyčistiť</button>
+        <button type="button" class="btn btn-icon" id="btn-theme" title="Prepnúť svetlý a tmavý režim" aria-label="Prepnúť tému">◐</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="editor-col">
+        <!-- Multi-trip card -->
+        <div class="card">
+          <div class="card-head" style="margin-bottom: 8px;">
+            <div>
+              <h2 class="card-title">Jazdy v súbore</h2>
+              <p class="card-subtitle" id="export-mode-hint">Jedna jazda sa uloží ako priamy objekt JSON. Pri viacerých jazdách sa použije pole <code>trips</code>.</p>
+            </div>
+          </div>
+          <div class="trip-tabs" id="trip-tabs"></div>
+          <div class="trip-actions">
+            <button type="button" class="btn btn-sm" id="btn-add-trip">+ Pridať jazdu</button>
+            <button type="button" class="btn btn-sm" id="btn-return-trip">Vytvoriť spiatočnú</button>
+            <button type="button" class="btn btn-sm btn-danger" id="btn-delete-trip">Odstrániť jazdu</button>
+          </div>
+        </div>
+
+        <!-- Trip metadata -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Údaje o jazde</h2>
+              <p class="card-subtitle">Povinný je dátum a aspoň jeden úsek s dvomi zastávkami.</p>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="field span-2">
+              <label for="f-title">Názov jazdy <span class="opt">nepovinné</span></label>
+              <input type="text" id="f-title" placeholder="napr. Parný vlak na Rendez">
+            </div>
+
+            <div class="field">
+              <label for="f-date">Dátum jazdy <span>povinné</span></label>
+              <input type="date" id="f-date">
+            </div>
+
+            <div class="field">
+              <label for="f-carrier">Dopravca</label>
+              <select id="f-carrier"></select>
+            </div>
+
+            <div class="field">
+              <label for="f-organizer">Organizátor <span class="opt">nepovinné</span></label>
+              <input type="text" id="f-organizer" placeholder="napr. Železničné múzeum SR">
+            </div>
+
+            <div class="field">
+              <label for="f-locomotive">Rušeň / súprava <span class="opt">nepovinné</span></label>
+              <input type="text" id="f-locomotive" list="loco-presets" placeholder="napr. 477.013 Papagáj">
+            </div>
+
+            <div class="field">
+              <label for="f-class">Cestovná trieda <span class="opt">nepovinné</span></label>
+              <input type="text" id="f-class" list="class-presets" placeholder="napr. 2. trieda">
+            </div>
+
+            <div class="field">
+              <label for="f-price">Cena cestovného <span class="opt">nepovinné</span></label>
+              <input type="text" id="f-price" placeholder="napr. 8,00 €">
+            </div>
+
+            <div class="field">
+              <label for="f-tariff">Tarifa <span class="opt">predvolene: Mimoriadny historický vlak</span></label>
+              <input type="text" id="f-tariff" placeholder="Mimoriadny historický vlak">
+            </div>
+
+            <div class="field">
+              <label for="f-distance">Celková vzdialenosť (km) <span class="opt">nepovinné</span></label>
+              <input type="number" id="f-distance" min="1" max="5000" step="1" placeholder="Automaticky podľa súradníc">
+              <span class="field-hint">Ak pole ostane prázdne, Čmeliak vypočíta odhad zo súradníc (Haversine × 1,25).</span>
+            </div>
+
+            <div class="field">
+              <label for="f-passenger">Meno cestujúceho <span class="opt">nepovinné</span></label>
+              <input type="text" id="f-passenger" placeholder="napr. Ján Novák">
+            </div>
+
+            <div class="field">
+              <label for="f-seat">Miesto / vozeň <span class="opt" id="seat-counter">0 / 60</span></label>
+              <input type="text" id="f-seat" maxlength="60" placeholder="napr. Vozeň 2, miesto 14">
+            </div>
+
+            <div class="field span-2">
+              <label for="f-id">Vlastný identifikátor (<code>id</code>) <span class="opt">nepovinné</span></label>
+              <div class="inline-input-group">
+                <input type="text" id="f-id" placeholder="Vygeneruje sa automaticky pri importe">
+                <button type="button" class="btn btn-sm" id="btn-gen-id">Generovať ID</button>
+              </div>
+              <span class="field-hint" id="id-fallback-hint">Pri opätovnom importe s rovnakým <code>id</code> Čmeliak záznam aktualizuje namiesto duplikovania.</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Legs & Stops container -->
+        <div id="legs-container" style="display: flex; flex-direction: column; gap: 14px;"></div>
+
+        <div>
+          <button type="button" class="btn" id="btn-add-leg">+ Pridať prestupný úsek</button>
+        </div>
+      </section>
+
+      <aside class="preview-col">
+        <!-- Ticket card preview -->
+        <div class="card">
+          <div class="card-head" style="margin-bottom: 10px;">
+            <h2 class="card-title">Náhľad v Čmeliakovi</h2>
+            <span class="status-pill status-ok" id="header-valid-pill">Pripravené</span>
+          </div>
+          <div id="ticket-preview" class="ticket-preview"></div>
+        </div>
+
+        <!-- Live SVG Map -->
+        <div class="card">
+          <div class="card-head" style="margin-bottom: 8px;">
+            <h2 class="card-title">Mapa trasy</h2>
+            <span class="card-subtitle" id="map-stats-label">0 bodov</span>
+          </div>
+          <div class="map-wrap">
+            <svg id="route-map" viewBox="0 0 460 220" role="img" aria-label="Náhľad trasy historického vlaku"></svg>
+            <div class="map-note" id="map-note">Ak niektoré zastávky nemajú súradnice, Čmeliak ich pri zobrazení mapy dohľadá v GTFS grafikone.</div>
+          </div>
+        </div>
+
+        <!-- Validator & Export -->
+        <div class="card">
+          <div class="card-head" style="margin-bottom: 8px;">
+            <h2 class="card-title">Kontrola a export JSON</h2>
+            <span class="status-pill status-ok" id="validator-pill">Bez chýb</span>
+          </div>
+          <ul class="val-list" id="validator-list"></ul>
+
+          <div class="export-buttons" style="margin-top: 12px;">
+            <button type="button" class="btn btn-primary" id="btn-download">Stiahnuť .json</button>
+            <button type="button" class="btn" id="btn-copy">Kopírovať JSON</button>
+          </div>
+
+          <pre class="json-pre" id="json-preview"></pre>
+          <div class="export-meta">
+            <span id="export-filename">historic_train.json</span>
+            <span id="export-bytes">0 B</span>
+          </div>
+
+          <ol class="import-guide">
+            <li>Stiahni súbor <code>.json</code> do telefónu.</li>
+            <li>V Čmeliakovi otvor kartu <strong>Lístky</strong> a ťukni na <strong>+</strong> (alebo súbor zdieľaj do appky).</li>
+            <li>Záznam sa uloží bez kódu a započíta do mapy aj štatistík Wrapped.</li>
+          </ol>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Drop overlay -->
+  <div class="drop-overlay" id="drop-overlay">
+    <div class="drop-box">Pusti súbor JSON pre načítanie do editora</div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <datalist id="station-presets"></datalist>
+  <datalist id="loco-presets">
+    <option value="477.013 Papagáj"></option>
+    <option value="498.104 Albatros"></option>
+    <option value="475.196 Šľachtičná"></option>
+    <option value="T 678.012 Pomaranč"></option>
+    <option value="T 478.1201 Bardotka"></option>
+    <option value="754 Okuliarnik"></option>
+    <option value="M 131.1443 Hurvínek"></option>
+    <option value="M 262.007"></option>
+    <option value="411.901 TREŽ"></option>
+    <option value="E 499.047 Bobina"></option>
+    <option value="350.001 Gorila"></option>
+  </datalist>
+  <datalist id="class-presets">
+    <option value="1. trieda"></option>
+    <option value="2. trieda"></option>
+    <option value="3. trieda (drevené lavice)"></option>
+    <option value="Salonný vozeň"></option>
+    <option value="Reštauračný vozeň"></option>
+  </datalist>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const FORMAT_ID = "cmeliak-historic-train";
+      const SCHEMA_VERSION = 1;
+      const DEFAULT_TARIFF = "Mimoriadny historický vlak";
+
+      const CARRIERS = [
+        { id: "historic", label: "VVUŽ-ŽMSR (Slovenské historické vlaky)", short: "VVUŽ-ŽMSR", bg: "#1B6B46", fg: "#FFF4DC", border: null },
+        { id: "trez", label: "TREŽ (Trenčianska elektrická železnica)", short: "TREŽ", bg: "#8B1E24", fg: "#FFF4DC", border: null },
+        { id: "zssk", label: "ZSSK", short: "ZSSK", bg: "#E8540D", fg: "#FFFFFF", border: null },
+        { id: "cd", label: "ČD (České dráhy)", short: "ČD", bg: "#0077C8", fg: "#FFFFFF", border: null },
+        { id: "oebb", label: "ÖBB", short: "ÖBB", bg: "#D50027", fg: "#FFFFFF", border: null },
+        { id: "mav", label: "MÁV / GYSEV", short: "MÁV", bg: "#004B93", fg: "#FFFFFF", border: null },
+        { id: "regiojet", label: "RegioJet", short: "RegioJet", bg: "#FFCC00", fg: "#1A1A1A", border: null },
+        { id: "leoexpress", label: "Leo Express", short: "Leo Express", bg: "#1C1C20", fg: "#F7B500", border: "#F7B500" }
+      ];
+
+      // Curated Slovak and cross-border stations with WGS84 coords (from repo GTFS + heritage stops)
+      const STATIONS = [
+        ["Bratislava východ", 48.1981, 17.1636],
+        ["Bratislava hl.st.", 48.1598, 17.1064],
+        ["Bratislava-Nové Mesto", 48.1687, 17.1436],
+        ["Bratislava-Petržalka", 48.1224, 17.0991],
+        ["Devínska N.Ves", 48.2198, 16.9765],
+        ["Pezinok", 48.2835, 17.2705],
+        ["Trnava", 48.3707, 17.5852],
+        ["Leopoldov", 48.4427, 17.7585],
+        ["Piešťany", 48.5972, 17.8147],
+        ["Nové Mesto n.Váhom", 48.752, 17.8359],
+        ["Trenčín", 48.8976, 18.0518],
+        ["Trenčianska Teplá", 48.9389, 18.1137],
+        ["Trenčianske Teplice", 48.9094, 18.1704],
+        ["Púchov", 49.1148, 18.3273],
+        ["Považská Bystrica", 49.1237, 18.4318],
+        ["Žilina", 49.2279, 18.7466],
+        ["Kysucké Nové Mesto", 49.307, 18.7841],
+        ["Čadca", 49.4458, 18.7875],
+        ["Vrútky", 49.116, 18.9245],
+        ["Vrútky nákl.st.", 49.11, 18.9464],
+        ["Turčianske Teplice", 48.8636, 18.8538],
+        ["Kraľovany", 49.154, 19.1299],
+        ["Dolný Kubín", 49.2178, 19.2969],
+        ["Oravský Podzámok", 49.262, 19.3638],
+        ["Tvrdošín", 49.3379, 19.5629],
+        ["Trstená", 49.3618, 19.6193],
+        ["Ružomberok", 49.0845, 19.3092],
+        ["Liptovský Mikuláš", 49.0931, 19.6054],
+        ["Štrba", 49.084, 20.0666],
+        ["Štrbské Pleso", 49.119, 20.0637],
+        ["Starý Smokovec", 49.1401, 20.223],
+        ["Tatranská Lomnica", 49.1657, 20.2796],
+        ["Poprad-Tatry", 49.061, 20.2954],
+        ["Kežmarok", 49.1405, 20.4235],
+        ["Stará Ľubovňa", 49.3092, 20.6802],
+        ["Plaveč", 49.2703, 20.851],
+        ["Spišská Nová Ves", 48.9513, 20.5608],
+        ["Margecany", 48.8956, 21.0132],
+        ["Kysak", 48.8538, 21.2238],
+        ["Košice", 48.7235, 21.2686],
+        ["Čermeľ", 48.7429, 21.2279],
+        ["Alpinka", 48.7611, 21.2016],
+        ["Prešov", 48.9844, 21.2491],
+        ["Bardejov", 49.2979, 21.2834],
+        ["Humenné", 48.931, 21.901],
+        ["Medzilaborce", 49.2634, 21.9046],
+        ["Michalovce", 48.7519, 21.8984],
+        ["Trebišov", 48.634, 21.712],
+        ["Čierna n.Tisou", 48.4207, 22.0873],
+        ["Rožňava", 48.6362, 20.5143],
+        ["Plešivec", 48.5542, 20.412],
+        ["Lučenec", 48.3368, 19.6678],
+        ["Poltár", 48.4296, 19.7954],
+        ["Detva", 48.5347, 19.4061],
+        ["Kriváň", 48.5295, 19.4457],
+        ["Vígľaš", 48.5551, 19.283],
+        ["Fiľakovo", 48.2673, 19.8324],
+        ["Rimavská Sobota", 48.3861, 20.0286],
+        ["Tisovec", 48.6915, 19.9356],
+        ["Brezno", 48.8025, 19.6288],
+        ["Červená Skala", 48.824, 20.1316],
+        ["Telgárt", 48.8408, 20.1865],
+        ["Banská Bystrica", 48.7359, 19.1638],
+        ["Zvolen osob.st.", 48.5705, 19.1206],
+        ["Zvolen nákl.st.", 48.5738, 19.1444],
+        ["Zvolen mesto", 48.5781, 19.1325],
+        ["Hronská Dúbrava", 48.5773, 18.9896],
+        ["Banská Štiavnica", 48.445, 18.9151],
+        ["Kremnica", 48.6981, 18.9238],
+        ["Horná Štubňa", 48.7938, 18.8817],
+        ["Martin", 49.0658, 18.9154],
+        ["Prievidza", 48.7756, 18.6166],
+        ["Topoľčany", 48.5635, 18.1696],
+        ["Nitra", 48.3024, 18.0792],
+        ["Šurany", 48.086, 18.1729],
+        ["Nové Zámky", 47.9958, 18.1746],
+        ["Komárno", 47.7701, 18.1254],
+        ["Dunajská Streda", 47.9942, 17.6082],
+        ["Galanta", 48.1859, 17.723],
+        ["Senica", 48.6669, 17.3343],
+        ["Kúty", 48.6629, 17.0474],
+        ["Wien Hbf", 48.186, 16.3783],
+        ["Wien Meidling", 48.1758, 16.3359],
+        ["Marchegg", 48.2504, 16.9183],
+        ["Budapest-Keleti pu", 47.5014, 19.0862],
+        ["Budapest-Nyugati pu", 47.5125, 19.0589],
+        ["Břeclav", 48.7547, 16.893],
+        ["Brno hl.n.", 49.1914, 16.6128],
+        ["Praha hl.n.", 50.0839, 14.4359],
+        ["Ostrava hl.n.", 49.8509, 18.264],
+        ["Bohumín", 49.9016, 18.3595]
+      ];
+
+      // Simplified Slovakia region rings (lon, lat) extracted from app/src/main/assets/sk_regions.json
+      const SK_RINGS = [
+        [[17.34,48.65],[17.29,48.55],[17.31,48.46],[17.4,48.41],[17.47,48.34],[17.48,48.24],[17.45,48.15],[17.36,48.13],[17.28,48.04],[17.17,48.01],[17.08,48.03],[17.06,48.14],[16.98,48.19],[16.92,48.27],[16.86,48.35],[16.85,48.45],[16.92,48.52],[17.03,48.55],[17.14,48.55],[17.24,48.57],[17.33,48.65],[17.34,48.65]],
+        [[17.22,48.87],[17.32,48.85],[17.38,48.77],[17.48,48.75],[17.51,48.65],[17.62,48.64],[17.71,48.68],[17.81,48.64],[17.91,48.63],[17.86,48.54],[17.95,48.47],[17.89,48.39],[17.83,48.3],[17.88,48.22],[17.81,48.15],[17.85,48.05],[17.88,47.96],[17.83,47.88],[17.75,47.8],[17.65,47.8],[17.55,47.83],[17.46,47.88],[17.38,47.96],[17.29,47.99],[17.34,48.08],[17.39,48.17],[17.49,48.17],[17.51,48.28],[17.45,48.37],[17.38,48.44],[17.31,48.52],[17.37,48.6],[17.27,48.6],[17.17,48.56],[17.06,48.56],[16.97,48.55],[16.97,48.65],[17.03,48.74],[17.1,48.8],[17.19,48.87],[17.22,48.87]],
+        [[18.36,49.32],[18.43,49.25],[18.5,49.18],[18.59,49.12],[18.6,49.02],[18.51,48.98],[18.61,48.96],[18.71,48.95],[18.7,48.85],[18.79,48.79],[18.75,48.69],[18.67,48.63],[18.58,48.58],[18.49,48.55],[18.39,48.5],[18.29,48.53],[18.24,48.62],[18.15,48.66],[18.06,48.7],[18.0,48.62],[17.9,48.63],[17.79,48.64],[17.7,48.68],[17.61,48.64],[17.51,48.64],[17.49,48.74],[17.4,48.78],[17.48,48.84],[17.59,48.83],[17.68,48.86],[17.77,48.91],[17.88,48.93],[17.92,49.02],[18.02,49.02],[18.11,49.09],[18.13,49.18],[18.18,49.28],[18.28,49.3],[18.36,49.32]],
+        [[18.01,48.71],[18.11,48.69],[18.19,48.64],[18.24,48.55],[18.33,48.49],[18.42,48.52],[18.52,48.51],[18.56,48.42],[18.54,48.33],[18.63,48.35],[18.71,48.4],[18.81,48.37],[18.84,48.27],[18.8,48.19],[18.9,48.16],[19.01,48.19],[19.01,48.09],[18.91,48.05],[18.82,48.02],[18.77,47.93],[18.82,47.84],[18.73,47.81],[18.62,47.76],[18.51,47.76],[18.41,47.75],[18.3,47.73],[18.2,47.74],[18.09,47.76],[17.98,47.76],[17.87,47.74],[17.77,47.75],[17.8,47.85],[17.89,47.91],[17.87,48.01],[17.8,48.07],[17.8,48.18],[17.86,48.27],[17.88,48.37],[17.95,48.44],[17.87,48.51],[17.95,48.58],[18.02,48.65],[18.01,48.71]],
+        [[19.45,49.61],[19.53,49.55],[19.57,49.46],[19.66,49.41],[19.77,49.41],[19.8,49.32],[19.77,49.22],[19.86,49.2],[19.96,49.14],[20.03,49.07],[20.02,48.97],[19.94,48.91],[19.84,48.91],[19.74,48.91],[19.64,48.94],[19.53,48.95],[19.42,48.93],[19.33,48.89],[19.22,48.89],[19.11,48.88],[19.01,48.85],[19.0,48.75],[18.9,48.75],[18.8,48.78],[18.71,48.84],[18.71,48.95],[18.61,48.96],[18.51,48.94],[18.58,49.01],[18.59,49.11],[18.51,49.17],[18.44,49.24],[18.36,49.32],[18.42,49.4],[18.5,49.44],[18.58,49.51],[18.68,49.51],[18.79,49.51],[18.89,49.52],[18.96,49.46],[19.05,49.4],[19.15,49.41],[19.23,49.47],[19.31,49.54],[19.41,49.58],[19.45,49.61]],
+        [[19.56,48.94],[19.66,48.92],[19.78,48.91],[19.87,48.91],[19.97,48.91],[20.07,48.9],[20.17,48.9],[20.26,48.88],[20.19,48.79],[20.24,48.7],[20.3,48.62],[20.32,48.52],[20.39,48.46],[20.4,48.36],[20.33,48.29],[20.23,48.28],[20.13,48.25],[20.07,48.18],[19.96,48.15],[19.87,48.17],[19.77,48.21],[19.67,48.23],[19.58,48.22],[19.51,48.15],[19.43,48.09],[19.33,48.09],[19.24,48.05],[19.14,48.07],[19.03,48.06],[19.06,48.16],[18.96,48.18],[18.86,48.17],[18.81,48.26],[18.82,48.36],[18.73,48.42],[18.65,48.34],[18.56,48.33],[18.55,48.43],[18.49,48.51],[18.57,48.57],[18.64,48.63],[18.73,48.66],[18.82,48.73],[18.91,48.74],[19.01,48.77],[19.02,48.88],[19.12,48.88],[19.21,48.89],[19.31,48.87],[19.39,48.93],[19.49,48.94],[19.56,48.94]],
+        [[21.3,49.45],[21.4,49.43],[21.5,49.43],[21.6,49.44],[21.7,49.42],[21.78,49.36],[21.89,49.37],[21.98,49.33],[22.04,49.24],[22.12,49.2],[22.23,49.18],[22.31,49.14],[22.41,49.1],[22.53,49.09],[22.51,49.0],[22.43,48.93],[22.34,48.87],[22.24,48.9],[22.14,48.89],[22.04,48.84],[21.94,48.86],[21.85,48.89],[21.8,48.79],[21.7,48.77],[21.6,48.78],[21.51,48.84],[21.42,48.89],[21.34,48.84],[21.24,48.85],[21.15,48.9],[21.05,48.9],[20.96,48.96],[20.86,48.97],[20.76,48.97],[20.66,48.95],[20.57,48.98],[20.47,48.99],[20.35,48.98],[20.3,48.89],[20.19,48.9],[20.09,48.9],[19.99,48.91],[19.97,49.01],[20.03,49.1],[19.95,49.14],[19.92,49.24],[20.01,49.21],[20.1,49.25],[20.18,49.31],[20.27,49.35],[20.35,49.4],[20.45,49.41],[20.55,49.38],[20.65,49.4],[20.75,49.4],[20.83,49.33],[20.92,49.3],[21.01,49.35],[21.07,49.42],[21.18,49.41],[21.27,49.46],[21.3,49.45]],
+        [[20.52,49.02],[20.62,48.98],[20.72,48.98],[20.82,48.99],[20.92,48.96],[21.02,48.91],[21.11,48.9],[21.22,48.87],[21.31,48.82],[21.39,48.88],[21.5,48.87],[21.56,48.79],[21.66,48.77],[21.77,48.78],[21.78,48.88],[21.89,48.89],[21.97,48.85],[22.07,48.85],[22.16,48.91],[22.25,48.88],[22.35,48.87],[22.36,48.77],[22.32,48.68],[22.23,48.62],[22.16,48.52],[22.14,48.42],[22.05,48.38],[21.95,48.38],[21.84,48.36],[21.74,48.35],[21.66,48.42],[21.61,48.51],[21.52,48.53],[21.43,48.58],[21.33,48.56],[21.22,48.54],[21.12,48.49],[21.03,48.53],[20.93,48.55],[20.84,48.57],[20.73,48.57],[20.64,48.55],[20.54,48.54],[20.47,48.47],[20.37,48.46],[20.33,48.55],[20.3,48.65],[20.22,48.71],[20.2,48.81],[20.27,48.87],[20.32,48.96],[20.41,48.99],[20.51,48.99],[20.52,49.02]]
+      ];
+
+      function makePresetRendez() {
+        return {
+          id: "hist-2026-06-20-parny-vlak-trnava",
+          title: "Parný vlak na Rendez",
+          date: "2026-06-20",
+          carrier: "historic",
+          organizer: "Železničné múzeum SR",
+          locomotive: "477.013 Papagáj",
+          travelClass: "2. trieda",
+          price: "8,00 €",
+          tariff: DEFAULT_TARIFF,
+          passengerName: "",
+          seatNote: "Vozeň 2, miesto 14",
+          distanceKm: "46",
+          legs: [
+            {
+              train: "MOs 30101",
+              trainName: "Parný vlak",
+              organizer: "",
+              carrier: "",
+              locomotive: "",
+              travelClass: "",
+              distanceKm: "",
+              showOverrides: false,
+              showCoords: false,
+              stops: [
+                { name: "Bratislava východ", arr: "", dep: "09:15", lat: "48.1981", lon: "17.1636" },
+                { name: "Bratislava hl.st.", arr: "09:28", dep: "09:40", lat: "48.1583", lon: "17.1066" },
+                { name: "Pezinok", arr: "10:02", dep: "10:05", lat: "48.2841", lon: "17.2698" },
+                { name: "Trnava", arr: "10:35", dep: "", lat: "48.3709", lon: "17.5819" }
+              ]
+            }
+          ]
+        };
+      }
+
+      function makePresetStiavnica() {
+        return {
+          id: "hist-2026-09-12-banska-stiavnica",
+          title: "Výlet do Banskej Štiavnice",
+          date: "2026-09-12",
+          carrier: "historic",
+          organizer: "Klub historickej techniky",
+          locomotive: "M 131.1443 Hurvínek",
+          travelClass: "2. trieda",
+          price: "10,00 €",
+          tariff: DEFAULT_TARIFF,
+          passengerName: "",
+          seatNote: "",
+          distanceKm: "",
+          legs: [
+            {
+              train: "Os 31001",
+              trainName: "Historický expres",
+              organizer: "",
+              carrier: "",
+              locomotive: "T 478.1201 Bardotka",
+              travelClass: "",
+              distanceKm: "14",
+              showOverrides: true,
+              showCoords: false,
+              stops: [
+                { name: "Zvolen osob.st.", arr: "", dep: "08:10", lat: "48.5705", lon: "19.1206" },
+                { name: "Hronská Dúbrava", arr: "08:30", dep: "", lat: "48.5773", lon: "18.9896" }
+              ]
+            },
+            {
+              train: "MOs 31002",
+              trainName: "Trať mládeže",
+              organizer: "",
+              carrier: "",
+              locomotive: "M 131.1443 Hurvínek",
+              travelClass: "",
+              distanceKm: "20",
+              showOverrides: true,
+              showCoords: false,
+              stops: [
+                { name: "Hronská Dúbrava", arr: "", dep: "08:45", lat: "48.5773", lon: "18.9896" },
+                { name: "Banská Štiavnica", arr: "09:20", dep: "", lat: "48.445", lon: "18.9151" }
+              ]
+            }
+          ]
+        };
+      }
+
+      function makePresetTrez() {
+        return {
+          id: "hist-2026-07-18-trez-teplice",
+          title: "TREŽ Trenčianske Teplice",
+          date: "2026-07-18",
+          carrier: "trez",
+          organizer: "Trenčianska elektrická železnica, n.o.",
+          locomotive: "411.901 TREŽ",
+          travelClass: "2. trieda",
+          price: "2,00 €",
+          tariff: "Historická električka TREŽ",
+          passengerName: "",
+          seatNote: "",
+          distanceKm: "6",
+          legs: [
+            {
+              train: "Os 33001",
+              trainName: "Električka TREŽ",
+              organizer: "",
+              carrier: "",
+              locomotive: "",
+              travelClass: "",
+              distanceKm: "",
+              showOverrides: false,
+              showCoords: false,
+              stops: [
+                { name: "Trenčianska Teplá", arr: "", dep: "13:00", lat: "48.9389", lon: "18.1137" },
+                { name: "Trenčianske Teplice", arr: "13:18", dep: "", lat: "48.9094", lon: "18.1704" }
+              ]
+            }
+          ]
+        };
+      }
+
+      function makeEmptyTrip() {
+        const today = new Date();
+        const iso = [
+          today.getFullYear(),
+          String(today.getMonth() + 1).padStart(2, "0"),
+          String(today.getDate()).padStart(2, "0")
+        ].join("-");
+        return {
+          id: "",
+          title: "",
+          date: iso,
+          carrier: "historic",
+          organizer: "",
+          locomotive: "",
+          travelClass: "",
+          price: "",
+          tariff: "",
+          passengerName: "",
+          seatNote: "",
+          distanceKm: "",
+          legs: [
+            {
+              train: "",
+              trainName: "",
+              organizer: "",
+              carrier: "",
+              locomotive: "",
+              travelClass: "",
+              distanceKm: "",
+              showOverrides: false,
+              showCoords: false,
+              stops: [
+                { name: "", arr: "", dep: "", lat: "", lon: "" },
+                { name: "", arr: "", dep: "", lat: "", lon: "" }
+              ]
+            }
+          ]
+        };
+      }
+
+      const PRESETS = {
+        rendez: makePresetRendez,
+        stiavnica: makePresetStiavnica,
+        trez: makePresetTrez
+      };
+
+      const state = {
+        trips: [makePresetRendez()],
+        activeTripIndex: 0
+      };
+
+      // Lookup station map normalized
+      function normalizeSk(s) {
+        return String(s || "")
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .trim();
+      }
+
+      const STATION_BY_NORM = new Map();
+      STATIONS.forEach(([name, lat, lon]) => {
+        STATION_BY_NORM.set(normalizeSk(name), { name, lat, lon });
+      });
+
+      function slugify(s) {
+        return normalizeSk(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+      }
+
+      function roundCoord(val) {
+        const num = Number(val);
+        if (!Number.isFinite(num)) return null;
+        return Math.round(num * 100000) / 100000;
+      }
+
+      function parseStrictCoord(raw, min, max) {
+        const s = String(raw == null ? "" : raw).trim().replace(",", ".");
+        if (s === "") return { empty: true, value: null, valid: true };
+        const n = Number(s);
+        if (!Number.isFinite(n) || n < min || n > max) {
+          return { empty: false, value: null, valid: false };
+        }
+        return { empty: false, value: Math.round(n * 100000) / 100000, valid: true };
+      }
+
+      function parsePositiveInt(raw) {
+        const s = String(raw == null ? "" : raw).trim();
+        if (s === "") return null;
+        const n = Number(s);
+        if (!Number.isFinite(n) || n <= 0) return null;
+        return Math.round(n);
+      }
+
+      function parseTimeToMinutes(raw) {
+        const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(raw || "").trim());
+        if (!m) return null;
+        const h = Number(m[1]);
+        const min = Number(m[2]);
+        const sec = m[3] ? Number(m[3]) : 0;
+        if (h < 0 || h > 23 || min < 0 || min > 59 || sec < 0 || sec > 59) return null;
+        return h * 60 + min;
+      }
+
+      function parseDateIsoOrSk(raw) {
+        const s = String(raw || "").trim();
+        let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+        if (m) {
+          const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+          return isValidYmd(y, mo, d) ? toIsoDate(y, mo, d) : null;
+        }
+        m = /^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/.exec(s);
+        if (m) {
+          const d = Number(m[1]), mo = Number(m[2]), y = Number(m[3]);
+          return isValidYmd(y, mo, d) ? toIsoDate(y, mo, d) : null;
+        }
+        return null;
+      }
+
+      function isValidYmd(y, mo, d) {
+        if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+        const dt = new Date(Date.UTC(y, mo - 1, d));
+        return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+      }
+
+      function toIsoDate(y, mo, d) {
+        return `${String(y).padStart(4, "0")}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      }
+
+      function formatSkDate(iso) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+        if (!m) return iso || "";
+        return `${Number(m[3])}. ${Number(m[2])}. ${m[1]}`;
+      }
+
+      function formatDuration(mins) {
+        if (mins == null || mins <= 0) return "";
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        if (h === 0) return `${m} min`;
+        if (m === 0) return `${h} h`;
+        return `${h} h ${m} min`;
+      }
+
+      function haversineMeters(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2 +
+          Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function hasMissingNamedStopCoords(stops) {
+        return stops.some((st) => {
+          if (!String(st.name || "").trim()) return false;
+          const lat = parseStrictCoord(st.lat, -90, 90);
+          const lon = parseStrictCoord(st.lon, -180, 180);
+          return lat.empty || lon.empty || !lat.valid || !lon.valid;
+        });
+      }
+
+      function estimateLegKmFromStops(stops) {
+        if (hasMissingNamedStopCoords(stops)) return 0;
+        let totalMeters = 0;
+        let prev = null;
+        for (const st of stops) {
+          if (!String(st.name || "").trim()) continue;
+          const lat = parseStrictCoord(st.lat, -90, 90);
+          const lon = parseStrictCoord(st.lon, -180, 180);
+          if (lat.empty || lon.empty || !lat.valid || !lon.valid) continue;
+          if (prev) {
+            totalMeters += haversineMeters(prev.lat, prev.lon, lat.value, lon.value);
+          }
+          prev = { lat: lat.value, lon: lon.value };
+        }
+        if (totalMeters <= 0) return 0;
+        return Math.max(1, Math.round((totalMeters / 1000) * 1.25));
+      }
+
+      function buildDeterministicDocNumber(trip) {
+        const date = trip.date || "YYYY-MM-DD";
+        const trains = trip.legs
+          .map((l) => l.train.trim())
+          .filter(Boolean)
+          .filter((v, i, arr) => arr.indexOf(v) === i)
+          .join(", ");
+        const cleanTrain = slugify(trains) || "vlak";
+        const firstStop = trip.legs[0]?.stops?.find((s) => s.name.trim())?.name || "";
+        const lastLeg = trip.legs[trip.legs.length - 1];
+        const lastStops = lastLeg ? lastLeg.stops.filter((s) => s.name.trim()) : [];
+        const lastStop = lastStops[lastStops.length - 1]?.name || "";
+        return `hist:${date}:${cleanTrain}:${slugify(firstStop)}:${slugify(lastStop)}`;
+      }
+
+      function computeLegDuration(leg) {
+        const named = leg.stops.filter((s) => s.name.trim());
+        if (named.length < 2) return { minutes: null, overnight: false };
+        const first = named[0];
+        const last = named[named.length - 1];
+        const dep = parseTimeToMinutes(first.dep || first.arr);
+        const arr = parseTimeToMinutes(last.arr || last.dep);
+        if (dep == null || arr == null) return { minutes: null, overnight: false };
+        if (arr >= dep) return { minutes: arr - dep, overnight: false };
+        return { minutes: 1440 - dep + arr, overnight: true };
+      }
+
+      function computeTransferMinutes(prevLeg, nextLeg) {
+        const prevNamed = prevLeg.stops.filter((s) => s.name.trim());
+        const nextNamed = nextLeg.stops.filter((s) => s.name.trim());
+        if (!prevNamed.length || !nextNamed.length) return null;
+        const arr = parseTimeToMinutes(prevNamed[prevNamed.length - 1].arr || prevNamed[prevNamed.length - 1].dep);
+        const dep = parseTimeToMinutes(nextNamed[0].dep || nextNamed[0].arr);
+        if (arr == null || dep == null) return null;
+        return dep >= arr ? dep - arr : 1440 - arr + dep;
+      }
+
+      function computeTripStats(trip) {
+        const legEsts = trip.legs.map((l) => estimateLegKmFromStops(l.stops));
+        const hasMissingAnyCoords = trip.legs.some((l) => hasMissingNamedStopCoords(l.stops));
+        const totalEst = legEsts.reduce((a, b) => a + b, 0);
+        const explicitTop = parsePositiveInt(trip.distanceKm);
+        let totalKm = 0;
+        let isEstimated = false;
+        let deferredToGtfs = false;
+        const allExplicit = trip.legs.every((l) => parsePositiveInt(l.distanceKm) != null);
+        if (allExplicit) {
+          totalKm = trip.legs.reduce((s, l) => s + parsePositiveInt(l.distanceKm), 0);
+        } else if (trip.legs.length === 1) {
+          const singleExp = parsePositiveInt(trip.legs[0].distanceKm) || explicitTop;
+          if (singleExp != null) {
+            totalKm = singleExp;
+          } else if (hasMissingAnyCoords) {
+            totalKm = 0;
+            deferredToGtfs = true;
+          } else {
+            totalKm = totalEst;
+            isEstimated = totalEst > 0;
+          }
+        } else if (explicitTop != null && trip.legs.every((l) => parsePositiveInt(l.distanceKm) == null)) {
+          totalKm = explicitTop;
+        } else if (hasMissingAnyCoords && trip.legs.some((l) => parsePositiveInt(l.distanceKm) == null && hasMissingNamedStopCoords(l.stops))) {
+          totalKm = 0;
+          deferredToGtfs = true;
+        } else {
+          totalKm = trip.legs.reduce((sum, l, i) => {
+            const ex = parsePositiveInt(l.distanceKm);
+            if (ex != null) return sum + ex;
+            isEstimated = true;
+            return sum + legEsts[i];
+          }, 0);
+        }
+
+        let onTrainMinutes = 0;
+        let waitMinutes = 0;
+        let hasTimes = false;
+        trip.legs.forEach((leg, i) => {
+          const d = computeLegDuration(leg);
+          if (d.minutes != null) {
+            onTrainMinutes += d.minutes;
+            hasTimes = true;
+          }
+          if (i < trip.legs.length - 1) {
+            const w = computeTransferMinutes(leg, trip.legs[i + 1]);
+            if (w != null) waitMinutes += w;
+          }
+        });
+        return { totalKm, isEstimated, deferredToGtfs, onTrainMinutes, waitMinutes, hasTimes };
+      }
+
+      // Build clean export object matching HistoricTrainJsonParser.kt exactly
+      function buildStopObject(st) {
+        const out = { name: st.name.trim() };
+        const arr = String(st.arr || "").trim();
+        const dep = String(st.dep || "").trim();
+        if (arr) out.arr = arr;
+        if (dep) out.dep = dep;
+        const lat = parseStrictCoord(st.lat, -90, 90);
+        const lon = parseStrictCoord(st.lon, -180, 180);
+        if (!lat.empty && lat.valid && !lon.empty && lon.valid) {
+          out.lat = lat.value;
+          out.lon = lon.value;
+        }
+        return out;
+      }
+
+      function buildTripObject(trip, includeFormatHeader) {
+        const out = {};
+        if (includeFormatHeader) {
+          out.format = FORMAT_ID;
+          out.schemaVersion = SCHEMA_VERSION;
+        }
+        if (trip.id.trim()) out.id = trip.id.trim();
+        if (trip.title.trim()) out.title = trip.title.trim();
+        out.date = trip.date.trim();
+        if (trip.carrier.trim()) out.carrier = trip.carrier.trim();
+        if (trip.organizer.trim()) out.organizer = trip.organizer.trim();
+
+        if (trip.legs.length === 1) {
+          const leg = trip.legs[0];
+          const train = leg.train.trim();
+          const trainName = leg.trainName.trim();
+          if (train) out.train = train;
+          if (trainName) out.trainName = trainName;
+          if (trip.locomotive.trim() || leg.locomotive.trim()) {
+            out.locomotive = leg.locomotive.trim() || trip.locomotive.trim();
+          }
+          if (trip.travelClass.trim() || leg.travelClass.trim()) {
+            out.travelClass = leg.travelClass.trim() || trip.travelClass.trim();
+          }
+          if (trip.price.trim()) out.price = trip.price.trim();
+          out.tariff = trip.tariff.trim() || DEFAULT_TARIFF;
+          if (trip.passengerName.trim()) out.passengerName = trip.passengerName.trim();
+          if (trip.seatNote.trim()) out.seatNote = trip.seatNote.trim().slice(0, 60);
+          const dist = parsePositiveInt(leg.distanceKm) || parsePositiveInt(trip.distanceKm);
+          if (dist != null) out.distanceKm = dist;
+          out.stops = leg.stops.filter((s) => s.name.trim()).map(buildStopObject);
+        } else {
+          if (trip.locomotive.trim()) out.locomotive = trip.locomotive.trim();
+          if (trip.travelClass.trim()) out.travelClass = trip.travelClass.trim();
+          if (trip.price.trim()) out.price = trip.price.trim();
+          out.tariff = trip.tariff.trim() || DEFAULT_TARIFF;
+          if (trip.passengerName.trim()) out.passengerName = trip.passengerName.trim();
+          if (trip.seatNote.trim()) out.seatNote = trip.seatNote.trim().slice(0, 60);
+          const distTop = parsePositiveInt(trip.distanceKm);
+          if (distTop != null) out.distanceKm = distTop;
+          out.legs = trip.legs.map((leg) => {
+            const lo = {};
+            if (leg.train.trim()) lo.train = leg.train.trim();
+            if (leg.trainName.trim()) lo.trainName = leg.trainName.trim();
+            if (leg.organizer.trim()) lo.organizer = leg.organizer.trim();
+            if (leg.carrier.trim()) lo.carrier = leg.carrier.trim();
+            if (leg.locomotive.trim()) lo.locomotive = leg.locomotive.trim();
+            if (leg.travelClass.trim()) lo.travelClass = leg.travelClass.trim();
+            const ld = parsePositiveInt(leg.distanceKm);
+            if (ld != null) lo.distanceKm = ld;
+            lo.stops = leg.stops.filter((s) => s.name.trim()).map(buildStopObject);
+            return lo;
+          });
+        }
+        return out;
+      }
+
+      function buildExportPayload(trips) {
+        if (trips.length === 1) {
+          return buildTripObject(trips[0], true);
+        }
+        return {
+          format: FORMAT_ID,
+          schemaVersion: SCHEMA_VERSION,
+          trips: trips.map((t) => buildTripObject(t, false))
+        };
+      }
+
+      function normalizeCarrierId(raw) {
+        const s = String(raw || "").trim().toLowerCase();
+        if (!s || s === "vvuz-zmsr" || s === "vvuž-žmsr" || s === "zmsr" || s === "žmsr") {
+          return "historic";
+        }
+        return s;
+      }
+
+      // Import JSON mirroring HistoricTrainJsonParser.kt
+      function parseImportedJson(rawText) {
+        const cleaned = String(rawText || "").replace(/^\uFEFF/, "").trim();
+        if (!cleaned.startsWith("{")) {
+          throw new Error("Súbor nezačína JSON objektom ({).");
+        }
+        const root = JSON.parse(cleaned);
+        if (root.format !== FORMAT_ID) {
+          throw new Error(`Neplatné pole format (očakáva sa „${FORMAT_ID}“).`);
+        }
+        const schema = root.schemaVersion == null ? SCHEMA_VERSION : Number(root.schemaVersion);
+        if (schema !== SCHEMA_VERSION) {
+          throw new Error(`Nepodporovaná verzia schémy (${schema}). Podporovaná je verzia ${SCHEMA_VERSION}.`);
+        }
+        const defOrg = String(root.organizer || "").trim();
+        const defCarrier = String(root.carrier || "").trim();
+        const defPass = String(root.passengerName || "").trim();
+        const arr = Array.isArray(root.trips) ? root.trips : [root];
+        if (!arr.length) {
+          throw new Error("Súbor neobsahuje žiadnu jazdu.");
+        }
+        return arr.map((obj) => {
+          const isoDate = parseDateIsoOrSk(obj.date) || "";
+          const rawLegs = Array.isArray(obj.legs) && obj.legs.length > 0 ? obj.legs : [obj];
+          const legs = rawLegs.map((lo) => {
+            const stops = Array.isArray(lo.stops)
+              ? lo.stops.map((so) => ({
+                  name: String(so.name || "").trim(),
+                  arr: String(so.arr || so.arrivalTime || "").trim(),
+                  dep: String(so.dep || so.departureTime || "").trim(),
+                  lat: so.lat != null && so.lat !== "" ? String(so.lat) : "",
+                  lon: so.lon != null && so.lon !== "" ? String(so.lon) : ""
+                }))
+              : [];
+            while (stops.length < 2) {
+              stops.push({ name: "", arr: "", dep: "", lat: "", lon: "" });
+            }
+            const hasOverrides = Boolean(
+              (Array.isArray(obj.legs) && obj.legs.length > 1) &&
+              (lo.organizer || lo.carrier || lo.locomotive || lo.travelClass || lo.distanceKm)
+            );
+            return {
+              train: String(lo.train || lo.trainCode || "").trim(),
+              trainName: String(lo.trainName || "").trim(),
+              organizer: Array.isArray(obj.legs) ? String(lo.organizer || "").trim() : "",
+              carrier: Array.isArray(obj.legs) && lo.carrier ? normalizeCarrierId(lo.carrier) : "",
+              locomotive: Array.isArray(obj.legs) ? String(lo.locomotive || "").trim() : "",
+              travelClass: Array.isArray(obj.legs) ? String(lo.travelClass || "").trim() : "",
+              distanceKm: Array.isArray(obj.legs) && lo.distanceKm != null ? String(lo.distanceKm) : "",
+              showOverrides: hasOverrides,
+              showCoords: false,
+              stops
+            };
+          });
+          return {
+            id: String(obj.id || "").trim(),
+            title: String(obj.title || "").trim(),
+            date: isoDate,
+            carrier: normalizeCarrierId(obj.carrier || defCarrier || "historic"),
+            organizer: String(obj.organizer || defOrg || "").trim(),
+            locomotive: String(obj.locomotive || "").trim(),
+            travelClass: String(obj.travelClass || "").trim(),
+            price: String(obj.price || "").trim(),
+            tariff: String(obj.tariff || "").trim(),
+            passengerName: String(obj.passengerName || defPass || "").trim(),
+            seatNote: String(obj.seatNote || "").trim().slice(0, 60),
+            distanceKm: obj.distanceKm != null ? String(obj.distanceKm) : "",
+            legs
+          };
+        });
+      }
+
+      // Live validation mirroring HistoricTrainJsonParser.kt
+      function validateAllTrips(trips) {
+        const errors = [];
+        const warnings = [];
+        trips.forEach((trip, tIdx) => {
+          const prefix = trips.length > 1 ? `Jazda ${tIdx + 1}: ` : "";
+          if (!parseDateIsoOrSk(trip.date)) {
+            errors.push(`${prefix}Zadaj platný dátum jazdy (RRRR-MM-DD).`);
+          }
+          if (trip.seatNote.length > 60) {
+            errors.push(`${prefix}Poznámka k miestu môže mať najviac 60 znakov.`);
+          }
+          let missingCoordStops = 0;
+          let missingTimes = 0;
+          trip.legs.forEach((leg, lIdx) => {
+            const lp = trip.legs.length > 1 ? `${prefix}Úsek ${lIdx + 1}: ` : prefix;
+            const namedStops = leg.stops.filter((s) => s.name.trim());
+            if (namedStops.length < 2) {
+              errors.push(`${lp}Každý úsek potrebuje aspoň 2 pomenované zastávky.`);
+            }
+            if (!leg.train.trim()) {
+              warnings.push(`${lp}Chýba označenie vlaku (použije sa „Mimoriadny vlak“).`);
+            }
+            leg.stops.forEach((st, sIdx) => {
+              if (!st.name.trim() && (st.arr.trim() || st.dep.trim() || st.lat.trim() || st.lon.trim())) {
+                errors.push(`${lp}Zastávka ${sIdx + 1} má údaje, ale chýba jej názov.`);
+              }
+              if (st.arr.trim() && parseTimeToMinutes(st.arr) == null) {
+                errors.push(`${lp}Neplatný čas príchodu pri „${st.name || sIdx + 1}“.`);
+              }
+              if (st.dep.trim() && parseTimeToMinutes(st.dep) == null) {
+                errors.push(`${lp}Neplatný čas odchodu pri „${st.name || sIdx + 1}“.`);
+              }
+              const lat = parseStrictCoord(st.lat, -90, 90);
+              const lon = parseStrictCoord(st.lon, -180, 180);
+              if (!lat.valid) {
+                errors.push(`${lp}Neplatná zemepisná šírka (lat) pri „${st.name || sIdx + 1}“ (rozsah −90 až 90).`);
+              }
+              if (!lon.valid) {
+                errors.push(`${lp}Neplatná zemepisná dĺžka (lon) pri „${st.name || sIdx + 1}“ (rozsah −180 až 180).`);
+              }
+              if ((lat.empty && !lon.empty) || (!lat.empty && lon.empty)) {
+                warnings.push(`${lp}Zastávka „${st.name || sIdx + 1}“ má zadanú len jednu súradnicu (pri exporte sa vynechá).`);
+              }
+              if (st.name.trim() && (lat.empty || lon.empty)) {
+                missingCoordStops++;
+              }
+            });
+            if (namedStops.length >= 2) {
+              const first = namedStops[0];
+              const last = namedStops[namedStops.length - 1];
+              if (!first.dep.trim() && !first.arr.trim()) missingTimes++;
+              if (!last.arr.trim() && !last.dep.trim()) missingTimes++;
+            }
+          });
+          if (missingCoordStops > 0) {
+            warnings.push(`${prefix}${missingCoordStops} zast. bez súradníc. Čmeliak ich pri importe skúsi doplniť z GTFS.`);
+          }
+          if (missingTimes > 0) {
+            warnings.push(`${prefix}Niektorým nástupným alebo výstupným zastávkam chýba čas.`);
+          }
+          const stats = computeTripStats(trip);
+          if (stats.totalKm === 0 && !stats.deferredToGtfs) {
+            warnings.push(`${prefix}Nie je zadaná vzdialenosť ani súradnice pre odhad km do štatistík.`);
+          }
+        });
+        return { errors, warnings };
+      }
+
+      function computeExportFilename(trips) {
+        if (trips.length === 1) {
+          const t = trips[0];
+          const date = parseDateIsoOrSk(t.date) || "jazda";
+          const slug = slugify(t.title || t.legs[0]?.train || "historicky-vlak") || "historicky-vlak";
+          return `${date}_${slug}.json`;
+        }
+        const firstDate = parseDateIsoOrSk(trips[0]?.date) || "jazdy";
+        return `${firstDate}_historicke_vlaky_${trips.length}.json`;
+      }
+
+      // DOM refs
+      const el = {
+        btnImport: document.getElementById("btn-import"),
+        importInput: document.getElementById("import-file-input"),
+        presetSelect: document.getElementById("preset-select"),
+        btnReset: document.getElementById("btn-reset"),
+        btnTheme: document.getElementById("btn-theme"),
+        tripTabs: document.getElementById("trip-tabs"),
+        exportModeHint: document.getElementById("export-mode-hint"),
+        btnAddTrip: document.getElementById("btn-add-trip"),
+        btnReturnTrip: document.getElementById("btn-return-trip"),
+        btnDeleteTrip: document.getElementById("btn-delete-trip"),
+        fTitle: document.getElementById("f-title"),
+        fDate: document.getElementById("f-date"),
+        fCarrier: document.getElementById("f-carrier"),
+        fOrganizer: document.getElementById("f-organizer"),
+        fLoco: document.getElementById("f-locomotive"),
+        fClass: document.getElementById("f-class"),
+        fPrice: document.getElementById("f-price"),
+        fTariff: document.getElementById("f-tariff"),
+        fDistance: document.getElementById("f-distance"),
+        fPassenger: document.getElementById("f-passenger"),
+        fSeat: document.getElementById("f-seat"),
+        seatCounter: document.getElementById("seat-counter"),
+        fId: document.getElementById("f-id"),
+        btnGenId: document.getElementById("btn-gen-id"),
+        idFallbackHint: document.getElementById("id-fallback-hint"),
+        legsContainer: document.getElementById("legs-container"),
+        btnAddLeg: document.getElementById("btn-add-leg"),
+        ticketPreview: document.getElementById("ticket-preview"),
+        headerValidPill: document.getElementById("header-valid-pill"),
+        routeMap: document.getElementById("route-map"),
+        mapStatsLabel: document.getElementById("map-stats-label"),
+        mapNote: document.getElementById("map-note"),
+        validatorPill: document.getElementById("validator-pill"),
+        validatorList: document.getElementById("validator-list"),
+        btnDownload: document.getElementById("btn-download"),
+        btnCopy: document.getElementById("btn-copy"),
+        jsonPreview: document.getElementById("json-preview"),
+        exportFilename: document.getElementById("export-filename"),
+        exportBytes: document.getElementById("export-bytes"),
+        dropOverlay: document.getElementById("drop-overlay"),
+        toast: document.getElementById("toast"),
+        stationDatalist: document.getElementById("station-presets")
+      };
+
+      let toastTimer = null;
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.toast.classList.remove("show"), 2600);
+      }
+
+      function currentTrip() {
+        return state.trips[state.activeTripIndex];
+      }
+
+      function getCarrier(id) {
+        return CARRIERS.find((c) => c.id === id) || CARRIERS[0];
+      }
+
+      function escapeHtml(s) {
+        return String(s || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function initStaticLists() {
+        CARRIERS.forEach((c) => {
+          const opt = document.createElement("option");
+          opt.value = c.id;
+          opt.textContent = c.label;
+          el.fCarrier.appendChild(opt);
+        });
+        STATIONS.forEach(([name]) => {
+          const opt = document.createElement("option");
+          opt.value = name;
+          el.stationDatalist.appendChild(opt);
+        });
+      }
+
+      function syncTripFormFromState() {
+        const trip = currentTrip();
+        el.fTitle.value = trip.title;
+        el.fDate.value = trip.date;
+        el.fCarrier.value = CARRIERS.some((c) => c.id === trip.carrier) ? trip.carrier : "historic";
+        el.fOrganizer.value = trip.organizer;
+        el.fLoco.value = trip.locomotive;
+        el.fClass.value = trip.travelClass;
+        el.fPrice.value = trip.price;
+        el.fTariff.value = trip.tariff;
+        el.fDistance.value = trip.distanceKm;
+        el.fPassenger.value = trip.passengerName;
+        el.fSeat.value = trip.seatNote;
+        el.fId.value = trip.id;
+        el.seatCounter.textContent = `${trip.seatNote.length} / 60`;
+      }
+
+      function renderTripTabs() {
+        el.tripTabs.innerHTML = "";
+        state.trips.forEach((t, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "trip-tab" + (idx === state.activeTripIndex ? " active" : "");
+          const label = t.title.trim() || `${t.date || "Bez dátumu"}`;
+          btn.innerHTML = `<span>${idx + 1}.</span><span class="label">${escapeHtml(label)}</span>`;
+          btn.addEventListener("click", () => {
+            state.activeTripIndex = idx;
+            renderAll();
+          });
+          el.tripTabs.appendChild(btn);
+        });
+        el.btnDeleteTrip.disabled = state.trips.length <= 1;
+        el.exportModeHint.innerHTML = state.trips.length === 1
+          ? `Jedna jazda sa uloží ako priamy objekt JSON. Pri viacerých jazdách sa použije pole <code>trips</code>.`
+          : `Exportuje sa ${state.trips.length} jázd zabalených v poli <code>trips</code>.`;
+      }
+
+      function renderLegsEditor() {
+        const trip = currentTrip();
+        el.legsContainer.innerHTML = "";
+        trip.legs.forEach((leg, lIdx) => {
+          if (lIdx > 0) {
+            const waitMins = computeTransferMinutes(trip.legs[lIdx - 1], leg);
+            const tb = document.createElement("div");
+            tb.className = "transfer-banner";
+            tb.textContent = waitMins != null
+              ? `Prestup medzi úsekmi • čakanie ${formatDuration(waitMins)}`
+              : "Prestup medzi úsekmi";
+            el.legsContainer.appendChild(tb);
+          }
+
+          const dur = computeLegDuration(leg);
+          const estKm = estimateLegKmFromStops(leg.stops);
+          const missingLegCoords = hasMissingNamedStopCoords(leg.stops);
+          const legExpKm = parsePositiveInt(leg.distanceKm);
+          const legKmBadge = legExpKm != null
+            ? `<span>• ${legExpKm} km</span>`
+            : (estKm > 0
+                ? `<span>• odhad ~${estKm} km</span>`
+                : (missingLegCoords ? `<span>• km z GTFS</span>` : ""));
+          const legCard = document.createElement("div");
+          legCard.className = "leg-card";
+
+          const head = document.createElement("div");
+          head.className = "leg-head";
+          head.innerHTML = `
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="leg-badge">${trip.legs.length > 1 ? `Úsek ${lIdx + 1}` : "Trasa a zastávky"}</span>
+              <span class="leg-meta-pills">
+                ${dur.minutes != null ? `<span>${formatDuration(dur.minutes)}</span>` : ""}
+                ${dur.overnight ? `<span class="overnight-pill">+1 deň</span>` : ""}
+                ${legKmBadge}
+              </span>
+            </div>
+          `;
+          const headRight = document.createElement("div");
+          headRight.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+          const btnToggleCoords = document.createElement("button");
+          btnToggleCoords.type = "button";
+          btnToggleCoords.className = "btn btn-sm";
+          btnToggleCoords.textContent = leg.showCoords ? "Skryť súradnice" : "Súradnice lat/lon";
+          btnToggleCoords.addEventListener("click", () => {
+            leg.showCoords = !leg.showCoords;
+            renderLegsEditor();
+          });
+          headRight.appendChild(btnToggleCoords);
+
+          if (trip.legs.length > 1) {
+            const btnDelLeg = document.createElement("button");
+            btnDelLeg.type = "button";
+            btnDelLeg.className = "btn btn-sm btn-danger";
+            btnDelLeg.textContent = "Odstrániť úsek";
+            btnDelLeg.addEventListener("click", () => {
+              trip.legs.splice(lIdx, 1);
+              renderAll();
+            });
+            headRight.appendChild(btnDelLeg);
+          }
+          head.appendChild(headRight);
+          legCard.appendChild(head);
+
+          // Train fields
+          const trainGrid = document.createElement("div");
+          trainGrid.className = "form-grid";
+          trainGrid.innerHTML = `
+            <div class="field">
+              <label>Označenie vlaku <span class="opt">napr. MOs 30101</span></label>
+              <input type="text" data-leg="${lIdx}" data-field="train" value="${escapeHtml(leg.train)}" placeholder="napr. MOs 30101">
+            </div>
+            <div class="field">
+              <label>Názov vlaku <span class="opt">nepovinné</span></label>
+              <input type="text" data-leg="${lIdx}" data-field="trainName" value="${escapeHtml(leg.trainName)}" placeholder="napr. Parný vlak">
+            </div>
+          `;
+          legCard.appendChild(trainGrid);
+
+          // Optional per-leg overrides for multi-leg trips
+          if (trip.legs.length > 1) {
+            const details = document.createElement("details");
+            details.className = "overrides";
+            details.open = Boolean(leg.showOverrides);
+            details.addEventListener("toggle", () => {
+              leg.showOverrides = details.open;
+            });
+            const carrierOpts = ['<option value="">Podľa jazdy</option>']
+              .concat(CARRIERS.map((c) => `<option value="${c.id}"${leg.carrier === c.id ? " selected" : ""}>${escapeHtml(c.short)}</option>`))
+              .join("");
+            details.innerHTML = `
+              <summary>Špecifiká len pre tento úsek (rušeň, km, dopravca)</summary>
+              <div class="form-grid">
+                <div class="field">
+                  <label>Rušeň / súprava</label>
+                  <input type="text" data-leg="${lIdx}" data-field="locomotive" list="loco-presets" value="${escapeHtml(leg.locomotive)}" placeholder="Podľa jazdy">
+                </div>
+                <div class="field">
+                  <label>Vzdialenosť úseku (km)</label>
+                  <input type="number" min="1" max="5000" step="1" data-leg="${lIdx}" data-field="distanceKm" value="${escapeHtml(leg.distanceKm)}" placeholder="Auto">
+                </div>
+                <div class="field">
+                  <label>Dopravca úseku</label>
+                  <select data-leg="${lIdx}" data-field="carrier">${carrierOpts}</select>
+                </div>
+                <div class="field">
+                  <label>Trieda úseku</label>
+                  <input type="text" data-leg="${lIdx}" data-field="travelClass" list="class-presets" value="${escapeHtml(leg.travelClass)}" placeholder="Podľa jazdy">
+                </div>
+                <div class="field span-2">
+                  <label>Organizátor úseku</label>
+                  <input type="text" data-leg="${lIdx}" data-field="organizer" value="${escapeHtml(leg.organizer)}" placeholder="Podľa jazdy">
+                </div>
+              </div>
+            `;
+            legCard.appendChild(details);
+          }
+
+          // Stops list
+          const stopsList = document.createElement("div");
+          stopsList.className = "stops-list";
+          leg.stops.forEach((st, sIdx) => {
+            const isFirst = sIdx === 0;
+            const isLast = sIdx === leg.stops.length - 1;
+            const row = document.createElement("div");
+            row.className = "stop-row";
+
+            const main = document.createElement("div");
+            main.className = "stop-main";
+
+            const dot = document.createElement("div");
+            dot.className = "stop-dot" + (isFirst ? " first" : isLast ? " last" : "");
+            main.appendChild(dot);
+
+            const nameWrap = document.createElement("div");
+            nameWrap.className = "stop-name-wrap";
+            const nameInput = document.createElement("input");
+            nameInput.type = "text";
+            nameInput.setAttribute("list", "station-presets");
+            nameInput.placeholder = isFirst ? "Nástupná stanica" : isLast ? "Cieľová stanica" : `Zastávka ${sIdx + 1}`;
+            nameInput.value = st.name;
+            nameInput.addEventListener("input", () => {
+              st.name = nameInput.value;
+              const match = STATION_BY_NORM.get(normalizeSk(st.name));
+              if (match && !st.lat.trim() && !st.lon.trim()) {
+                st.lat = String(match.lat);
+                st.lon = String(match.lon);
+                const latEl = row.querySelector('[data-coord="lat"]');
+                const lonEl = row.querySelector('[data-coord="lon"]');
+                if (latEl) latEl.value = st.lat;
+                if (lonEl) lonEl.value = st.lon;
+              }
+              updateOutputs();
+            });
+            nameWrap.appendChild(nameInput);
+            main.appendChild(nameWrap);
+
+            const arrCol = document.createElement("div");
+            arrCol.className = "stop-time-col";
+            arrCol.innerHTML = `<span class="stop-mini-label">Príchod</span>`;
+            const arrInput = document.createElement("input");
+            arrInput.type = "time";
+            arrInput.value = st.arr;
+            arrInput.addEventListener("input", () => {
+              st.arr = arrInput.value;
+              updateOutputs();
+            });
+            arrCol.appendChild(arrInput);
+            main.appendChild(arrCol);
+
+            const depCol = document.createElement("div");
+            depCol.className = "stop-time-col";
+            depCol.innerHTML = `<span class="stop-mini-label">Odchod</span>`;
+            const depInput = document.createElement("input");
+            depInput.type = "time";
+            depInput.value = st.dep;
+            depInput.addEventListener("input", () => {
+              st.dep = depInput.value;
+              updateOutputs();
+            });
+            depCol.appendChild(depInput);
+            main.appendChild(depCol);
+
+            const btns = document.createElement("div");
+            btns.className = "stop-row-btns";
+            const btnUp = document.createElement("button");
+            btnUp.type = "button";
+            btnUp.className = "btn btn-icon";
+            btnUp.title = "Posunúť vyššie";
+            btnUp.textContent = "↑";
+            btnUp.disabled = isFirst;
+            btnUp.addEventListener("click", () => {
+              [leg.stops[sIdx - 1], leg.stops[sIdx]] = [leg.stops[sIdx], leg.stops[sIdx - 1]];
+              renderAll();
+            });
+            const btnDown = document.createElement("button");
+            btnDown.type = "button";
+            btnDown.className = "btn btn-icon";
+            btnDown.title = "Posunúť nižšie";
+            btnDown.textContent = "↓";
+            btnDown.disabled = isLast;
+            btnDown.addEventListener("click", () => {
+              [leg.stops[sIdx + 1], leg.stops[sIdx]] = [leg.stops[sIdx], leg.stops[sIdx + 1]];
+              renderAll();
+            });
+            const btnRem = document.createElement("button");
+            btnRem.type = "button";
+            btnRem.className = "btn btn-icon btn-danger";
+            btnRem.title = "Odstrániť zastávku";
+            btnRem.textContent = "×";
+            btnRem.disabled = leg.stops.length <= 2;
+            btnRem.addEventListener("click", () => {
+              leg.stops.splice(sIdx, 1);
+              renderAll();
+            });
+            btns.append(btnUp, btnDown, btnRem);
+            main.appendChild(btns);
+            row.appendChild(main);
+
+            if (leg.showCoords) {
+              const coords = document.createElement("div");
+              coords.className = "stop-coords";
+              coords.innerHTML = `<span></span>`;
+              const latInput = document.createElement("input");
+              latInput.type = "text";
+              latInput.dataset.coord = "lat";
+              latInput.placeholder = "lat (napr. 48.1598)";
+              latInput.value = st.lat;
+              latInput.addEventListener("input", () => {
+                st.lat = latInput.value;
+                updateOutputs();
+              });
+              const lonInput = document.createElement("input");
+              lonInput.type = "text";
+              lonInput.dataset.coord = "lon";
+              lonInput.placeholder = "lon (napr. 17.1064)";
+              lonInput.value = st.lon;
+              lonInput.addEventListener("input", () => {
+                st.lon = lonInput.value;
+                updateOutputs();
+              });
+              const btnClearC = document.createElement("button");
+              btnClearC.type = "button";
+              btnClearC.className = "btn btn-sm";
+              btnClearC.textContent = "Vymazať";
+              btnClearC.addEventListener("click", () => {
+                st.lat = "";
+                st.lon = "";
+                latInput.value = "";
+                lonInput.value = "";
+                updateOutputs();
+              });
+              coords.append(latInput, lonInput, btnClearC);
+              row.appendChild(coords);
+            }
+
+            stopsList.appendChild(row);
+          });
+          legCard.appendChild(stopsList);
+
+          const footer = document.createElement("div");
+          footer.className = "stops-footer";
+          const btnAddStop = document.createElement("button");
+          btnAddStop.type = "button";
+          btnAddStop.className = "btn btn-sm";
+          btnAddStop.textContent = "+ Pridať zastávku";
+          btnAddStop.addEventListener("click", () => {
+            leg.stops.push({ name: "", arr: "", dep: "", lat: "", lon: "" });
+            renderAll();
+          });
+          const btnRev = document.createElement("button");
+          btnRev.type = "button";
+          btnRev.className = "btn btn-sm";
+          btnRev.textContent = "Otočiť smer";
+          btnRev.addEventListener("click", () => {
+            leg.stops = leg.stops.slice().reverse().map((s) => ({
+              name: s.name,
+              arr: s.dep,
+              dep: s.arr,
+              lat: s.lat,
+              lon: s.lon
+            }));
+            renderAll();
+          });
+          footer.append(btnAddStop, btnRev);
+          legCard.appendChild(footer);
+
+          el.legsContainer.appendChild(legCard);
+        });
+
+        // Attach leg field listeners
+        el.legsContainer.querySelectorAll("[data-leg][data-field]").forEach((inp) => {
+          inp.addEventListener("input", () => {
+            const li = Number(inp.dataset.leg);
+            const field = inp.dataset.field;
+            trip.legs[li][field] = inp.value;
+            updateOutputs();
+          });
+          inp.addEventListener("change", () => {
+            const li = Number(inp.dataset.leg);
+            const field = inp.dataset.field;
+            trip.legs[li][field] = inp.value;
+            updateOutputs();
+          });
+        });
+      }
+
+      function renderTicketPreview() {
+        const trip = currentTrip();
+        const carrier = getCarrier(trip.carrier);
+        const stats = computeTripStats(trip);
+        const firstStops = trip.legs[0]?.stops.filter((s) => s.name.trim()) || [];
+        const lastLegStops = trip.legs[trip.legs.length - 1]?.stops.filter((s) => s.name.trim()) || [];
+        const origin = firstStops[0]?.name || "Štart";
+        const dest = lastLegStops[lastLegStops.length - 1]?.name || "Cieľ";
+        const routeText = `${origin} → ${dest}`;
+        const titleText = trip.title.trim() || routeText;
+        const borderStyle = carrier.border ? `border: 1px solid ${carrier.border};` : "";
+
+        const chips = [];
+        if (stats.totalKm > 0) {
+          chips.push(`${stats.isEstimated ? "~" : ""}${stats.totalKm} km`);
+        } else if (stats.deferredToGtfs) {
+          chips.push("km doplní Čmeliak z GTFS");
+        }
+        if (stats.hasTimes && stats.onTrainMinutes > 0) {
+          chips.push(`Vo vlaku ${formatDuration(stats.onTrainMinutes)}`);
+        }
+        if (stats.waitMinutes > 0) {
+          chips.push(`Prestup ${formatDuration(stats.waitMinutes)}`);
+        }
+        if (trip.locomotive.trim()) chips.push(trip.locomotive.trim());
+        if (trip.travelClass.trim()) chips.push(trip.travelClass.trim());
+        if (trip.price.trim()) chips.push(trip.price.trim());
+
+        const legsHtml = trip.legs.map((leg, i) => {
+          const ns = leg.stops.filter((s) => s.name.trim());
+          const f = ns[0];
+          const l = ns[ns.length - 1];
+          const d = computeLegDuration(leg);
+          const depStr = f ? (f.dep || f.arr) : "";
+          const arrStr = l ? (l.arr || l.dep) : "";
+          const times = [depStr, arrStr].filter(Boolean).join(" → ");
+          const legCarrier = leg.carrier ? getCarrier(leg.carrier) : carrier;
+          const loco = leg.locomotive.trim() || trip.locomotive.trim();
+          const sub = [
+            f && l ? `${f.name} → ${l.name}` : "Chýbajú zastávky",
+            d.minutes != null ? `${formatDuration(d.minutes)}${d.overnight ? " (+1 deň)" : ""}` : "",
+            leg.trainName.trim(),
+            trip.legs.length > 1 && loco ? loco : ""
+          ].filter(Boolean).join(" • ");
+          return `
+            <div class="preview-leg">
+              <div class="preview-leg-head">
+                <span>${escapeHtml(leg.train.trim() || "Mimoriadny vlak")}${trip.legs.length > 1 ? ` <span style="font-weight:500;opacity:0.7;">(${escapeHtml(legCarrier.short)})</span>` : ""}</span>
+                <span>${escapeHtml(times || "–")}</span>
+              </div>
+              <div class="preview-leg-sub">${escapeHtml(sub)}</div>
+            </div>
+          `;
+        }).join("");
+
+        el.ticketPreview.innerHTML = `
+          <div class="ticket-preview-band" style="background:${carrier.bg};color:${carrier.fg};${borderStyle}">
+            <div class="ticket-preview-top">
+              <span class="carrier-pill" style="background:rgba(255,255,255,0.18);color:${carrier.fg};">${escapeHtml(carrier.short)}</span>
+              <span class="no-code-chip">Bez elektronického kódu</span>
+            </div>
+            <div class="ticket-preview-title">${escapeHtml(titleText)}</div>
+            <div class="ticket-preview-route">${escapeHtml(routeText)} • ${escapeHtml(formatSkDate(trip.date) || "Bez dátumu")}</div>
+          </div>
+          <div class="ticket-preview-body">
+            ${chips.length ? `<div class="stat-chips">${chips.map((c) => `<span class="stat-chip">${escapeHtml(c)}</span>`).join("")}</div>` : ""}
+            <div class="preview-timeline">${legsHtml}</div>
+            ${trip.organizer.trim() ? `<div style="font-size:11.5px;color:var(--text-muted);">Organizátor: <strong>${escapeHtml(trip.organizer.trim())}</strong></div>` : ""}
+            ${trip.seatNote.trim() ? `<div style="font-size:11.5px;color:var(--text-muted);">Miesto: <strong>${escapeHtml(trip.seatNote.trim())}</strong></div>` : ""}
+          </div>
+        `;
+      }
+
+      function renderRouteMap() {
+        const trip = currentTrip();
+        const svg = el.routeMap;
+        const W = 460;
+        const H = 220;
+        const PAD = 22;
+
+        const legPolylines = [];
+        const allPts = [];
+        let totalNamed = 0;
+        let missingCoords = 0;
+
+        trip.legs.forEach((leg, lIdx) => {
+          const pts = [];
+          leg.stops.forEach((st) => {
+            if (!st.name.trim()) return;
+            totalNamed++;
+            const lat = parseStrictCoord(st.lat, -90, 90);
+            const lon = parseStrictCoord(st.lon, -180, 180);
+            if (!lat.empty && lat.valid && !lon.empty && lon.valid) {
+              const p = { name: st.name.trim(), lat: lat.value, lon: lon.value };
+              pts.push(p);
+              allPts.push(p);
+            } else {
+              missingCoords++;
+            }
+          });
+          if (pts.length) legPolylines.push({ lIdx, pts });
+        });
+
+        // Compute bounding box from Slovakia + any points outside Slovakia
+        let minLon = 16.83, maxLon = 22.57, minLat = 47.72, maxLat = 49.62;
+        allPts.forEach((p) => {
+          if (p.lon < minLon) minLon = p.lon;
+          if (p.lon > maxLon) maxLon = p.lon;
+          if (p.lat < minLat) minLat = p.lat;
+          if (p.lat > maxLat) maxLat = p.lat;
+        });
+
+        // Cosine correction for Slovakia latitude (~48.7°)
+        const cosLat = Math.cos((48.7 * Math.PI) / 180);
+        const spanX = Math.max(0.2, (maxLon - minLon) * cosLat);
+        const spanY = Math.max(0.15, maxLat - minLat);
+        const scale = Math.min((W - PAD * 2) / spanX, (H - PAD * 2) / spanY);
+        const midLon = (minLon + maxLon) / 2;
+        const midLat = (minLat + maxLat) / 2;
+
+        function proj(lon, lat) {
+          return [
+            W / 2 + (lon - midLon) * cosLat * scale,
+            H / 2 - (lat - midLat) * scale
+          ];
+        }
+
+        const regionPaths = SK_RINGS.map((ring) => {
+          const d = ring.map(([lon, lat], i) => {
+            const [x, y] = proj(lon, lat);
+            return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+          }).join("") + "Z";
+          return `<path d="${d}" fill="var(--map-land)" stroke="var(--map-border)" stroke-width="1"/>`;
+        }).join("");
+
+        const routeSvg = legPolylines.map(({ lIdx, pts }) => {
+          if (pts.length < 2) return "";
+          const color = lIdx % 2 === 0 ? "var(--green)" : "var(--red)";
+          const polyPts = pts.map((p) => proj(p.lon, p.lat).map((v) => v.toFixed(1)).join(",")).join(" ");
+          return `<polyline points="${polyPts}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+        }).join("");
+
+        const labelsSeen = new Set();
+        const markersSvg = allPts.map((p, idx) => {
+          const [x, y] = proj(p.lon, p.lat);
+          const isFirst = idx === 0;
+          const isLast = idx === allPts.length - 1;
+          const fill = isFirst ? "var(--green)" : isLast ? "var(--red)" : "var(--surface)";
+          const stroke = isLast ? "var(--red)" : "var(--green)";
+          const r = isFirst || isLast ? 5.2 : 3.6;
+          let labelSvg = "";
+          const showLabel = (isFirst || isLast || allPts.length <= 6) && !labelsSeen.has(p.name);
+          if (showLabel) {
+            labelsSeen.add(p.name);
+            const anchor = x > W * 0.72 ? "end" : x < W * 0.28 ? "start" : "middle";
+            const dx = anchor === "end" ? -7 : anchor === "start" ? 7 : 0;
+            const dy = isFirst ? -9 : 13;
+            labelSvg = `<text x="${(x + dx).toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${anchor}" font-size="10" font-weight="600" fill="var(--text)" stroke="var(--map-bg)" stroke-width="3" paint-order="stroke">${escapeHtml(p.name)}</text>`;
+          }
+          return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>${labelSvg}`;
+        }).join("");
+
+        svg.innerHTML = regionPaths + routeSvg + markersSvg;
+        el.mapStatsLabel.textContent = `${allPts.length} z ${totalNamed} bodov`;
+        if (missingCoords > 0) {
+          el.mapNote.textContent = `${missingCoords} zast. nemá zadané súradnice. Na mape sa tu nezobrazujú, no Čmeliak ich pri zobrazení trasy dohľadá v GTFS.`;
+        } else if (allPts.length === 0) {
+          el.mapNote.textContent = "Vyber zastávky z ponuky alebo zadaj súradnice lat/lon pre vykreslenie trasy.";
+        } else {
+          el.mapNote.textContent = "Všetky zastávky majú súradnice a sú pripravené pre offline mapu v Čmeliakovi.";
+        }
+      }
+
+      function updateOutputs() {
+        const trip = currentTrip();
+        const fallbackId = buildDeterministicDocNumber(trip);
+        el.idFallbackHint.innerHTML = trip.id.trim()
+          ? `Použije sa vlastné ID <code>${escapeHtml(trip.id.trim())}</code>. Pri opätovnom importe sa záznam aktualizuje.`
+          : `Ak ostane prázdne, Čmeliak priradí <code>${escapeHtml(fallbackId)}</code>.`;
+        el.seatCounter.textContent = `${trip.seatNote.length} / 60`;
+
+        renderTripTabs();
+        renderTicketPreview();
+        renderRouteMap();
+
+        const { errors, warnings } = validateAllTrips(state.trips);
+        const hasErrors = errors.length > 0;
+        el.headerValidPill.textContent = hasErrors ? `${errors.length} chýb` : "Pripravené";
+        el.headerValidPill.className = "status-pill " + (hasErrors ? "status-err" : "status-ok");
+        el.validatorPill.textContent = hasErrors ? `${errors.length} chýb` : (warnings.length ? `${warnings.length} upoz.` : "Bez chýb");
+        el.validatorPill.className = "status-pill " + (hasErrors ? "status-err" : "status-ok");
+        el.btnDownload.disabled = hasErrors;
+
+        el.validatorList.innerHTML = "";
+        errors.forEach((msg) => {
+          const li = document.createElement("li");
+          li.className = "err";
+          li.textContent = msg;
+          el.validatorList.appendChild(li);
+        });
+        warnings.forEach((msg) => {
+          const li = document.createElement("li");
+          li.className = "warn";
+          li.textContent = msg;
+          el.validatorList.appendChild(li);
+        });
+
+        const payload = buildExportPayload(state.trips);
+        const jsonText = JSON.stringify(payload, null, 2);
+        el.jsonPreview.textContent = jsonText;
+        el.exportFilename.textContent = computeExportFilename(state.trips);
+        const bytes = new TextEncoder().encode(jsonText).length;
+        el.exportBytes.textContent = bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} kB` : `${bytes} B`;
+      }
+
+      function renderAll() {
+        syncTripFormFromState();
+        renderLegsEditor();
+        updateOutputs();
+      }
+
+      // Wire metadata inputs
+      const metaBindings = [
+        [el.fTitle, "title"],
+        [el.fDate, "date"],
+        [el.fCarrier, "carrier"],
+        [el.fOrganizer, "organizer"],
+        [el.fLoco, "locomotive"],
+        [el.fClass, "travelClass"],
+        [el.fPrice, "price"],
+        [el.fTariff, "tariff"],
+        [el.fDistance, "distanceKm"],
+        [el.fPassenger, "passengerName"],
+        [el.fSeat, "seatNote"],
+        [el.fId, "id"]
+      ];
+      metaBindings.forEach(([input, key]) => {
+        const handler = () => {
+          currentTrip()[key] = input.value;
+          updateOutputs();
+        };
+        input.addEventListener("input", handler);
+        input.addEventListener("change", handler);
+      });
+
+      el.btnGenId.addEventListener("click", () => {
+        const trip = currentTrip();
+        const date = parseDateIsoOrSk(trip.date) || "2026-01-01";
+        const base = slugify(trip.title || trip.legs[0]?.train || "historicky-vlak") || "historicky-vlak";
+        const id = `hist-${date}-${base}`;
+        trip.id = id;
+        el.fId.value = id;
+        updateOutputs();
+        showToast("ID bolo vygenerované.");
+      });
+
+      el.btnAddLeg.addEventListener("click", () => {
+        const trip = currentTrip();
+        const prevStops = trip.legs[trip.legs.length - 1]?.stops || [];
+        const lastNamed = prevStops.slice().reverse().find((s) => s.name.trim());
+        trip.legs.push({
+          train: "",
+          trainName: "",
+          organizer: "",
+          carrier: "",
+          locomotive: "",
+          travelClass: "",
+          distanceKm: "",
+          showOverrides: false,
+          showCoords: false,
+          stops: [
+            lastNamed
+              ? { name: lastNamed.name, arr: "", dep: "", lat: lastNamed.lat, lon: lastNamed.lon }
+              : { name: "", arr: "", dep: "", lat: "", lon: "" },
+            { name: "", arr: "", dep: "", lat: "", lon: "" }
+          ]
+        });
+        renderAll();
+      });
+
+      el.btnAddTrip.addEventListener("click", () => {
+        state.trips.push(makeEmptyTrip());
+        state.activeTripIndex = state.trips.length - 1;
+        renderAll();
+        showToast("Pridaná nová jazda.");
+      });
+
+      el.btnReturnTrip.addEventListener("click", () => {
+        const src = currentTrip();
+        const clonedLegs = src.legs.slice().reverse().map((leg) => ({
+          train: leg.train ? `${leg.train} (späť)` : "",
+          trainName: leg.trainName,
+          organizer: leg.organizer,
+          carrier: leg.carrier,
+          locomotive: leg.locomotive,
+          travelClass: leg.travelClass,
+          distanceKm: leg.distanceKm,
+          showOverrides: leg.showOverrides,
+          showCoords: leg.showCoords,
+          stops: leg.stops.slice().reverse().map((s) => ({
+            name: s.name,
+            arr: s.dep,
+            dep: s.arr,
+            lat: s.lat,
+            lon: s.lon
+          }))
+        }));
+        const ret = {
+          id: src.id ? `${src.id}-spat` : "",
+          title: src.title ? `${src.title} (spiatočná)` : "",
+          date: src.date,
+          carrier: src.carrier,
+          organizer: src.organizer,
+          locomotive: src.locomotive,
+          travelClass: src.travelClass,
+          price: src.price,
+          tariff: src.tariff,
+          passengerName: src.passengerName,
+          seatNote: src.seatNote,
+          distanceKm: src.distanceKm,
+          legs: clonedLegs
+        };
+        state.trips.push(ret);
+        state.activeTripIndex = state.trips.length - 1;
+        renderAll();
+        showToast("Spiatočná jazda vytvorená. Uprav časy odchodov a príchodov.");
+      });
+
+      el.btnDeleteTrip.addEventListener("click", () => {
+        if (state.trips.length <= 1) return;
+        state.trips.splice(state.activeTripIndex, 1);
+        state.activeTripIndex = Math.max(0, state.activeTripIndex - 1);
+        renderAll();
+        showToast("Jazda odstránená.");
+      });
+
+      el.presetSelect.addEventListener("change", () => {
+        const key = el.presetSelect.value;
+        el.presetSelect.value = "";
+        if (!key || !PRESETS[key]) return;
+        state.trips = [PRESETS[key]()];
+        state.activeTripIndex = 0;
+        renderAll();
+        showToast("Vzorová šablóna načítaná.");
+      });
+
+      el.btnReset.addEventListener("click", () => {
+        state.trips = [makeEmptyTrip()];
+        state.activeTripIndex = 0;
+        renderAll();
+        showToast("Formulár vyčistený.");
+      });
+
+      // Download & Copy
+      el.btnDownload.addEventListener("click", () => {
+        const { errors } = validateAllTrips(state.trips);
+        if (errors.length) {
+          showToast("Pred exportom oprav chyby vo validácii.");
+          return;
+        }
+        const jsonText = JSON.stringify(buildExportPayload(state.trips), null, 2) + "\n";
+        const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = computeExportFilename(state.trips);
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast("Súbor JSON sa sťahuje.");
+      });
+
+      el.btnCopy.addEventListener("click", async () => {
+        const jsonText = JSON.stringify(buildExportPayload(state.trips), null, 2);
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(jsonText);
+          } else {
+            const ta = document.createElement("textarea");
+            ta.value = jsonText;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            ta.remove();
+          }
+          showToast("JSON skopírovaný do schránky.");
+        } catch (_) {
+          showToast("Kopírovanie zlyhalo. Použi tlačidlo Stiahnuť .json.");
+        }
+      });
+
+      // Import file & drag/drop
+      function handleImportFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const imported = parseImportedJson(reader.result);
+            state.trips = imported;
+            state.activeTripIndex = 0;
+            renderAll();
+            showToast(`Načítaných jázd: ${imported.length}.`);
+          } catch (err) {
+            showToast(`Chyba načítania: ${err.message}`);
+          }
+        };
+        reader.onerror = () => showToast("Nepodarilo sa prečítať súbor.");
+        reader.readAsText(file, "utf-8");
+      }
+
+      el.btnImport.addEventListener("click", () => {
+        el.importInput.value = "";
+        el.importInput.click();
+      });
+
+      el.importInput.addEventListener("change", () => {
+        handleImportFile(el.importInput.files?.[0]);
+      });
+
+      let dragDepth = 0;
+      window.addEventListener("dragenter", (e) => {
+        e.preventDefault();
+        dragDepth++;
+        el.dropOverlay.classList.add("active");
+      });
+      window.addEventListener("dragover", (e) => e.preventDefault());
+      window.addEventListener("dragleave", (e) => {
+        e.preventDefault();
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) el.dropOverlay.classList.remove("active");
+      });
+      window.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        el.dropOverlay.classList.remove("active");
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleImportFile(file);
+      });
+
+      // Theme toggle
+      function applyStoredTheme() {
+        try {
+          const saved = localStorage.getItem("cmeliak-builder-theme");
+          if (saved === "dark" || saved === "light") {
+            document.documentElement.setAttribute("data-theme", saved);
+          }
+        } catch (_) {}
+      }
+      el.btnTheme.addEventListener("click", () => {
+        const root = document.documentElement;
+        const curr = root.getAttribute("data-theme");
+        const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const effectiveDark = curr ? curr === "dark" : prefersDark;
+        const next = effectiveDark ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        try {
+          localStorage.setItem("cmeliak-builder-theme", next);
+        } catch (_) {}
+      });
+
+      applyStoredTheme();
+      initStaticLists();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

@@ -43,6 +43,7 @@ import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.GtfsGraph
 import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.gtfs.haversineMeters
+import sk.cmeliak.app.tickets.HistoricTrainJsonParser
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.ui.theme.AppUiStyle
 import sk.cmeliak.app.ui.theme.LocalAppUiStyle
@@ -497,6 +498,7 @@ internal fun computeRailStats(
     period: WrappedPeriod? = null
 ): ComputedRailStats {
     var totalKm = 0
+    var co2EligibleKm = 0
     val stationCounts = HashMap<String, Int>()
     val trainCounts = HashMap<String, Int>()
     val polylines = ArrayList<List<Pair<Double, Double>>>()
@@ -509,7 +511,14 @@ internal fun computeRailStats(
         !d.isBefore(period.startDate) && !d.isAfter(period.endDate)
     }
 
-    for (t in filteredTickets) {
+    for (rawTicket in filteredTickets) {
+        val t = if (graph != null &&
+            rawTicket.frozenRoute?.feedVersion == HistoricTrainJsonParser.CUSTOM_FEED_VERSION
+        ) {
+            HistoricTrainJsonParser.enrichWithGraph(rawTicket, graph)
+        } else {
+            rawTicket
+        }
         if (t.origin.isNotBlank()) stationCounts[t.origin] = (stationCounts[t.origin] ?: 0) + 1
         if (t.destination.isNotBlank()) stationCounts[t.destination] = (stationCounts[t.destination] ?: 0) + 1
 
@@ -533,6 +542,7 @@ internal fun computeRailStats(
             ticketKm = frozenKm
         }
         totalKm += ticketKm
+        co2EligibleKm += CmeliakWrappedEngine.estimateCo2EligibleTicketKm(t, graph, nowMs)
 
         if (graph != null || t.frozenRoute != null) {
             val model = ItineraryBuilder.fromTickets(listOf(t), graph, nowMs)
@@ -547,7 +557,7 @@ internal fun computeRailStats(
     return ComputedRailStats(
         totalKm = totalKm,
         totalTickets = filteredTickets.size,
-        co2SavedKg = totalKm * 0.145, // Avg car ~165g CO2/km vs electric/rail ~20g -> ~145g saved/km
+        co2SavedKg = co2EligibleKm * 0.145, // Avg car ~165g CO2/km vs electric/rail ~20g -> ~145g saved/km
         topStation = stationCounts.maxByOrNull { it.value }?.key,
         topTrain = trainCounts.maxByOrNull { it.value }?.key,
         routePolylines = polylines

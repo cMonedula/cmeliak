@@ -59,6 +59,7 @@ import sk.cmeliak.app.trip.DisruptionSettings
 import sk.cmeliak.app.trip.PersonalStatEvent
 import sk.cmeliak.app.trip.PersonalStatsStore
 import sk.cmeliak.app.trip.LiveNotificationPrefs
+import sk.cmeliak.app.trip.NowBarAccentMode
 import sk.cmeliak.app.trip.LiveTripTimeline
 import sk.cmeliak.app.trip.MissedConnectionAlert
 import sk.cmeliak.app.trip.PreAnnouncedDelayMatch
@@ -151,6 +152,8 @@ data class MainUiState(
     val smartDelayMinDelayMinutes: Int = SmartDelayPrefs.DEFAULT_MIN_DELAY_MINUTES,
     val lockscreenPublicNowBar: Boolean = false,
     val showCarrierLinkInNowBar: Boolean = true,
+    val nowBarAccentMode: NowBarAccentMode = NowBarAccentMode.SYSTEM_PRIMARY,
+    val nowBarCmeliakSwatchIndex: Int = 0,
     val showHeaderZsskButton: Boolean = true,
     val showWebShopTab: Boolean = true,
     val showPerLegAlarmButtons: Boolean = true,
@@ -257,6 +260,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val discount = ZsskDiscountProfile.load(app)
             val lockPublic = LiveNotificationPrefs.isLockscreenPublic(app)
             val showCarrierLink = LiveNotificationPrefs.isShowCarrierLink(app)
+            val nowBarAccent = LiveNotificationPrefs.getAccentMode(app)
+            val nowBarSwatch = LiveNotificationPrefs.getCmeliakSwatchIndex(app)
             val showHeaderZssk = AppUiStyle.isShowHeaderZsskButton(app)
             val showWebShop = AppUiStyle.isShowWebShopTab(app)
             val showPerLegAlarm = AppUiStyle.isShowPerLegAlarmButtons(app)
@@ -281,6 +286,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     discountProfile = discount,
                     lockscreenPublicNowBar = lockPublic,
                     showCarrierLinkInNowBar = showCarrierLink,
+                    nowBarAccentMode = nowBarAccent,
+                    nowBarCmeliakSwatchIndex = nowBarSwatch,
                     showHeaderZsskButton = showHeaderZssk,
                     showWebShopTab = showWebShop,
                     showPerLegAlarmButtons = showPerLegAlarm,
@@ -1283,6 +1290,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         importTicketsFromUris(listOf(uri))
     }
 
+    fun importHistoricJsonText(rawJson: String) {
+        if (rawJson.isBlank()) return
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val res = ticketRepo.importBytesDetailed(
+                bytes = rawJson.toByteArray(Charsets.UTF_8),
+                source = app.getString(R.string.vm_import_source_file),
+                savePendingOnFailure = false
+            )
+            refreshTicketsAndGroups()
+            if (res.outcomes.isNotEmpty()) {
+                _snackbarEvents.tryEmit(formatImportSummary(res.outcomes, fromShop = false))
+            } else {
+                _snackbarEvents.tryEmit(app.getString(R.string.vm_import_no_code))
+            }
+        }
+    }
+
     fun importTicketsFromUris(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
@@ -1398,6 +1423,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         smartDelayMinDelayMinutes = SmartDelayPrefs.getMinDelayMinutes(app),
                         lockscreenPublicNowBar = LiveNotificationPrefs.isLockscreenPublic(app),
                         showCarrierLinkInNowBar = LiveNotificationPrefs.isShowCarrierLink(app),
+                        nowBarAccentMode = LiveNotificationPrefs.getAccentMode(app),
+                        nowBarCmeliakSwatchIndex = LiveNotificationPrefs.getCmeliakSwatchIndex(app),
                         showHeaderZsskButton = AppUiStyle.isShowHeaderZsskButton(app),
                         showWebShopTab = AppUiStyle.isShowWebShopTab(app),
                         showPerLegAlarmButtons = AppUiStyle.isShowPerLegAlarmButtons(app),
@@ -1876,6 +1903,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _snackbarEvents.tryEmit(app.getString(R.string.vm_stats_cleared))
     }
 
+    fun refreshPersonalStats() {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val enabled = PersonalStatsStore.isEnabled(app)
+            val events = withContext(Dispatchers.IO) { PersonalStatsStore.loadEvents(app) }
+            val prev = _uiState.value
+            if (enabled != prev.personalStatsEnabled || events != prev.personalStatsEvents) {
+                _uiState.update {
+                    it.copy(
+                        personalStatsEnabled = enabled,
+                        personalStatsEvents = events
+                    )
+                }
+            }
+        }
+    }
+
     fun setLockscreenPublicNowBar(enabled: Boolean) {
         val app = getApplication<Application>()
         LiveNotificationPrefs.setLockscreenPublic(app, enabled)
@@ -1894,6 +1938,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _snackbarEvents.tryEmit(
             app.getString(if (enabled) R.string.vm_carrier_link_on else R.string.vm_carrier_link_off)
         )
+    }
+
+    fun setNowBarAccentMode(mode: NowBarAccentMode) {
+        val app = getApplication<Application>()
+        LiveNotificationPrefs.setAccentMode(app, mode)
+        _uiState.update { it.copy(nowBarAccentMode = mode) }
+        ActiveTripService.refreshNotification(app)
+    }
+
+    fun setNowBarCmeliakSwatchIndex(index: Int) {
+        val safeIdx = index.coerceAtLeast(0)
+        val app = getApplication<Application>()
+        LiveNotificationPrefs.setCmeliakSwatchIndex(app, safeIdx)
+        _uiState.update { it.copy(nowBarCmeliakSwatchIndex = safeIdx) }
+        ActiveTripService.refreshNotification(app)
     }
 
     fun setShowHeaderZsskButton(enabled: Boolean) {

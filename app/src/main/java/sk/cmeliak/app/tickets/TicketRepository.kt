@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import sk.cmeliak.app.R
+import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.GtfsGraph
 import sk.cmeliak.app.gtfs.GtfsTimetableSet
 import sk.cmeliak.app.gtfs.SlovakDateFormat
@@ -54,7 +55,11 @@ data class StoredTicket(
     val carrierId: String = "zssk",
     val isSeatReservation: Boolean = false
 ) {
+    val hasBarcode: Boolean
+        get() = barcodeType != TicketBarcodeType.NONE && matrixSize > 0 && matrixBitsBase64.isNotBlank()
+
     fun decodeMatrix(): BooleanArray {
+        if (!hasBarcode) return BooleanArray(0)
         val packed = Base64.decode(matrixBitsBase64, Base64.NO_WRAP)
         return ZsskTicketParser.unpackBitMatrix(matrixSize, packed)
     }
@@ -338,6 +343,13 @@ class TicketRepository(private val appContext: Context) {
 
     private fun importSingleFileBytes(bytes: ByteArray): List<TicketImportOutcome> {
         if (bytes.size < 16) return emptyList()
+        if (HistoricTrainJsonParser.isHistoricTrainJsonBytes(bytes)) {
+            val parsed = HistoricTrainJsonParser.parse(bytes)
+            if (parsed.isNotEmpty()) {
+                return saveBarcodeFreeTickets(parsed)
+            }
+            return emptyList()
+        }
         val isPdf = bytes[0] == '%'.code.toByte() &&
             bytes[1] == 'P'.code.toByte() &&
             bytes[2] == 'D'.code.toByte() &&
@@ -359,6 +371,63 @@ class TicketRepository(private val appContext: Context) {
             fast.ifEmpty { parseAllAndSaveBitmap(bitmap, deepFallback = true) }
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    private fun saveBarcodeFreeTickets(items: List<StoredTicket>): List<TicketImportOutcome> {
+        if (items.isEmpty()) return emptyList()
+        return synchronized(ioLock) {
+            val current = readIndex().toMutableList()
+            val outcomes = ArrayList<TicketImportOutcome>(items.size)
+            items.forEach { incoming ->
+                val docNum = incoming.documentNumber.trim()
+                val existingIdx = if (docNum.isNotBlank()) {
+                    current.indexOfFirst {
+                        it.documentNumber.trim() == docNum &&
+                            it.barcodeType == TicketBarcodeType.NONE &&
+                            !it.isSeatReservation
+                    }
+                } else -1
+
+                if (existingIdx >= 0) {
+                    val existing = current[existingIdx]
+                    val merged = incoming.copy(
+                        id = existing.id,
+                        addedAtMillis = existing.addedAtMillis,
+                        seatNote = incoming.seatNote.ifBlank { existing.seatNote }
+                    )
+                    current[existingIdx] = merged
+                    val changed = existing.title != merged.title ||
+                        existing.origin != merged.origin ||
+                        existing.destination != merged.destination ||
+                        existing.departureEpochMillis != merged.departureEpochMillis ||
+                        existing.arrivalEpochMillis != merged.arrivalEpochMillis ||
+                        existing.trainsSummary != merged.trainsSummary ||
+                        existing.travelClass != merged.travelClass ||
+                        existing.priceDisplay != merged.priceDisplay ||
+                        existing.tariff != merged.tariff ||
+                        existing.seatNote != merged.seatNote ||
+                        existing.legs != merged.legs ||
+                        existing.frozenRoute?.estimatedKm != merged.frozenRoute?.estimatedKm ||
+                        existing.frozenRoute?.legs != merged.frozenRoute?.legs
+                    if (changed) {
+                        outcomes.add(
+                            TicketImportOutcome(
+                                merged,
+                                TicketImportAction.UPDATED_WITH_DIFFS,
+                                changedFields = listOf(appContext.getString(R.string.ticket_merge_field_route))
+                            )
+                        )
+                    } else {
+                        outcomes.add(TicketImportOutcome(merged, TicketImportAction.UNCHANGED_VERIFIED))
+                    }
+                } else {
+                    current.add(0, incoming)
+                    outcomes.add(TicketImportOutcome(incoming, TicketImportAction.ADDED))
+                }
+            }
+            writeIndex(current)
+            outcomes
         }
     }
 
@@ -478,14 +547,22 @@ class TicketRepository(private val appContext: Context) {
     ): Int = synchronized(ioLock) {
         val current = readIndex()
         if (current.isEmpty()) return@synchronized 0
-        val needsWork = current.any {
+        val needsHistoricEnrichment = current.any { HistoricTrainJsonParser.needsGraphEnrichment(it) }
+        val needsWork = needsHistoricEnrichment || current.any {
             TicketArchiveSnapshotBuilder.shouldFreezeWithGraph(it, graph, nowMs, forceUnfrozen)
         }
         if (!needsWork) return@synchronized 0
+        val railGraph = if (needsHistoricEnrichment) RailTrackNetwork.load(appContext) else null
 
         var updatedCount = 0
         val next = current.map { ticket ->
-            if (!TicketArchiveSnapshotBuilder.shouldFreezeWithGraph(ticket, graph, nowMs, forceUnfrozen)) {
+            if (ticket.frozenRoute?.feedVersion == HistoricTrainJsonParser.CUSTOM_FEED_VERSION) {
+                val enriched = HistoricTrainJsonParser.enrichWithGraph(ticket, graph, railGraph)
+                if (enriched != ticket) {
+                    updatedCount++
+                }
+                enriched
+            } else if (!TicketArchiveSnapshotBuilder.shouldFreezeWithGraph(ticket, graph, nowMs, forceUnfrozen)) {
                 ticket
             } else {
                 val snapshot = TicketArchiveSnapshotBuilder.captureSnapshot(ticket, graph, nowMs)
@@ -510,6 +587,9 @@ class TicketRepository(private val appContext: Context) {
         synchronized(ioLock) {
             val current = readIndex()
             if (current.isEmpty()) return@withContext 0
+            val railGraph = if (current.any { HistoricTrainJsonParser.needsGraphEnrichment(it) }) {
+                RailTrackNetwork.load(appContext)
+            } else null
             var updatedCount = 0
             val next = current.map { ticket ->
                 val targetGraph = if (ticket.departureEpochMillis > 0L) {
@@ -517,7 +597,13 @@ class TicketRepository(private val appContext: Context) {
                 } else {
                     timetableSet.active.graph
                 }
-                if (!TicketArchiveSnapshotBuilder.shouldFreezeWithGraph(ticket, targetGraph, nowMs)) {
+                if (ticket.frozenRoute?.feedVersion == HistoricTrainJsonParser.CUSTOM_FEED_VERSION) {
+                    val enriched = HistoricTrainJsonParser.enrichWithGraph(ticket, targetGraph, railGraph)
+                    if (enriched != ticket) {
+                        updatedCount++
+                    }
+                    enriched
+                } else if (!TicketArchiveSnapshotBuilder.shouldFreezeWithGraph(ticket, targetGraph, nowMs)) {
                     ticket
                 } else {
                     val snapshot = TicketArchiveSnapshotBuilder.captureSnapshot(ticket, targetGraph, nowMs)
@@ -950,14 +1036,19 @@ class TicketRepository(private val appContext: Context) {
         val title = o.optString("title", "")
         val barcodeType = TicketBarcodeType.fromId(o.optString("barcodeType"))
         val carrierId = o.optString("carrierId", "zssk").ifBlank { "zssk" }
-        val sizeValid = if (barcodeType == TicketBarcodeType.QR_CODE) {
-            SecurityValidators.isValidQrMatrixSize(mSize) && mBits.length <= SecurityValidators.MAX_QR_BASE64_LENGTH
-        } else {
-            SecurityValidators.isValidAztecMatrixSize(mSize) && mBits.length <= SecurityValidators.MAX_AZTEC_BASE64_LENGTH
+        val sizeValid = when (barcodeType) {
+            TicketBarcodeType.NONE -> mSize == 0 && mBits.isBlank()
+            TicketBarcodeType.QR_CODE ->
+                mBits.isNotBlank() &&
+                    SecurityValidators.isValidQrMatrixSize(mSize) &&
+                    mBits.length <= SecurityValidators.MAX_QR_BASE64_LENGTH
+            TicketBarcodeType.AZTEC ->
+                mBits.isNotBlank() &&
+                    SecurityValidators.isValidAztecMatrixSize(mSize) &&
+                    mBits.length <= SecurityValidators.MAX_AZTEC_BASE64_LENGTH
         }
         if (id.isBlank() ||
             title.isBlank() ||
-            mBits.isBlank() ||
             !sizeValid
         ) {
             return null

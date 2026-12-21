@@ -1,0 +1,863 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Čmeliak · Offline vlakový spoločník</title>
+  <meta name="description" content="Offline-first Android aplikácia na vyhľadávanie vlakov na Slovensku a v Česku, ukladanie lístkov s opravou kódov, živé sledovanie cesty a denník jázd.">
+  <meta name="theme-color" content="#F1F1F3" id="meta-theme-color">
+  <meta property="og:title" content="Čmeliak · Offline vlakový spoločník">
+  <meta property="og:description" content="Vyhľadávanie vlakových spojov bez signálu, oprava lístkových kódov ZSSK, ČD a RegioJet, Now Bar a Wrapped.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://cmonedula.github.io/cmeliak/">
+  <meta property="og:image" content="https://cmonedula.github.io/cmeliak/assets/banners/banner_rail_zvolen_castle_812.webp">
+  <link rel="icon" type="image/svg+xml" href="assets/cmeliak-icon.svg">
+  <link rel="apple-touch-icon" href="assets/cmeliak-icon.svg">
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem("cmeliak_theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var theme = (savedTheme === "dark" || savedTheme === "light") ? savedTheme : (prefersDark ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+        var meta = document.getElementById("meta-theme-color");
+        if (meta) meta.setAttribute("content", theme === "dark" ? "#010102" : "#F1F1F3");
+        var savedLang = localStorage.getItem("cmeliak_lang");
+        if (savedLang === "en" || savedLang === "sk") {
+          document.documentElement.setAttribute("lang", savedLang);
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar-wrap">
+    <div class="topbar">
+      <a class="brand" href="#top" aria-label="Čmeliak">
+        <img class="brand-icon" src="assets/cmeliak-icon.svg" alt="" width="34" height="34">
+        <span class="brand-name">Čmeliak</span>
+      </a>
+
+      <nav class="topbar-nav" aria-label="Hlavná navigácia" data-i18n-aria="nav.aria">
+        <a href="#ukazky" data-i18n="nav.screenshots">Ukážky</a>
+        <a href="#funkcie" data-i18n="nav.features">Funkcie</a>
+        <a href="#historicke-vlaky" data-i18n="nav.historic">Historické vlaky</a>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" class="pill-btn lang-btn" id="lang-toggle" aria-label="Prepnúť jazyk na angličtinu">EN</button>
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Prepnúť farebnú tému">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="page">
+    <!-- Hero Focus Block -->
+    <section class="hero-card" aria-labelledby="hero-title">
+      <div class="hero-bg" aria-hidden="true">
+        <img class="hero-banner hero-banner-light" src="assets/banners/banner_rail_zvolen_castle_812.webp" alt="">
+        <img class="hero-banner hero-banner-dark" src="assets/banners/banner_rail_eso_362_fog_night.webp" alt="">
+        <div class="hero-scrim"></div>
+      </div>
+
+      <div class="hero-content">
+        <div class="hero-identity">
+          <img class="hero-app-icon" src="assets/cmeliak-icon.svg" alt="Ikona aplikácie Čmeliak" data-i18n-alt="hero.iconAlt" width="64" height="64">
+          <div class="hero-chips">
+            <span class="spec-chip" data-i18n="hero.chipAndroid">Android 10+</span>
+            <span class="spec-chip" data-i18n="hero.chipOffline">Offline ŽSR + SŽ</span>
+            <span class="spec-chip" data-i18n="hero.chipLang">SK / EN</span>
+          </div>
+        </div>
+
+        <h1 id="hero-title" data-i18n="hero.title">Vlakový spoločník bez signálu</h1>
+        <p class="hero-lead" data-i18n="hero.lead">
+          Hľadaj spojenia po Slovensku aj Česku, ukladaj lístky s opravou kódov pre čítačky sprievodcov a sleduj prestupy priamo v Now Bar bez účtov a reklám.
+        </p>
+
+        <div class="hero-cta">
+          <a class="btn btn-primary" id="apk-download-btn" href="https://github.com/cMonedula/cmeliak/releases">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12"/>
+              <path d="m7 10 5 5 5-5"/>
+              <path d="M5 21h14"/>
+            </svg>
+            <span data-i18n="hero.download">Stiahnuť APK</span>
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/cMonedula/cmeliak/releases" data-i18n="hero.allReleases">Všetky vydania</a>
+        </div>
+
+        <p class="release-meta" id="apk-release-meta" data-i18n="hero.metaLoading">Zisťujem najnovšie vydanie na GitHube…</p>
+      </div>
+    </section>
+
+    <!-- Screenshots Showcase -->
+    <section class="section" id="ukazky" aria-labelledby="screenshots-title">
+      <div class="section-head">
+        <h2 id="screenshots-title" data-i18n="screenshots.title">Ukážky aplikácie</h2>
+        <p class="section-sub" data-i18n="screenshots.note">Vektorové ukážky rozhrania One UI 9 s ukážkovými dátami, ktoré sa prispôsobujú svetlému aj tmavému režimu.</p>
+      </div>
+
+      <div class="filter-pills" role="tablist" aria-label="Výber obrazovky" data-i18n-aria="screenshots.tabsAria">
+        <button type="button" class="filter-pill is-active" role="tab" aria-selected="true" data-screen-target="search" data-i18n="screenshots.tabSearch">Vyhľadávanie</button>
+        <button type="button" class="filter-pill" role="tab" aria-selected="false" data-screen-target="route" data-i18n="screenshots.tabRoute">Detail cesty</button>
+        <button type="button" class="filter-pill" role="tab" aria-selected="false" data-screen-target="ticket" data-i18n="screenshots.tabTicket">Doklad a kód</button>
+        <button type="button" class="filter-pill" role="tab" aria-selected="false" data-screen-target="nowbar" data-i18n="screenshots.tabNowbar">Živý Now Bar</button>
+        <button type="button" class="filter-pill" role="tab" aria-selected="false" data-screen-target="wrapped" data-i18n="screenshots.tabWrapped">Wrapped</button>
+      </div>
+
+      <div class="phone-gallery" id="phone-gallery">
+        <!-- 1. Search (One UI 9 vector trace) -->
+        <article class="phone-card is-focused" data-screen-id="search">
+          <div class="phone-frame">
+            <div class="phone-camera" aria-hidden="true"></div>
+            <div class="phone-screen" data-slot="search">
+              <div class="tr tr-search" aria-hidden="true">
+                <div class="tr-status">
+                  <span class="tr-status-time">15:27</span>
+                  <span class="tr-status-icons">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 11.5h2l3.5 2.5V2L4.5 4.5h-2z"/><path d="M10.5 5.5l3 5M13.5 5.5l-3 5"/></svg>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.8 6.5a9 9 0 0 1 12.4 0M4.2 9a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="12" r="1" fill="currentColor" stroke="none"/></svg>
+                    <svg viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="10" width="2.2" height="4" rx=".6"/><rect x="5" y="7.5" width="2.2" height="6.5" rx=".6"/><rect x="8.5" y="5" width="2.2" height="9" rx=".6"/><rect x="12" y="2.5" width="2.2" height="11.5" rx=".6"/></svg>
+                    <span class="tr-bat">94</span>
+                  </span>
+                </div>
+
+                <div class="tr-search-head">
+                  <span class="tr-search-title" data-i18n="tr.searchTitle">Spoje</span>
+                  <div class="tr-action-pod">
+                    <span class="tr-pod-btn tr-pod-alert">
+                      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 10v4a1 1 0 0 0 1 1h2l1.4 4.2a1 1 0 0 0 1 .7h1.2a.8.8 0 0 0 .8-1L10.3 15H12l7 3V6l-7 3H5a1 1 0 0 0-1 1z"/></svg>
+                      <span class="tr-orange-badge">31</span>
+                    </span>
+                    <span class="tr-pod-sep"></span>
+                    <span class="tr-pod-btn">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l2.5 1.5M5 3L2 6M22 6l-3-3"/></svg>
+                    </span>
+                    <span class="tr-pod-sep"></span>
+                    <span class="tr-pod-btn">
+                      <svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="11" width="4" height="9" rx="1"/><rect x="10" y="5" width="4" height="15" rx="1"/><rect x="16" y="8" width="4" height="12" rx="1"/></svg>
+                    </span>
+                    <span class="tr-pod-sep"></span>
+                    <span class="tr-pod-btn">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="17" cy="17" r="2" fill="currentColor" stroke="none"/></svg>
+                    </span>
+                  </div>
+                </div>
+
+                <div class="tr-card tr-search-box">
+                  <div class="tr-fields-grid">
+                    <div class="tr-fields-col">
+                      <div class="tr-field">
+                        <span class="tr-ring"></span>
+                        <div class="tr-field-body">
+                          <span class="tr-field-lbl" data-i18n="tr.from">Odkiaľ</span>
+                          <span class="tr-field-val">Bratislava hl.st.</span>
+                        </div>
+                        <span class="tr-info-i">i</span>
+                      </div>
+                      <div class="tr-field-line"></div>
+                      <div class="tr-field">
+                        <svg class="tr-pin" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+                        <div class="tr-field-body">
+                          <span class="tr-field-lbl" data-i18n="tr.to">Kam</span>
+                          <span class="tr-field-val">Žilina</span>
+                        </div>
+                        <span class="tr-info-i">i</span>
+                      </div>
+                    </div>
+                    <div class="tr-side-btns">
+                      <span class="tr-round-btn">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14M5 8l3-3 3 3M16 19V5M13 16l3 3 3-3"/></svg>
+                      </span>
+                      <span class="tr-round-btn tr-round-blue">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="tr-datetime-row">
+                    <div class="tr-dt-pill">
+                      <span>‹</span>
+                      <strong data-i18n="tr.searchDate">po 21. 12.</strong>
+                      <span>›</span>
+                    </div>
+                    <div class="tr-dt-pill">
+                      <span class="tr-dt-step">-1h</span>
+                      <strong>14:58</strong>
+                      <span class="tr-dt-step">+1h</span>
+                    </div>
+                  </div>
+
+                  <div class="tr-filter-bar">
+                    <span class="tr-fb-item" data-i18n="tr.departFrom">Odchod od</span>
+                    <span class="tr-fb-sep"></span>
+                    <span class="tr-fb-item tr-fb-via">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 14V7M8 7L4 3M8 7l4-4M4 3h2.5M4 3v2.5M12 3H9.5M12 3v2.5"/></svg>
+                      <span data-i18n="tr.via">Cez</span>
+                    </span>
+                    <span class="tr-fb-disc" data-i18n="tr.studentDisc">€ Študent / 50 %</span>
+                    <svg class="tr-fb-sliders" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 5h9M15 5h2M3 10h3M9 10h8M3 15h10M16 15h1"/><circle cx="13.5" cy="5" r="1.4" fill="currentColor" stroke="none"/><circle cx="7.5" cy="10" r="1.4" fill="currentColor" stroke="none"/><circle cx="14.5" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg>
+                  </div>
+                </div>
+
+                <div class="tr-recent-row">
+                  <span class="tr-recent-pill">Košice → Žilina</span>
+                  <span class="tr-recent-pill">Zvolen → Banská Bystrica</span>
+                </div>
+
+                <div class="tr-count-row">
+                  <strong data-i18n="tr.foundCount">Nájdené spoje (10)</strong>
+                  <span class="tr-perf" data-i18n="tr.perfOffline">⚡ 185 ms • offline</span>
+                </div>
+
+                <div class="tr-earlier-wrap">
+                  <span class="tr-earlier-pill">
+                    <span>⌃</span>
+                    <span data-i18n="tr.loadEarlier">Načítať skoršie spoje</span>
+                  </span>
+                </div>
+
+                <div class="tr-result-list">
+                  <div class="tr-card tr-res-card">
+                    <div class="tr-res-top">
+                      <span class="tr-res-times">15:42 → 17:25</span>
+                      <span class="tr-dur-pill" data-i18n="tr.dur1">1 h 43 min • priamy</span>
+                    </div>
+                    <div class="tr-res-meta">
+                      <span class="tr-train-tag">Ex 525</span>
+                      <span class="tr-price-tag" data-i18n="tr.price1">~4,63 € • 200 km</span>
+                      <span class="tr-acc-tag">
+                        <svg viewBox="0 0 16 16" fill="currentColor"><circle cx="7.5" cy="3.2" r="1.3"/><path d="M7.5 5.4v4h3.2l1.4 3.4h-1.3l-1-2.3H6.2V6.1zM5.6 8.3a2.9 2.9 0 1 0 3.7 3.7l-.9-1a1.7 1.7 0 1 1-2.2-1.8z"/></svg>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="tr-card tr-res-card">
+                    <div class="tr-res-top">
+                      <span class="tr-res-times">15:55 → 18:23</span>
+                      <span class="tr-dur-pill" data-i18n="tr.dur2">2 h 28 min • priamy</span>
+                    </div>
+                    <div class="tr-res-meta">
+                      <span class="tr-train-tag">R 725</span>
+                      <span class="tr-price-tag" data-i18n="tr.price2">~4,65 € • 201 km</span>
+                      <span class="tr-acc-tag">
+                        <svg viewBox="0 0 16 16" fill="currentColor"><circle cx="7.5" cy="3.2" r="1.3"/><path d="M7.5 5.4v4h3.2l1.4 3.4h-1.3l-1-2.3H6.2V6.1zM5.6 8.3a2.9 2.9 0 1 0 3.7 3.7l-.9-1a1.7 1.7 0 1 1-2.2-1.8z"/></svg>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="tr-card tr-res-card tr-res-peek">
+                    <div class="tr-res-top">
+                      <span class="tr-res-times">16:42 → 18:30</span>
+                      <span class="tr-dur-pill" data-i18n="tr.dur3">1 h 48 min • priamy</span>
+                    </div>
+                    <div class="tr-res-meta">
+                      <span class="tr-train-tag">Ex 627</span>
+                      <span class="tr-price-tag" data-i18n="tr.price1">~4,63 € • 200 km</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="tr-bottom-nav">
+                  <div class="tr-bnav-item is-active">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="3" width="14" height="14" rx="4"/><rect x="7.5" y="6" width="9" height="4.5" rx="1" fill="var(--bg)"/><circle cx="8.5" cy="13.5" r="1.2" fill="var(--bg)"/><circle cx="15.5" cy="13.5" r="1.2" fill="var(--bg)"/><path d="M8.5 17l-2 4M15.5 17l2 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    <span data-i18n="tr.navRoutes">Spoje</span>
+                  </div>
+                  <div class="tr-bnav-item">
+                    <span class="tr-bnav-icon-wrap">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v1.5a2 2 0 0 0 0 3V15a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1.5a2 2 0 0 0 0-3z"/><path d="M13 7v2M13 11v2M13 15v2"/></svg>
+                      <span class="tr-orange-badge tr-orange-badge-sm">2</span>
+                    </span>
+                    <span data-i18n="tr.navTickets">Lístky</span>
+                  </div>
+                </div>
+
+                <div class="tr-gesture-bar"></div>
+              </div>
+            </div>
+          </div>
+          <h3 data-i18n="screenshots.capSearchTitle">Vyhľadávanie spojov</h3>
+          <p data-i18n="screenshots.capSearchDesc">Rýchle offline hľadanie prestupov v grafikone ŽSR a voliteľnom českom SŽ.</p>
+        </article>
+
+        <!-- 2. Route Detail (One UI 9 vector trace) -->
+        <article class="phone-card" data-screen-id="route">
+          <div class="phone-frame">
+            <div class="phone-camera" aria-hidden="true"></div>
+            <div class="phone-screen" data-slot="route">
+              <div class="tr tr-route" aria-hidden="true">
+                <div class="tr-route-hero">
+                  <img src="assets/banners/banner_rail_gorge_frost.webp" alt="">
+                  <div class="tr-route-scrim"></div>
+                  <div class="tr-status tr-status-overlay">
+                    <span class="tr-status-time">15:27</span>
+                    <span class="tr-status-icons">
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 11.5h2l3.5 2.5V2L4.5 4.5h-2z"/><path d="M10.5 5.5l3 5M13.5 5.5l-3 5"/></svg>
+                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.8 6.5a9 9 0 0 1 12.4 0M4.2 9a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="12" r="1" fill="currentColor" stroke="none"/></svg>
+                      <svg viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="10" width="2.2" height="4" rx=".6"/><rect x="5" y="7.5" width="2.2" height="6.5" rx=".6"/><rect x="8.5" y="5" width="2.2" height="9" rx=".6"/><rect x="12" y="2.5" width="2.2" height="11.5" rx=".6"/></svg>
+                      <span class="tr-bat">94</span>
+                    </span>
+                  </div>
+                  <span class="tr-circle-btn tr-route-back">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+                  </span>
+                  <div class="tr-route-hero-foot">
+                    <div class="tr-route-heading">
+                      <strong>Zvolen – Žilina</strong>
+                      <span data-i18n="tr.routeDate">29. 12. 2026</span>
+                    </div>
+                    <span class="tr-frost-pill tr-doklad-pill">
+                      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.2a2 2 0 0 0 0 5.6V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.2a2 2 0 0 0 0-5.6zm7 1.5v2h2v-2zm0 5v2h2v-2z"/></svg>
+                      <span data-i18n="tr.doklad">Doklad</span>
+                    </span>
+                  </div>
+                </div>
+
+                <div class="tr-route-body">
+                  <div class="tr-route-actions">
+                    <span class="tr-action-chip">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l2.5 1.5M5 3L2 6M22 6l-3-3"/></svg>
+                      <span data-i18n="tr.exitAlarm">Budík výstup</span>
+                    </span>
+                    <span class="tr-action-chip">
+                      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2.2 2.2 0 0 0 2.2-2h-4.4A2.2 2.2 0 0 0 12 22zm6.5-6v-5a6.5 6.5 0 0 0-5-6.3V4a1.5 1.5 0 0 0-3 0v.7a6.5 6.5 0 0 0-5 6.3v5l-2 2v1h17v-1z"/></svg>
+                      <span data-i18n="tr.departAlert">Upozornenie odchod</span>
+                    </span>
+                    <span class="tr-action-chip">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+                      <span data-i18n="tr.share">Zdieľať</span>
+                    </span>
+                  </div>
+
+                  <div class="tr-route-sec-lbl" data-i18n="tr.connections">Spojenia</div>
+
+                  <div class="tr-card tr-leg-card">
+                    <div class="tr-leg-head">
+                      <span class="tr-train-tag">R 916</span>
+                      <span class="tr-train-name">GEMERAN</span>
+                    </div>
+                    <div class="tr-timeline">
+                      <div class="tr-tl-row">
+                        <span class="tr-ring tr-ring-lg"></span>
+                        <span class="tr-tl-station">Lučenec</span>
+                        <strong class="tr-tl-time">13:47</strong>
+                      </div>
+                      <div class="tr-tl-mid">
+                        <span class="tr-tl-line"></span>
+                        <span class="tr-tl-meta" data-i18n="tr.leg1Meta">54 km • 2. trieda</span>
+                        <span class="tr-tl-dur">43 min</span>
+                      </div>
+                      <div class="tr-tl-row">
+                        <svg class="tr-pin tr-pin-lg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+                        <span class="tr-tl-station">Zvolen osob.st.</span>
+                        <strong class="tr-tl-time">14:30</strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="tr-transfer-row">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="13" cy="4.2" r="2"/><path d="M9.5 9.5l3-2.1 2.7 1.9 2.3 3.2-1.6 1.1-1.6-2.2-1.3-.9-1 3.4 2.7 3-1.2 5.1h-2l.9-4.1-2.1-2.4-2.1 6.5H6.2l2.6-8.4-1.3-1.3 1-4.2z"/></svg>
+                    <span data-i18n="tr.transfer5">Prestup 5 minút</span>
+                  </div>
+
+                  <div class="tr-card tr-leg-card">
+                    <div class="tr-leg-head">
+                      <span class="tr-train-tag">Os 7320</span>
+                    </div>
+                    <div class="tr-timeline">
+                      <div class="tr-tl-row">
+                        <span class="tr-ring tr-ring-lg"></span>
+                        <span class="tr-tl-station">Zvolen osob.st.</span>
+                        <strong class="tr-tl-time">14:35</strong>
+                      </div>
+                      <div class="tr-tl-mid">
+                        <span class="tr-tl-line"></span>
+                        <span class="tr-tl-meta" data-i18n="tr.leg2Meta">21 km • 2. trieda</span>
+                        <span class="tr-tl-dur">28 min</span>
+                      </div>
+                      <div class="tr-tl-row">
+                        <svg class="tr-pin tr-pin-lg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+                        <span class="tr-tl-station">Banská Bystrica</span>
+                        <strong class="tr-tl-time">15:03</strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="tr-trip-bar">
+                  <span class="tr-frost-circle">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                  </span>
+                  <span class="tr-frost-pill tr-schedule-pill">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 4L3.5 6.3a1 1 0 0 0-.6.9v12a.8.8 0 0 0 1.1.7L9 17.8l6 2.2 5.5-2.3a1 1 0 0 0 .6-.9v-12a.8.8 0 0 0-1.1-.7L15 6.2zm0 2.3l6 2v9.4l-6-2z"/></svg>
+                    <span data-i18n="tr.tripSchedule">ROZPIS CESTY</span>
+                  </span>
+                </div>
+
+                <div class="tr-gesture-bar"></div>
+              </div>
+            </div>
+          </div>
+          <h3 data-i18n="screenshots.capRouteTitle">Detail cesty s bannerom</h3>
+          <p data-i18n="screenshots.capRouteDesc">Vektorové ilustrácie podľa ročného obdobia a vlaku, výluky aj počasie priamo v trase.</p>
+        </article>
+
+        <!-- 3. Ticket & Code (One UI 9 vector trace) -->
+        <article class="phone-card" data-screen-id="ticket">
+          <div class="phone-frame">
+            <div class="phone-camera" aria-hidden="true"></div>
+            <div class="phone-screen" data-slot="ticket">
+              <div class="tr tr-ticket" aria-hidden="true">
+                <div class="tr-status">
+                  <span class="tr-status-time">15:27</span>
+                  <span class="tr-status-icons">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 11.5h2l3.5 2.5V2L4.5 4.5h-2z"/><path d="M10.5 5.5l3 5M13.5 5.5l-3 5"/></svg>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.8 6.5a9 9 0 0 1 12.4 0M4.2 9a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="12" r="1" fill="currentColor" stroke="none"/></svg>
+                    <svg viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="10" width="2.2" height="4" rx=".6"/><rect x="5" y="7.5" width="2.2" height="6.5" rx=".6"/><rect x="8.5" y="5" width="2.2" height="9" rx=".6"/><rect x="12" y="2.5" width="2.2" height="11.5" rx=".6"/></svg>
+                    <span class="tr-bat">94</span>
+                  </span>
+                </div>
+
+                <div class="tr-ticket-top">
+                  <span class="tr-circle-btn tr-ticket-back">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+                  </span>
+                  <span class="tr-top-pill tr-ticket-route-pill">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    <span>Zvolen → Žilina</span>
+                  </span>
+                  <span class="tr-top-pill tr-zssk-pill">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>
+                    <span>ZSSK</span>
+                  </span>
+                </div>
+
+                <div class="tr-seg-switch">
+                  <span class="tr-seg is-active">1. Lučenec → Zvolen</span>
+                  <span class="tr-seg">2. Zvolen → Žilina</span>
+                </div>
+
+                <div class="tr-aztec-card">
+                  <img class="tr-aztec-img" src="assets/demo-aztec.png" alt="">
+                </div>
+
+                <div class="tr-railcard-pill">
+                  <svg viewBox="0 0 20 20" fill="currentColor"><path d="M3 3h6v6H3zm1.5 1.5v3h3v-3zM11 3h6v6h-6zm1.5 1.5v3h3v-3zM3 11h6v6H3zm1.5 1.5v3h3v-3zM11 11h2.2v2.2H11zm3.8 0H17v2.2h-2.2zm-1.9 2.9h2.2V17h-2.2zm2.2-1h1.9V17h-1.9zM11 15h1.5v2H11z"/></svg>
+                  <span data-i18n="tr.showPass">Zobraziť preukaz 1234567</span>
+                </div>
+
+                <div class="tr-card tr-ticket-detail">
+                  <div class="tr-td-head">
+                    <strong>Lučenec → Zvolen</strong>
+                    <span class="tr-seat-pill">
+                      <svg viewBox="0 0 20 20" fill="currentColor"><path d="M6 3a2 2 0 0 1 2 2v5h6a2 2 0 0 1 2 2v2h-2v2h-2v-2H8v2H6v-2H5a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2z"/></svg>
+                      <span data-i18n="tr.seat">Miesto</span>
+                    </span>
+                  </div>
+                  <div class="tr-td-row"><span data-i18n="tr.validFrom">Platnosť od</span><strong>29. 12. 2026 13:24</strong></div>
+                  <div class="tr-td-row"><span data-i18n="tr.validTo">Platnosť do</span><strong>30. 12. 2026 04:00</strong></div>
+                  <div class="tr-td-row"><span data-i18n="tr.trains">Vlaky</span><strong>R 916, Os 7320</strong></div>
+                  <div class="tr-td-row"><span data-i18n="tr.class">Trieda</span><strong data-i18n="tr.classVal">2.tr.</strong></div>
+                  <div class="tr-td-row"><span data-i18n="tr.price">Cena</span><strong data-i18n="tr.priceFree">Bezplatne (0,00 €)</strong></div>
+                </div>
+
+                <div class="tr-trip-bar">
+                  <span class="tr-frost-circle">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                  </span>
+                  <span class="tr-frost-pill tr-schedule-pill">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 4L3.5 6.3a1 1 0 0 0-.6.9v12a.8.8 0 0 0 1.1.7L9 17.8l6 2.2 5.5-2.3a1 1 0 0 0 .6-.9v-12a.8.8 0 0 0-1.1-.7L15 6.2zm0 2.3l6 2v9.4l-6-2z"/></svg>
+                    <span data-i18n="tr.tripSchedule">ROZPIS CESTY</span>
+                  </span>
+                </div>
+
+                <div class="tr-gesture-bar"></div>
+              </div>
+            </div>
+          </div>
+          <h3 data-i18n="screenshots.capTicketTitle">Doklad a oprava kódu</h3>
+          <p data-i18n="screenshots.capTicketDesc">Ostré zobrazenie QR a Aztec kódov pre ZSSK, ČD a RegioJet pri plnom jase.</p>
+        </article>
+
+        <!-- 4. Live Now Bar (One UI 9 vector trace) -->
+        <article class="phone-card" data-screen-id="nowbar">
+          <div class="phone-frame">
+            <div class="phone-camera" aria-hidden="true"></div>
+            <div class="phone-screen" data-slot="nowbar">
+              <div class="tr tr-nowbar" aria-hidden="true">
+                <div class="tr-status tr-status-end">
+                  <span class="tr-status-icons">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 11.5h2l3.5 2.5V2L4.5 4.5h-2z"/><path d="M10.5 5.5l3 5M13.5 5.5l-3 5"/></svg>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.8 6.5a9 9 0 0 1 12.4 0M4.2 9a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="12" r="1" fill="currentColor" stroke="none"/></svg>
+                    <svg viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="10" width="2.2" height="4" rx=".6"/><rect x="5" y="7.5" width="2.2" height="6.5" rx=".6"/><rect x="8.5" y="5" width="2.2" height="9" rx=".6"/><rect x="12" y="2.5" width="2.2" height="11.5" rx=".6"/></svg>
+                    <span class="tr-bat">75</span>
+                  </span>
+                </div>
+
+                <div class="tr-lock-icon">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm2 0h6V7.5a3 3 0 0 0-6 0z"/></svg>
+                </div>
+
+                <div class="tr-lock-date">
+                  <span data-i18n="tr.lockDate">po 21. 12.</span>
+                  <span class="tr-lock-dot">•</span>
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 4L3 8M9.5 4l-2 4M13.5 4l-2 4M4.5 11.5l-1 2M9 11.5l-1 2"/></svg>
+                  <span>8°</span>
+                </div>
+
+                <div class="tr-lock-clock">14:34</div>
+
+                <div class="tr-nowbar-card">
+                  <div class="tr-nb-head">
+                    <img src="assets/cmeliak-icon.svg" alt="">
+                    <div class="tr-nb-copy">
+                      <div class="tr-nb-title-row">
+                        <strong>R 916 • Kriváň</strong>
+                        <span class="tr-nb-timer">05:46</span>
+                      </div>
+                      <span class="tr-nb-sub" data-i18n="tr.nowbarSub">Ďalšia o 5 min (14:40) • cieľ Zvolen</span>
+                    </div>
+                  </div>
+
+                  <div class="tr-nb-track">
+                    <span class="tr-nb-line-bg"></span>
+                    <span class="tr-nb-line-fill"></span>
+                    <span class="tr-nb-train-head">
+                      <svg viewBox="1.5 5 21 14.2" fill="#FFFFFF"><path fill-rule="evenodd" d="M2,14.5h20v1.6H2z M3,9.2h10.2v5.3H3z M6.2,7.8h2v1.4h-2z M13.2,6.2h5.4v8.3h-5.4z M12.7,5.4h6.4v1h-6.4z M18.6,9.5h2.6v5h-2.6z M14.2,7.4h1.6v2.2h-1.6z M16.2,7.4h1.6v2.2h-1.6z M4.2,17.4a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0z M7.2,17.4a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0z M10.2,17.4a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0z M14.2,17.4a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0z M17.2,17.4a1.3,1.3 0 1,0 2.6,0a1.3,1.3 0 1,0 -2.6,0z"/></svg>
+                    </span>
+                    <span class="tr-nb-stop-node"></span>
+                  </div>
+
+                  <div class="tr-nb-actions">
+                    <span data-i18n="tr.doklad">Doklad</span>
+                    <span class="tr-nb-sep"></span>
+                    <span data-i18n="tr.endTrip">Ukončiť</span>
+                  </div>
+                </div>
+
+                <div class="tr-gesture-bar tr-gesture-light"></div>
+              </div>
+            </div>
+          </div>
+          <h3 data-i18n="screenshots.capNowbarTitle">Živá jazda v Now Bar</h3>
+          <p data-i18n="screenshots.capNowbarDesc">Stála notifikácia s priebehom trasy, prestupmi, budíkmi a nastaviteľným akcentom.</p>
+        </article>
+
+        <!-- 5. Wrapped (Social Story screenshot vector trace) -->
+        <article class="phone-card" data-screen-id="wrapped">
+          <div class="phone-frame">
+            <div class="phone-camera" aria-hidden="true"></div>
+            <div class="phone-screen" data-slot="wrapped">
+              <div class="tr tr-wrapped-story" aria-hidden="true">
+                <div class="tr-status tr-story-status">
+                  <span class="tr-status-time">15:50</span>
+                  <span class="tr-status-icons">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 11.5h2l3.5 2.5V2L4.5 4.5h-2z"/><path d="M10.5 5.5l3 5M13.5 5.5l-3 5"/></svg>
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M1.8 6.5a9 9 0 0 1 12.4 0M4.2 9a5.6 5.6 0 0 1 7.6 0"/><circle cx="8" cy="12" r="1" fill="currentColor" stroke="none"/></svg>
+                    <svg viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="10" width="2.2" height="4" rx=".6"/><rect x="5" y="7.5" width="2.2" height="6.5" rx=".6"/><rect x="8.5" y="5" width="2.2" height="9" rx=".6"/><rect x="12" y="2.5" width="2.2" height="11.5" rx=".6"/></svg>
+                    <span class="tr-bat">100</span>
+                  </span>
+                </div>
+
+                <div class="tr-story-canvas">
+                  <div class="tr-wr-lines"></div>
+
+                  <div class="tr-story-top">
+                    <div class="tr-story-progress"><span class="tr-story-progress-fill"></span></div>
+                    <div class="tr-story-head">
+                      <img class="tr-story-avatar" src="assets/cmeliak-icon.svg" alt="">
+                      <div class="tr-story-meta">
+                        <div class="tr-story-author">
+                          <strong data-i18n="tr.storyDate">nedeľa 13. decembra</strong>
+                          <span class="tr-story-time">20:16</span>
+                        </div>
+                        <div class="tr-story-music">
+                          <svg viewBox="0 0 14 12" fill="currentColor"><rect x="1" y="4" width="2.2" height="7" rx="1"/><rect x="5.6" y="1" width="2.2" height="10" rx="1"/><rect x="10.2" y="3" width="2.2" height="8" rx="1"/></svg>
+                          <span>Pat Metheny Group · Last Train Home</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="tr-wr-body">
+                    <div class="tr-wr-top">
+                      <div class="tr-wr-brand">
+                        <span class="tr-wr-pill">ČMELIAK WRAPPED</span>
+                        <span class="tr-wr-sub">GVD 2025/2026 • 14. 12. 2025 – 12. 12. 2026</span>
+                      </div>
+                      <span class="tr-wr-icon-box">
+                        <img src="assets/cmeliak-icon.svg" alt="">
+                      </span>
+                    </div>
+
+                    <div class="tr-wr-card">
+                      <span class="tr-wr-lbl" data-i18n="tr.wrDistLbl">PRECESTOVANÉ KILOMETRE</span>
+                      <div class="tr-wr-big">4 648 km</div>
+                      <div class="tr-wr-chips">
+                        <span data-i18n="tr.wrTrips">35 ciest</span>
+                        <span data-i18n="tr.wrStations">15 staníc</span>
+                        <span data-i18n="tr.wrSpeed">58 km/h priemer</span>
+                      </div>
+                    </div>
+
+                    <div class="tr-wr-card">
+                      <div class="tr-wr-time-head">
+                        <span class="tr-wr-lbl" data-i18n="tr.wrTimeLbl">ČAS STRÁVENÝ NA CESTÁCH</span>
+                        <span class="tr-wr-red-pill" data-i18n="tr.wrBadge">RANNÉ VTÁČA</span>
+                      </div>
+                      <div class="tr-wr-med">106 h 47 min</div>
+                      <div class="tr-wr-split-bar">
+                        <span class="tr-wr-bar-train"></span>
+                        <span class="tr-wr-bar-wait"></span>
+                      </div>
+                      <div class="tr-wr-legend">
+                        <span><i class="tr-dot-cream"></i><b data-i18n="tr.wrOnTrain">Vo vlaku: 80 h 50 min</b></span>
+                        <span><i class="tr-dot-red"></i><b data-i18n="tr.wrWaiting">Čakaním: 25 h 57 min</b></span>
+                      </div>
+                    </div>
+
+                    <div class="tr-wr-2col">
+                      <div class="tr-wr-card tr-wr-top3">
+                        <span class="tr-wr-lbl" data-i18n="tr.wrTopStations">TOP 3 STANÍC</span>
+                        <div class="tr-wr-rank">
+                          <div class="tr-wr-rank-row"><i class="tr-rk-cream">1</i><span>Bratislava</span><b>24×</b></div>
+                          <span class="tr-rk-bar"><i class="tr-fill-cream" style="width:94%"></i></span>
+                        </div>
+                        <div class="tr-wr-rank">
+                          <div class="tr-wr-rank-row"><i class="tr-rk-cream">2</i><span>Zvolen osob.st.</span><b>19×</b></div>
+                          <span class="tr-rk-bar"><i class="tr-fill-cream" style="width:76%"></i></span>
+                        </div>
+                        <div class="tr-wr-rank">
+                          <div class="tr-wr-rank-row"><i class="tr-rk-cream">3</i><span>Žilina</span><b>16×</b></div>
+                          <span class="tr-rk-bar"><i class="tr-fill-cream" style="width:62%"></i></span>
+                        </div>
+                      </div>
+                      <div class="tr-wr-card tr-wr-top3">
+                        <span class="tr-wr-lbl" data-i18n="tr.wrTopTrains">TOP 3 SPOJOV</span>
+                        <div class="tr-wr-rank">
+                          <div class="tr-wr-rank-row"><i class="tr-rk-red">1</i><span>Ex 608</span><b>9×</b></div>
+                          <span class="tr-rk-bar"><i class="tr-fill-red" style="width:92%"></i></span>
+                        </div>
+                        <div class="tr-wr-rank">
+                          <div class="tr-wr-rank-row"><i class="tr-rk-red">2</i><span>R 916</span><b>8×</b></div>
+                          <span class="tr-rk-bar"><i class="tr-fill-red" style="width:80%"></i></span>
+                        </div>
+                        <div class="tr-wr-rank">
+                          <div class="tr-wr-rank-row"><i class="tr-rk-red">3</i><span>R 708</span><b>7×</b></div>
+                          <span class="tr-rk-bar"><i class="tr-fill-red" style="width:70%"></i></span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="tr-wr-map-card">
+                      <svg class="tr-wr-map-svg" viewBox="0 0 220 76" preserveAspectRatio="xMidYMid slice">
+                        <rect width="220" height="76" fill="#0D2218"/>
+                        <path d="M8 22L36 16l22 10 18-8 24 8 10-4" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
+                        <path d="M12 58l28 8 34-6 42 4 38-8 44-4" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
+                        <path d="M40 31L54 15L86 12L94 26L74 37L40 31Z" fill="#183226" stroke="rgba(242,232,196,0.34)" stroke-width="0.9"/>
+                        <path d="M74 37L94 26L134 22L174 26L190 40L178 52L142 54L114 60L78 56L70 46Z" fill="#1C392B" stroke="rgba(242,232,196,0.48)" stroke-width="1"/>
+                        <path d="M74 52L90 43L103 28L122 39L114 48L98 52Z" fill="none" stroke="#F2E8C4" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.22"/>
+                        <path d="M58 24L84 22L103 28L122 39L144 35L172 34" fill="none" stroke="#F2E8C4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M74 52L90 43L114 48L103 28" fill="none" stroke="#F2E8C4" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle cx="58" cy="24" r="2.6" fill="#FFFFFF" stroke="#EC4B34" stroke-width="1.4"/>
+                        <circle cx="74" cy="52" r="2.6" fill="#FFFFFF" stroke="#EC4B34" stroke-width="1.4"/>
+                        <circle cx="103" cy="28" r="2.6" fill="#FFFFFF" stroke="#EC4B34" stroke-width="1.4"/>
+                        <circle cx="114" cy="48" r="2.6" fill="#FFFFFF" stroke="#EC4B34" stroke-width="1.4"/>
+                        <circle cx="122" cy="39" r="2.6" fill="#FFFFFF" stroke="#EC4B34" stroke-width="1.4"/>
+                        <circle cx="172" cy="34" r="2.6" fill="#FFFFFF" stroke="#EC4B34" stroke-width="1.4"/>
+                      </svg>
+                      <span class="tr-wr-map-pill" data-i18n="tr.wrMapPill">Slovensko, Česko • 15 staníc</span>
+                    </div>
+
+                    <div class="tr-wr-2col tr-wr-bot">
+                      <div class="tr-wr-card tr-wr-records">
+                        <span class="tr-wr-lbl" data-i18n="tr.wrLongest">NAJDLHŠIA CESTA</span>
+                        <strong>Bratislava → Košice</strong>
+                        <span class="tr-wr-rec-meta" data-i18n="tr.wrLongestMeta">445 km • 5 h 12 min</span>
+                        <div class="tr-wr-rec-sep"></div>
+                        <span class="tr-wr-lbl" data-i18n="tr.wrShortest">NAJKRATŠIA CESTA</span>
+                        <strong>Zvolen → Zvolen mesto</strong>
+                        <span class="tr-wr-rec-meta">1 km • 3 min</span>
+                      </div>
+
+                      <div class="tr-wr-card tr-wr-days">
+                        <span class="tr-wr-lbl" data-i18n="tr.wrTopDay">NAJČASTEJŠÍ DEŇ</span>
+                        <strong data-i18n="tr.wrSunday">Nedeľa</strong>
+                        <div class="tr-wr-bars">
+                          <div class="tr-wb"><b>3</b><i style="height:24%"></i><span data-i18n="tr.dMo">Po</span></div>
+                          <div class="tr-wb"><b>2</b><i style="height:17%"></i><span data-i18n="tr.dTu">Ut</span></div>
+                          <div class="tr-wb"><b>5</b><i style="height:36%"></i><span data-i18n="tr.dWe">St</span></div>
+                          <div class="tr-wb"><b>4</b><i style="height:30%"></i><span data-i18n="tr.dTh">Št</span></div>
+                          <div class="tr-wb"><b>9</b><i style="height:60%"></i><span data-i18n="tr.dFr">Pi</span></div>
+                          <div class="tr-wb"><b>1</b><i style="height:12%"></i><span data-i18n="tr.dSa">So</span></div>
+                          <div class="tr-wb is-peak"><b>11</b><i style="height:76%"></i><span data-i18n="tr.dSu">Ne</span></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="tr-story-bottom">
+                    <div class="tr-story-caption">
+                      <img class="tr-story-cap-avatar" src="assets/cmeliak-icon.svg" alt="">
+                      <span class="tr-story-cap-bubble" data-i18n="tr.storyCaption">Nový grafikon · 4 648 km po koľajniciach</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="tr-story-footer">
+                  <span class="tr-sf-btn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="17" cy="9.5" r="2.3"/><path d="M16.5 15a4.2 4.2 0 0 1 4 4"/></svg>
+                    <span data-i18n="tr.storyActivity">Aktivita</span>
+                  </span>
+                  <div class="tr-story-footer-right">
+                    <span class="tr-sf-btn">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>
+                      <span data-i18n="tr.storyShare">Zdieľať</span>
+                    </span>
+                    <span class="tr-sf-btn">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" stroke-dasharray="3.2 2.8"/><path d="M12 15.8s-3.6-2.2-3.6-4.6a2 2 0 0 1 3.6-1.2 2 2 0 0 1 3.6 1.2c0 2.4-3.6 4.6-3.6 4.6z"/></svg>
+                      <span data-i18n="tr.storyHighlight">Do výberu</span>
+                    </span>
+                    <span class="tr-sf-btn">
+                      <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="6" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="18" r="1.8"/></svg>
+                      <span data-i18n="tr.storyMore">Viac</span>
+                    </span>
+                  </div>
+                </div>
+
+                <div class="tr-gesture-bar tr-gesture-light"></div>
+              </div>
+            </div>
+          </div>
+          <h3 data-i18n="screenshots.capWrappedTitle">Čmeliak Wrapped</h3>
+          <p data-i18n="screenshots.capWrappedDesc">Osobný súhrn kilometrov, dopravcov a najčastejších tratí s exportom grafiky.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Core Features Grid -->
+    <section class="section" id="funkcie" aria-labelledby="features-title">
+      <div class="section-head">
+        <h2 id="features-title" data-i18n="features.title">Kľúčové funkcie</h2>
+      </div>
+
+      <div class="features-grid">
+        <article class="feature-card">
+          <div class="feature-icon icon-green" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 8.82a15 15 0 0 1 20 0"/>
+              <path d="M5 12.86a10 10 0 0 1 14 0"/>
+              <path d="m2 2 20 20"/>
+              <path d="M12 20h.01"/>
+            </svg>
+          </div>
+          <h3 data-i18n="features.offlineTitle">Offline grafikony SK a CZ</h3>
+          <p data-i18n="features.offlineDesc">Cestovný poriadok ŽSR aj voliteľný český GTFS sú uložené priamo v telefóne. Spoje vyhľadáš v tuneloch aj bez mobilných dát.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon icon-red" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="7" height="7" rx="1"/>
+              <rect x="14" y="3" width="7" height="7" rx="1"/>
+              <rect x="3" y="14" width="7" height="7" rx="1"/>
+              <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2"/>
+            </svg>
+          </div>
+          <h3 data-i18n="features.codesTitle">Oprava kódov z PDF</h3>
+          <p data-i18n="features.codesDesc">Doklady ZSSK, Českých dráh a RegioJetu drží na jednom mieste. Poškodené rastrové kódy zrekonštruuje a vykreslí v pomere 1:1 pri plnom jase.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon icon-blue" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            </svg>
+          </div>
+          <h3 data-i18n="features.liveTitle">Živá cesta a Now Bar</h3>
+          <p data-i18n="features.liveDesc">Pripnutá notifikácia sleduje najbližšiu zastávku, prestupy a meškanie v One UI 9 Now Bar. Každý úsek môže mať vlastný budík pred výstupom.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon icon-amber" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+              <path d="M12 9v4M12 17h.01"/>
+            </svg>
+          </div>
+          <h3 data-i18n="features.disruptionsTitle">Výluky a mimoriadnosti</h3>
+          <p data-i18n="features.disruptionsDesc">Verejné oznamy ZSSK, ČD a plány výluk ŽSR sa automaticky priradia ku konkrétnym vlakom a zobrazia sa priamo v detaile spoja.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon icon-green" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18"/>
+              <path d="M7 16v-4M12 16V8M17 16v-6"/>
+            </svg>
+          </div>
+          <h3 data-i18n="features.wrappedTitle">Denník jázd a Wrapped</h3>
+          <p data-i18n="features.wrappedDesc">Archív uchováva zmrazenú trasu každého lístka bez ohľadu na zmenu grafikonu. Zo zaznamenaných jázd počíta štatistiky, krajiny aj exportovateľný súhrn.</p>
+        </article>
+
+        <article class="feature-card">
+          <div class="feature-icon icon-slate" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+          </div>
+          <h3 data-i18n="features.privacyTitle">Súkromie bez účtov a reklám</h3>
+          <p data-i18n="features.privacyDesc">Aplikácia nevyžaduje registráciu a neobsahuje telemetriu ani reklamy. Lístky a história ostávajú v zariadení šifrované cez Android Keystore.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Historic Trains Spotlight -->
+    <section class="section" id="historicke-vlaky" aria-labelledby="historic-title">
+      <div class="spotlight-card">
+        <div class="spotlight-media">
+          <img src="assets/banners/banner_rail_okuliarnik_753_stone_bridge.webp" alt="Ilustrácia historického Okuliarnika 753 na kamennom moste" data-i18n-alt="historic.imgAlt" width="960" height="480" loading="lazy">
+        </div>
+        <div class="spotlight-body">
+          <span class="spec-chip chip-warm" data-i18n="historic.badge">VVUŽ-ŽMSR · JSON bez kódu</span>
+          <h2 id="historic-title" data-i18n="historic.title">Editor historických vlakov</h2>
+          <p data-i18n="historic.desc">
+            Jazdy parných a historických vlakov bez elektronického kódu si vyskladáš v samostatnom offline editore. Výsledný súbor JSON otvoríš priamo v Čmeliakovi, ktorý podľa grafikonu doplní trasu, chýbajúce súradnice a presnú vzdialenosť do štatistík bez započítania CO₂.
+          </p>
+          <div class="spotlight-actions">
+            <a class="btn btn-primary" href="./historicke-vlaky/" data-i18n="historic.openBuilder">Otvoriť editor</a>
+            <a class="btn btn-secondary" href="./historicke-vlaky/historic_train_template.json" data-i18n="historic.template">Stiahnuť šablónu JSON</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-brand">
+      <img src="assets/cmeliak-icon.svg" alt="" width="28" height="28">
+      <p data-i18n="footer.copy">Čmeliak používa verejné železničné dáta a lokálne dokumenty bez telemetrie.</p>
+    </div>
+    <nav class="footer-links" aria-label="Externé odkazy" data-i18n-aria="footer.aria">
+      <a href="https://github.com/cMonedula/cmeliak">GitHub</a>
+      <a href="https://github.com/cMonedula/cmeliak/releases" data-i18n="footer.releases">Vydania</a>
+      <a href="https://github.com/cMonedula/cmeliak/wiki">Wiki</a>
+      <a href="./historicke-vlaky/" data-i18n="footer.historic">Historické vlaky</a>
+    </nav>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

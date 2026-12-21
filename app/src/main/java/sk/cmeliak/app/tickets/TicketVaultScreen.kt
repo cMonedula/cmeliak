@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Train
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Notifications
@@ -793,7 +794,18 @@ fun TicketVaultScreen(
                     }
                 }
                 FloatingActionButton(
-                    onClick = { ticketPicker.launch(arrayOf("application/pdf", "image/*")) }
+                    onClick = {
+                        ticketPicker.launch(
+                            arrayOf(
+                                "application/pdf",
+                                "image/*",
+                                "application/json",
+                                "text/plain",
+                                "application/octet-stream",
+                                "*/*"
+                            )
+                        )
+                    }
                 ) {
                     Icon(Icons.Default.Add, contentDescription = stringResource(R.string.cd_add_ticket))
                 }
@@ -954,7 +966,14 @@ private fun StandaloneTicketCard(
                             }
                         }
                         if (countdown != null) {
-                            TicketCountdownPill(badge = countdown, isOnPrimaryContainer = isNextTrip)
+                            val badgeToShow = if (isNextTrip && isInProgress && countdown.text == countdownStrings.onBoardNow) {
+                                countdown.delayNote?.let { countdown.copy(text = it, delayNote = null) }
+                            } else {
+                                countdown
+                            }
+                            if (badgeToShow != null) {
+                                TicketCountdownPill(badge = badgeToShow, isOnPrimaryContainer = isNextTrip)
+                            }
                         }
                     }
                 }
@@ -1590,7 +1609,14 @@ private fun TripGroupCard(
                         }
                     }
                     if (countdown != null) {
-                        TicketCountdownPill(badge = countdown, isOnPrimaryContainer = isNextTrip)
+                        val badgeToShow = if (isNextTrip && isInProgress && countdown.text == countdownStrings.onBoardNow) {
+                            countdown.delayNote?.let { countdown.copy(text = it, delayNote = null) }
+                        } else {
+                            countdown
+                        }
+                        if (badgeToShow != null) {
+                            TicketCountdownPill(badge = badgeToShow, isOnPrimaryContainer = isNextTrip)
+                        }
                     }
                 }
             }
@@ -1826,16 +1852,16 @@ fun FullscreenVectorTicketDialog(
     var backFromLeft by remember { mutableStateOf(true) }
 
     // Prevent Xiaomi HyperOS / MIUI Force Dark Mode from inverting the white Aztec quiet zone!
-    DisposableEffect(hostView) {
+    DisposableEffect(hostView, ticket.hasBarcode) {
         val prevForceDark = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             hostView.isForceDarkAllowed
         } else true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (ticket.hasBarcode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             hostView.isForceDarkAllowed = false
         }
         val window = (context as? Activity)?.window
         val prevBrightness = window?.attributes?.screenBrightness ?: -1f
-        if (window != null) {
+        if (ticket.hasBarcode && window != null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 window.decorView.isForceDarkAllowed = false
             }
@@ -1844,10 +1870,10 @@ fun FullscreenVectorTicketDialog(
             window.attributes = lp
         }
         onDispose {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (ticket.hasBarcode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 hostView.isForceDarkAllowed = prevForceDark
             }
-            if (window != null) {
+            if (ticket.hasBarcode && window != null) {
                 val lp = window.attributes
                 lp.screenBrightness = prevBrightness
                 window.attributes = lp
@@ -1909,55 +1935,102 @@ fun FullscreenVectorTicketDialog(
                     modifier = cardModifier,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val codeKindLabel = if (isQrCode) "QR" else "Aztec"
-                    val codeCardA11y = stringResource(R.string.cd_ticket_code_fullscreen, codeKindLabel, ticket.title)
-                    Surface(
-                        color = Color.White,
-                        shape = RoundedCornerShape(if (isOneUi) 26.dp else 16.dp),
-                        shadowElevation = if (isOneUi) 0.dp else 2.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(if (isOneUi) 26.dp else 16.dp))
-                            .semantics {
-                                contentDescription = codeCardA11y
-                            }
-                            .pointerInput(ticket.id) {
-                                detectTapGestures(onTap = { isPureFullscreen = true })
-                            }
-                            .pointerInput(ticket.id) {
-                                detectTransformGestures { _, pan, zoom, _ ->
-                                    val next = (scale * zoom).coerceIn(1f, 4f)
-                                    scale = next
-                                    if (next > 1f) {
-                                        offsetX += pan.x
-                                        offsetY += pan.y
-                                    } else {
-                                        offsetX = 0f
-                                        offsetY = 0f
-                                    }
-                                }
-                            }
-                    ) {
-                        Box(
+                    if (ticket.hasBarcode) {
+                        val codeKindLabel = if (isQrCode) "QR" else "Aztec"
+                        val codeCardA11y = stringResource(R.string.cd_ticket_code_fullscreen, codeKindLabel, ticket.title)
+                        Surface(
+                            color = Color.White,
+                            shape = RoundedCornerShape(if (isOneUi) 26.dp else 16.dp),
+                            shadowElevation = if (isOneUi) 0.dp else 2.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(18.dp),
-                            contentAlignment = Alignment.Center
+                                .clip(RoundedCornerShape(if (isOneUi) 26.dp else 16.dp))
+                                .semantics {
+                                    contentDescription = codeCardA11y
+                                }
+                                .pointerInput(ticket.id) {
+                                    detectTapGestures(onTap = { isPureFullscreen = true })
+                                }
+                                .pointerInput(ticket.id) {
+                                    detectTransformGestures { _, pan, zoom, _ ->
+                                        val next = (scale * zoom).coerceIn(1f, 4f)
+                                        scale = next
+                                        if (next > 1f) {
+                                            offsetX += pan.x
+                                            offsetY += pan.y
+                                        } else {
+                                            offsetX = 0f
+                                            offsetY = 0f
+                                        }
+                                    }
+                                }
                         ) {
-                            VectorAztecCanvas(
-                                matrixSize = ticket.matrixSize,
-                                bits = bits,
-                                quietModules = quietModCount,
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(0.9f)
-                                    .aspectRatio(1f)
-                                    .graphicsLayer(
-                                        scaleX = scale,
-                                        scaleY = scale,
-                                        translationX = offsetX,
-                                        translationY = offsetY
-                                    )
-                            )
+                                    .fillMaxWidth()
+                                    .padding(18.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                VectorAztecCanvas(
+                                    matrixSize = ticket.matrixSize,
+                                    bits = bits,
+                                    quietModules = quietModCount,
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.9f)
+                                        .aspectRatio(1f)
+                                        .graphicsLayer(
+                                            scaleX = scale,
+                                            scaleY = scale,
+                                            translationX = offsetX,
+                                            translationY = offsetY
+                                        )
+                                )
+                            }
+                        }
+                    } else {
+                        Surface(
+                            color = Color(ticketCarrier.brandBgArgb).copy(alpha = if (isDark) 0.22f else 0.12f),
+                            shape = RoundedCornerShape(if (isOneUi) 26.dp else 16.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                Color(ticketCarrier.brandBgArgb).copy(alpha = if (isDark) 0.45f else 0.30f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(ticketCarrier.brandBgArgb),
+                                    modifier = Modifier.size(52.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Train,
+                                            contentDescription = null,
+                                            tint = Color(ticketCarrier.brandFgArgb),
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = stringResource(R.string.ticket_no_barcode_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = stringResource(R.string.ticket_no_barcode_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                     if (linkedOverlayTicket != null) {
@@ -2703,7 +2776,7 @@ fun FullscreenVectorTicketDialog(
         }
 
         // Pure white edge-to-edge 1:1 Aztec fullscreen mode on tap (with Predictive Back peek)
-        if (isPureFullscreen) {
+        if (isPureFullscreen && ticket.hasBarcode) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

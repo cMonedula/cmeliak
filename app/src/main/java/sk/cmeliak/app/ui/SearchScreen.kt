@@ -1669,8 +1669,10 @@ private fun StationDepartureBoardSheet(
     val context = LocalContext.current
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
     val isSlovakStop = remember(stop.id) { ZsrStationInfoParser.computeZsrStationId(stop.id) != null }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = if (isOneUi) MaterialTheme.colorScheme.surfaceContainer else BottomSheetDefaults.ContainerColor,
         shape = if (isOneUi) RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp) else BottomSheetDefaults.ExpandedShape
     ) {
@@ -3137,8 +3139,10 @@ private fun StopPickerSheet(
     }
 
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = if (isOneUi) MaterialTheme.colorScheme.surfaceContainer else BottomSheetDefaults.ContainerColor,
         shape = if (isOneUi) RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp) else BottomSheetDefaults.ExpandedShape
     ) {
@@ -3311,8 +3315,10 @@ private fun AdvancedSearchOptionsSheet(
     onDismiss: () -> Unit
 ) {
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = if (isOneUi) MaterialTheme.colorScheme.surfaceContainer else BottomSheetDefaults.ContainerColor,
         shape = if (isOneUi) RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp) else BottomSheetDefaults.ExpandedShape
     ) {

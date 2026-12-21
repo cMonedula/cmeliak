@@ -24,11 +24,15 @@ import java.util.zip.Inflater
 
 enum class TicketBarcodeType(val id: String) {
     AZTEC("aztec"),
-    QR_CODE("qr");
+    QR_CODE("qr"),
+    NONE("none");
 
     companion object {
-        fun fromId(id: String?): TicketBarcodeType =
-            if (id.equals("qr", ignoreCase = true) || id.equals("qr_code", ignoreCase = true)) QR_CODE else AZTEC
+        fun fromId(id: String?): TicketBarcodeType = when {
+            id.equals("qr", ignoreCase = true) || id.equals("qr_code", ignoreCase = true) -> QR_CODE
+            id.equals("none", ignoreCase = true) -> NONE
+            else -> AZTEC
+        }
     }
 }
 

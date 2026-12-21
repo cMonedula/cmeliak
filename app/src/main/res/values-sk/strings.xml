@@ -343,6 +343,8 @@
     <string name="banner_vectron_switches_aerial">Vectron na koľajových výhybkách</string>
     <string name="banner_vectron_peach_sunset">Vectron pri západe slnka na nástupišti</string>
     <string name="banner_okuliarnik_754_mountain_station">Okuliarnik 754 pod letnými horami</string>
+    <string name="banner_okuliarnik_753_stone_bridge">Okuliarnik 753 na kamennom moste</string>
+    <string name="banner_zvolen_castle_812">Motorák 812 pod Zvolenským zámkom</string>
 
     <!-- ActiveTripService & Notifications -->
     <string name="notif_channel_live_name">Aktuálna jazda vlakom (Now Bar)</string>
@@ -721,6 +723,21 @@
     <string name="settings_carrier_link_title">Odkaz na aplikáciu dopravcu v notifikácii</string>
     <string name="settings_carrier_link_sub_short">Skratka na ZSSK, RegioJet alebo ČD v živej notifikácii</string>
     <string name="settings_carrier_link_sub_long">Zobrazí v živej notifikácii tlačidlo na otvorenie aplikácie dopravcu (ZSSK, RegioJet, ČD…).</string>
+    <string name="settings_nowbar_accent_title">Akcent živej notifikácie</string>
+    <string name="settings_nowbar_accent_sub">Farba akcentu v Now Bare (farby úsekov trasy ostávajú podľa dopravcu).</string>
+    <string name="nowbar_accent_system_primary">Systém (primárna)</string>
+    <string name="nowbar_accent_system_secondary">Systém (sekundárna)</string>
+    <string name="nowbar_accent_carrier">Podľa dopravcu</string>
+    <string name="nowbar_accent_cmeliak">Čmeliak</string>
+    <string name="nowbar_swatch_green">Zelená</string>
+    <string name="nowbar_swatch_red">Červená</string>
+    <string name="nowbar_swatch_cream">Krémová</string>
+    <string name="nowbar_swatch_yellow">Žltá</string>
+    <string name="nowbar_swatch_steel">Oceľová</string>
+    <string name="nowbar_swatch_ice_blue">Ľadová</string>
+    <string name="nowbar_swatch_forest">Lesná</string>
+    <string name="nowbar_swatch_amber">Jantárová</string>
+    <string name="nowbar_swatch_mint">Mätová</string>
     <string name="settings_gps_thresholds_header">Prahové hodnoty pre GPS notifikáciu</string>
     <string name="settings_gps_min_confidence">Minimálna istota: %1$d %%</string>
     <string name="settings_gps_min_delay">Minimálne meškanie pre upozornenie: %1$d min</string>
@@ -751,6 +768,32 @@
     <string name="settings_disclaimer">Čmeliak je nezávislá aplikácia a nie je oficiálnym produktom ŽSR, ZSSK ani iného dopravcu.</string>
     <string name="cd_selected_icon">Vybratá ikonka</string>
     <string name="settings_icon_change_hint">Pri zmene ikonky sa domovská obrazovka na chvíľu obnoví.</string>
+    <string name="settings_hub_title">Nastavenia</string>
+    <string name="cd_settings_back">Späť na kategórie nastavení</string>
+    <string name="settings_cat_appearance_title">Vzhľad a rozhranie</string>
+    <string name="settings_cat_live_title">Živá cesta a Now Bar</string>
+    <string name="settings_cat_live_sub_attention">Vyžaduje kontrolu povolení alebo batérie</string>
+    <string name="settings_cat_live_sub_active">Now Bar je aktívny</string>
+    <string name="settings_cat_live_sub_ok">Now Bar, budíky a GPS detekcia meškania</string>
+    <string name="settings_live_basic_header">Now Bar a zobrazenie</string>
+    <string name="settings_live_reliability_header">Povolenia a spoľahlivosť</string>
+    <string name="settings_live_gps_advanced_title">Pokročilé nastavenia GPS meškania</string>
+    <string name="settings_live_gps_advanced_sub_on">Zapnuté • istota %1$d %% • od +%2$d min</string>
+    <string name="settings_live_gps_advanced_sub_off">Vypnuté • ťuknutím rozbalíš nastavenia</string>
+    <string name="settings_cat_data_title">Grafikony, výluky a záloha</string>
+    <string name="settings_cat_data_feeds_sk_cz">ŽSR + ČR</string>
+    <string name="settings_cat_data_feeds_sk">ŽSR</string>
+    <string name="settings_timetables_header">Cestovné poriadky</string>
+    <string name="settings_disruptions_calendar_header">Výluky a kalendár</string>
+    <string name="settings_backup_header">Záloha</string>
+    <string name="settings_cat_zssk_title">ZSSK e-shop a lístky</string>
+    <string name="settings_cat_zssk_sub_signed_in">Konto uložené • %1$s</string>
+    <string name="settings_cat_zssk_sub_guest">Predvoľby nákupu • %1$s</string>
+    <string name="settings_cat_stats_title">Štatistiky a Wrapped</string>
+    <string name="settings_cat_stats_sub_on">Osobné štatistiky zapnuté</string>
+    <string name="settings_cat_stats_sub_off">Osobné štatistiky vypnuté</string>
+    <string name="settings_cat_about_title">O aplikácii a licencie</string>
+    <string name="settings_cat_about_sub">Zdroje dát a open-source knižnice</string>
 
     <!-- SearchScreen -->
     <string name="search_from_label">Odkiaľ</string>
@@ -1443,6 +1486,9 @@
     <string name="wrapped_personal_dep_alerts">Upozornenia pred odchodom</string>
     <string name="wrapped_personal_missed_conn">Odhalené ohrozené prestupy</string>
     <string name="wrapped_personal_clear">Vymazať osobné štatistiky</string>
+    <string name="settings_personal_stats_view_title">Zobraziť zaznamenané štatistiky</string>
+    <string name="settings_personal_stats_view_sub">Prehľad meškaní, presnosti príchodov a budíkov</string>
+    <string name="settings_personal_stats_sheet_title">Osobné štatistiky</string>
 
     <string name="wrapped_poster_on_time_pill">Načas: %1$d %%</string>
     <string name="wrapped_poster_delays_pill">Meškania: %1$s</string>
@@ -1491,4 +1537,6 @@
     <string name="wrapped_exporter_on_time_badge">NAČAS %1$d %%</string>
     <string name="wrapped_exporter_arrival_delays">Meškania pri príchode: %1$s</string>
     <string name="wrapped_exporter_delay_record_suffix">" (rekord +%1$d min)"</string>
+    <string name="ticket_no_barcode_title">Záznam mimoriadneho vlaku</string>
+    <string name="ticket_no_barcode_subtitle">Bez elektronického kódu • určené pre trasu, mapu a štatistiky</string>
 </resources>

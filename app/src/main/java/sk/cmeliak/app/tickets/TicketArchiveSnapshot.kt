@@ -183,6 +183,7 @@ object TicketArchiveSnapshotBuilder {
         forceUnfrozen: Boolean = false
     ): Boolean {
         val existing = ticket.frozenRoute
+        if (existing?.feedVersion == HistoricTrainJsonParser.CUSTOM_FEED_VERSION) return false
         val ticketDate = ticketTravelDate(ticket)
         val expired = ticket.isExpired(nowMs)
         if (existing != null && existing.legs.isNotEmpty()) {

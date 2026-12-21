@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.annotation.StringRes
 import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsGraph
+import sk.cmeliak.app.gtfs.StationNameMatcher
 import sk.cmeliak.app.gtfs.haversineMeters
 import sk.cmeliak.app.gtfs.normalizeSk
 import sk.cmeliak.app.gtfs.parseGtfsTimeToSec
+import sk.cmeliak.app.tickets.HistoricTrainJsonParser
 import sk.cmeliak.app.tickets.ResolvedTripGroup
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.trip.Carrier
@@ -22,6 +24,8 @@ import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 data class WrappedPeriod(
@@ -256,13 +260,15 @@ data class WrappedStrings(
     val months: Map<Month, Pair<String, String>>,
     val countries: Map<String, String>,
     val firstClassLabel: String,
-    val secondClassLabel: String
+    val secondClassLabel: String,
+    val thirdClassLabel: String = "3. trieda"
 ) {
     fun localizeCountry(raw: String): String = countries[raw] ?: raw
 
     fun localizeClass(raw: String): String = when (raw) {
         "1. trieda" -> firstClassLabel
         "2. trieda" -> secondClassLabel
+        "3. trieda" -> if (firstClassLabel == "1st class") "3rd class" else thirdClassLabel
         else -> raw
     }
 
@@ -330,7 +336,8 @@ data class WrappedStrings(
                 "Nemecko" to "Germany"
             ),
             firstClassLabel = "1st class",
-            secondClassLabel = "2nd class"
+            secondClassLabel = "2nd class",
+            thirdClassLabel = "3rd class"
         )
 
         fun fromContext(context: Context): WrappedStrings = WrappedStrings(
@@ -451,28 +458,50 @@ object CmeliakWrappedEngine {
         }
     }
 
-    private fun normalizeTravelClass(raw: String): String? {
+    private val FIRST_CLASS_REGEX = Regex(
+        """^(?:1\.?\s*(?:tr(?:ieda|ida)?\.?|kl(?:asse)?\.?|oszt(?:aly)?\.?|\.)?|1st(?:\s+class)?|first(?:\s+class)?|(?:prva|prvni)\s+(?:trieda|trida)|i\.?\s*(?:tr(?:ieda|ida)?\.?)|(?:class|trieda|trida)\s*1)$"""
+    )
+    private val SECOND_CLASS_REGEX = Regex(
+        """^(?:2\.?\s*(?:tr(?:ieda|ida)?\.?|kl(?:asse)?\.?|oszt(?:aly)?\.?|\.)?|2nd(?:\s+class)?|second(?:\s+class)?|druha\s+(?:trieda|trida)|ii\.?\s*(?:tr(?:ieda|ida)?\.?)|(?:class|trieda|trida)\s*2)$"""
+    )
+    private val THIRD_CLASS_REGEX = Regex(
+        """^(?:3\.?\s*(?:tr(?:ieda|ida)?\.?|kl(?:asse)?\.?|oszt(?:aly)?\.?|\.)?|3rd(?:\s+class)?|third(?:\s+class)?|iii\.?\s*(?:tr(?:ieda|ida)?\.?)|(?:class|trieda|trida)\s*3)$"""
+    )
+
+    internal fun normalizeTravelClass(raw: String): String? {
         val t = raw.replace(SPACE_COLLAPSE_REGEX, " ").trim()
         if (t.isBlank()) return null
-        val lower = t.lowercase(Locale.ROOT)
+        val norm = normalizeSk(t).replace(SPACE_COLLAPSE_REGEX, " ").trim()
+        val noParen = StationNameMatcher.stripParenthetical(norm).trim()
+        val compact = noParen.replace(Regex("""\.\s*"""), ".").trim()
         return when {
-            lower == "1" || lower == "1." || lower.startsWith("1. tr") || lower == "1 trieda" -> "1. trieda"
-            lower == "2" || lower == "2." || lower.startsWith("2. tr") || lower == "2 trieda" -> "2. trieda"
-            lower.contains("business") -> "Business"
-            lower.contains("relax") -> "Relax"
-            lower.contains("standard") -> "Standard"
-            lower.contains("low cost") || lower.contains("lowcost") -> "Low Cost"
-            lower.contains("astra") -> "Astra"
-            lower.contains("economy") -> "Economy"
+            FIRST_CLASS_REGEX.matches(noParen) || FIRST_CLASS_REGEX.matches(compact) -> "1. trieda"
+            SECOND_CLASS_REGEX.matches(noParen) || SECOND_CLASS_REGEX.matches(compact) -> "2. trieda"
+            THIRD_CLASS_REGEX.matches(noParen) || THIRD_CLASS_REGEX.matches(compact) -> "3. trieda"
+            norm.contains("business") -> "Business"
+            norm.contains("premium") -> "Premium"
+            norm.contains("economy plus") || norm.contains("economy+") -> "Economy Plus"
+            norm.contains("economy") -> "Economy"
+            norm.contains("relax") -> "Relax"
+            norm.contains("standard") || norm.contains("standart") -> "Standard"
+            norm.contains("low cost") || norm.contains("lowcost") || norm.contains("low-cost") -> "Low Cost"
+            norm.contains("astra") -> "Astra"
             else -> t
         }
     }
 
     private fun estimateTicketKm(
-        ticket: StoredTicket,
+        rawTicket: StoredTicket,
         graph: GtfsGraph?,
         nowMs: Long
     ): Int {
+        val ticket = if (graph != null &&
+            rawTicket.frozenRoute?.feedVersion == HistoricTrainJsonParser.CUSTOM_FEED_VERSION
+        ) {
+            HistoricTrainJsonParser.enrichWithGraph(rawTicket, graph)
+        } else {
+            rawTicket
+        }
         var ticketKm = 0
         for (leg in ticket.legs) {
             val km = KM_REGEX.find(leg.info)?.groupValues?.getOrNull(1)?.toIntOrNull()
@@ -492,6 +521,44 @@ object CmeliakWrappedEngine {
             ticketKm = frozenKm
         }
         return ticketKm.coerceAtLeast(0)
+    }
+
+    /**
+     * Distance eligible for CO₂ savings calculations: excludes only `Carrier.HISTORIC`
+     * (`VVUŽ-ŽMSR`) tickets and legs while keeping all other carriers (including `TREŽ`,
+     * `ZSSK`, `ČD`, etc.) intact.
+     */
+    internal fun estimateCo2EligibleTicketKm(
+        rawTicket: StoredTicket,
+        graph: GtfsGraph?,
+        nowMs: Long
+    ): Int {
+        val ticket = if (graph != null &&
+            rawTicket.frozenRoute?.feedVersion == HistoricTrainJsonParser.CUSTOM_FEED_VERSION
+        ) {
+            HistoricTrainJsonParser.enrichWithGraph(rawTicket, graph)
+        } else {
+            rawTicket
+        }
+        val frozenLegs = ticket.frozenRoute?.legs.orEmpty()
+        if (frozenLegs.isNotEmpty()) {
+            val historicFlags = frozenLegs.map { Carrier.fromId(it.carrierId) == Carrier.HISTORIC }
+            if (historicFlags.all { it }) return 0
+            if (historicFlags.none { it }) return estimateTicketKm(ticket, graph, nowMs)
+            var eligibleKm = 0
+            frozenLegs.forEachIndexed { idx, frozenLeg ->
+                if (!historicFlags[idx]) {
+                    val infoKm = ticket.legs.getOrNull(idx)?.info?.let {
+                        KM_REGEX.find(it)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                    }
+                    eligibleKm += infoKm?.takeIf { it > 0 }
+                        ?: HistoricTrainJsonParser.estimateKmFromStops(frozenLeg.stops)
+                }
+            }
+            return eligibleKm.coerceAtLeast(0)
+        }
+        if (Carrier.fromId(ticket.carrierId) == Carrier.HISTORIC) return 0
+        return estimateTicketKm(ticket, graph, nowMs)
     }
 
     private fun computeLegMinutes(depTime: String, arrTime: String): Int? {
@@ -524,6 +591,29 @@ object CmeliakWrappedEngine {
         else -> TimeOfDayBucket.NIGHT
     }
 
+    internal fun computeTimeOfDayMinutesForInterval(
+        startMinOfDay: Int,
+        durationMinutes: Int?
+    ): Map<TimeOfDayBucket, Int> {
+        val normStart = ((startMinOfDay % 1440) + 1440) % 1440
+        if (durationMinutes == null || durationMinutes <= 0) {
+            return mapOf(classifyTimeOfDay(normStart / 60) to 0)
+        }
+        val clampedDur = durationMinutes.coerceAtMost(1440)
+        val endMin = normStart + clampedDur
+        val result = LinkedHashMap<TimeOfDayBucket, Int>(4)
+        var cursor = normStart
+        while (cursor < endMin) {
+            val modMin = cursor % 1440
+            val bucket = classifyTimeOfDay(modMin / 60)
+            val nextHourBoundary = cursor + (60 - (modMin % 60))
+            val sliceEnd = minOf(nextHourBoundary, endMin)
+            result[bucket] = (result[bucket] ?: 0) + (sliceEnd - cursor)
+            cursor = sliceEnd
+        }
+        return result
+    }
+
     private fun pointInRing(lon: Double, lat: Double, ring: List<Pair<Double, Double>>): Boolean {
         if (ring.size < 3) return false
         var inside = false
@@ -541,30 +631,141 @@ object CmeliakWrappedEngine {
         return inside
     }
 
+    private const val BORDER_POLYGON_MARGIN_METERS = 3_000.0
+
+    private val BORDER_NAME_MARKERS = listOf(
+        "st.hr.", "st. hr.", "št. hr.", "(gr)", " gr.", "hranica", "border"
+    )
+
+    private val FOREIGN_BORDER_STOP_PREFIXES = listOf(
+        "cesky tesin",
+        "mosty u jablunkova",
+        "horni lidec",
+        "vlarsky prusmyk",
+        "detmarovice",
+        "dolni lutyne",
+        "breclav",
+        "kittsee",
+        "marchegg",
+        "rajka",
+        "szob",
+        "hidasnemeti",
+        "zwardon",
+        "muszyna",
+        "lupkow",
+        "cop",
+        "chop",
+        "skalite",
+        "cierne pri cadci",
+        "cierne-polesie",
+        "brodske",
+        "skalica na slovensku",
+        "nova straz"
+    )
+
+    internal fun isBorderPointForVisitedCountries(
+        name: String,
+        isBorderPointFlag: Boolean = false
+    ): Boolean {
+        if (isBorderPointFlag) return true
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        if (StationNameMatcher.isSlovakBorderStationName(trimmed)) return true
+        val lower = trimmed.lowercase(Locale.ROOT)
+        if (BORDER_NAME_MARKERS.any { lower.contains(it) }) return true
+        val canon = StationNameMatcher.stripParenthetical(StationNameMatcher.canonicalize(trimmed))
+        if (canon.isEmpty()) return false
+        return FOREIGN_BORDER_STOP_PREFIXES.any { prefix ->
+            canon == prefix ||
+                canon.startsWith("$prefix ") ||
+                canon.startsWith("$prefix-") ||
+                canon.startsWith("$prefix.")
+        }
+    }
+
+    internal fun countryNameFromStopId(stopId: String): String? {
+        val id = stopId.trim()
+        if (id.isEmpty()) return null
+        if (id.startsWith("cz:", ignoreCase = true)) return "Česko"
+        if (id.length < 2) return null
+        return when (id.substring(0, 2)) {
+            "56" -> "Slovensko"
+            "54" -> "Česko"
+            "81" -> "Rakúsko"
+            "55" -> "Maďarsko"
+            "51" -> "Poľsko"
+            "22" -> "Ukrajina"
+            "80" -> "Nemecko"
+            "85" -> "Švajčiarsko"
+            else -> null
+        }
+    }
+
+    private fun distPointToSegmentMeters(
+        lon: Double,
+        lat: Double,
+        x1: Double,
+        y1: Double,
+        x2: Double,
+        y2: Double
+    ): Double {
+        val cosLat = cos(Math.toRadians(lat))
+        val px = lon * cosLat
+        val py = lat
+        val ax = x1 * cosLat
+        val ay = y1
+        val bx = x2 * cosLat
+        val by = y2
+        val dx = bx - ax
+        val dy = by - ay
+        val denom = dx * dx + dy * dy
+        val t = if (denom <= 1e-18) 0.0 else (((px - ax) * dx + (py - ay) * dy) / denom).coerceIn(0.0, 1.0)
+        val cx = ax + t * dx
+        val cy = ay + t * dy
+        return hypot(px - cx, py - cy) * 111_320.0
+    }
+
+    private fun minDistanceToRingsMeters(
+        lon: Double,
+        lat: Double,
+        rings: List<List<Pair<Double, Double>>>
+    ): Double {
+        var best = Double.POSITIVE_INFINITY
+        for (ring in rings) {
+            val n = ring.size
+            if (n < 2) continue
+            for (i in 0 until n) {
+                val p1 = ring[i]
+                val p2 = ring[(i + 1) % n]
+                val d = distPointToSegmentMeters(lon, lat, p1.first, p1.second, p2.first, p2.second)
+                if (d < best) best = d
+            }
+        }
+        return best
+    }
+
     private fun detectCountryName(
         lat: Double,
         lon: Double,
         neighborCountries: List<CountryPolygon>
     ): String? {
         if (lat == 0.0 && lon == 0.0) return null
-        if (!SlovakiaBasemap.isOutsideSlovakia(lat, lon)) {
-            // Confirm not clearly inside a neighbor polygon crossing the bounding box corners
-            val insideNeighbor = neighborCountries.firstOrNull { country ->
-                country.rings.any { ring -> pointInRing(lon, lat, ring) }
-            }
-            return insideNeighbor?.name ?: "Slovensko"
-        }
         val matched = neighborCountries.firstOrNull { country ->
-            country.rings.any { ring -> pointInRing(lon, lat, ring) }
+            country.rings.any { ring -> pointInRing(lon, lat, ring) } &&
+                minDistanceToRingsMeters(lon, lat, country.rings) >= BORDER_POLYGON_MARGIN_METERS
         }
-        return matched?.name
+        if (matched != null) return matched.name
+        if (!SlovakiaBasemap.isOutsideSlovakia(lat, lon)) {
+            return "Slovensko"
+        }
+        return null
     }
 
     private fun fallbackCountryForCarrier(carrier: Carrier): String? = when (carrier) {
         Carrier.CD -> "Česko"
         Carrier.OEBB -> "Rakúsko"
         Carrier.MAV -> "Maďarsko"
-        Carrier.ZSSK, Carrier.TREZ -> "Slovensko"
+        Carrier.ZSSK, Carrier.TREZ, Carrier.HISTORIC -> "Slovensko"
         Carrier.REGIOJET, Carrier.LEO_EXPRESS -> null
     }
 
@@ -612,6 +813,7 @@ object CmeliakWrappedEngine {
         )
 
         var totalKm = 0
+        var co2EligibleKm = 0
         var totalOnTrainMinutes = 0
         var totalWaitingMinutes = 0
         val stationCounts = HashMap<String, Int>()
@@ -626,6 +828,7 @@ object CmeliakWrappedEngine {
         val monthCounts = HashMap<YearMonth, Pair<Int, Int>>() // count to km
         val dayRecords = HashMap<LocalDate, Pair<Int, Int>>() // count to km
         val todCounts = HashMap<TimeOfDayBucket, Int>()
+        val todMinutes = HashMap<TimeOfDayBucket, Int>()
         val polylines = ArrayList<List<Pair<Double, Double>>>()
         val highlights = ArrayList<WrappedJourneyHighlight>(journeyUnits.size)
         val visitedCountrySet = LinkedHashSet<String>()
@@ -677,24 +880,35 @@ object CmeliakWrappedEngine {
 
             val itinerary = ItineraryBuilder.fromTickets(unitTickets, graph, nowMs)
             var unitKm = unitTickets.sumOf { estimateTicketKm(it, graph, nowMs) }
+            var unitCo2Km = unitTickets.sumOf { estimateCo2EligibleTicketKm(it, graph, nowMs) }
             if (unitKm == 0) {
                 var geoMeters = 0.0
+                var co2GeoMeters = 0.0
                 for (leg in itinerary.legs) {
                     val activePts = leg.allStops.filter { it.isActiveSegment && it.lat != 0.0 && it.lon != 0.0 }
+                    var legMeters = 0.0
                     for (i in 0 until activePts.lastIndex) {
-                        geoMeters += haversineMeters(
+                        legMeters += haversineMeters(
                             activePts[i].lat,
                             activePts[i].lon,
                             activePts[i + 1].lat,
                             activePts[i + 1].lon
                         )
                     }
+                    geoMeters += legMeters
+                    if (leg.carrier != Carrier.HISTORIC) {
+                        co2GeoMeters += legMeters
+                    }
                 }
                 if (geoMeters > 100.0) {
                     unitKm = ((geoMeters / 1000.0) * 1.25).roundToInt()
                 }
+                if (co2GeoMeters > 100.0) {
+                    unitCo2Km = ((co2GeoMeters / 1000.0) * 1.25).roundToInt()
+                }
             }
             totalKm += unitKm
+            co2EligibleKm += unitCo2Km
 
             val ym = YearMonth.from(unitDate)
             val prevYm = monthCounts[ym] ?: (0 to 0)
@@ -782,8 +996,6 @@ object CmeliakWrappedEngine {
                     lt.hour * 60 + lt.minute
                 }
             if (depMin != null) {
-                val todBucket = classifyTimeOfDay(depMin / 60)
-                todCounts[todBucket] = (todCounts[todBucket] ?: 0) + 1
                 if (depMin < earliestDepScore) {
                     earliestDepScore = depMin
                     earliestDepStat = ClockExtremeStat(
@@ -793,6 +1005,52 @@ object CmeliakWrappedEngine {
                         trainCode = cleanTrainCode(firstLeg?.trainCode.orEmpty())
                     )
                 }
+            }
+
+            val unitTodBuckets = LinkedHashSet<TimeOfDayBucket>()
+            for (leg in itinerary.legs) {
+                val legDepMin = parseClockMinutesOfDay(leg.depTime) ?: continue
+                val legDur = leg.durationMinutes?.takeIf { it > 0 }
+                    ?: computeLegMinutes(leg.depTime, leg.arrTime)
+                val slice = computeTimeOfDayMinutesForInterval(legDepMin, legDur)
+                for ((bucket, mins) in slice) {
+                    unitTodBuckets += bucket
+                    todMinutes[bucket] = (todMinutes[bucket] ?: 0) + mins
+                }
+            }
+            if (unitTodBuckets.isEmpty()) {
+                val fallbackSlice: Map<TimeOfDayBucket, Int>? = when {
+                    unitTickets.size == 1 -> {
+                        val t = unitTickets.first()
+                        val explicitMatch = t.legs.firstOrNull()?.info?.let { TIME_RANGE_REGEX.find(it) }
+                        when {
+                            explicitMatch != null -> {
+                                val sMin = parseClockMinutesOfDay(explicitMatch.groupValues[1])
+                                val dur = computeLegMinutes(explicitMatch.groupValues[1], explicitMatch.groupValues[2])
+                                sMin?.let { computeTimeOfDayMinutesForInterval(it, dur) }
+                            }
+                            t.departureEpochMillis > 0L && t.arrivalEpochMillis > t.departureEpochMillis -> {
+                                val lt = Instant.ofEpochMilli(t.departureEpochMillis).atZone(BRATISLAVA_ZONE).toLocalTime()
+                                val sMin = lt.hour * 60 + lt.minute
+                                val epochMin = ((t.arrivalEpochMillis - t.departureEpochMillis) / 60_000L).toInt()
+                                val isLikelyOpenWindow = t.carrierId.equals("zssk", ignoreCase = true) && epochMin >= 360
+                                val dur = if (!isLikelyOpenWindow && epochMin in 1..720) epochMin else null
+                                computeTimeOfDayMinutesForInterval(sMin, dur)
+                            }
+                            depMin != null -> computeTimeOfDayMinutesForInterval(depMin, null)
+                            else -> null
+                        }
+                    }
+                    depMin != null -> computeTimeOfDayMinutesForInterval(depMin, null)
+                    else -> null
+                }
+                fallbackSlice?.forEach { (bucket, mins) ->
+                    unitTodBuckets += bucket
+                    todMinutes[bucket] = (todMinutes[bucket] ?: 0) + mins
+                }
+            }
+            for (bucket in unitTodBuckets) {
+                todCounts[bucket] = (todCounts[bucket] ?: 0) + 1
             }
 
             val arrMin = lastLeg?.arrTime?.let(::parseClockMinutesOfDay)
@@ -834,7 +1092,12 @@ object CmeliakWrappedEngine {
             val journeyCountries = LinkedHashSet<String>()
             var journeyTouchesForeign = false
 
-            fun inspectLocation(name: String, lat: Double, lon: Double) {
+            fun inspectLocation(
+                name: String,
+                lat: Double,
+                lon: Double,
+                isBorderPoint: Boolean = false
+            ) {
                 if (lat == 0.0 && lon == 0.0) return
                 val cleanName = name.trim()
                 if (cleanName.isNotBlank()) {
@@ -843,7 +1106,11 @@ object CmeliakWrappedEngine {
                         locatedStationsByKey[key] = GeoExtremeStation(cleanName, lat, lon)
                     }
                 }
-                val country = detectCountryName(lat, lon, neighborCountries)
+                if (isBorderPointForVisitedCountries(cleanName, isBorderPoint)) return
+                val uicCountry = if (graph != null && cleanName.isNotBlank()) {
+                    graph.findBestStop(cleanName)?.let { countryNameFromStopId(it.id) }
+                } else null
+                val country = uicCountry ?: detectCountryName(lat, lon, neighborCountries)
                 if (country != null) {
                     journeyCountries.add(country)
                     if (country != "Slovensko") journeyTouchesForeign = true
@@ -878,7 +1145,7 @@ object CmeliakWrappedEngine {
 
                     val activePts = leg.allStops.filter { it.isActiveSegment && it.lat != 0.0 && it.lon != 0.0 }
                     if (activePts.isNotEmpty()) {
-                        activePts.forEach { pt -> inspectLocation(pt.name, pt.lat, pt.lon) }
+                        activePts.forEach { pt -> inspectLocation(pt.name, pt.lat, pt.lon, pt.isBorderPoint) }
                     } else if (graph != null) {
                         graph.findBestStop(leg.fromName)?.let { inspectLocation(leg.fromName, it.lat, it.lon) }
                         graph.findBestStop(leg.toName)?.let { inspectLocation(leg.toName, it.lat, it.lon) }
@@ -1026,7 +1293,12 @@ object CmeliakWrappedEngine {
         val todStats = TimeOfDayBucket.entries.map { bucket ->
             TimeOfDayStat(bucket = bucket, journeyCount = todCounts[bucket] ?: 0)
         }
-        val dominantTod = todStats.filter { it.journeyCount > 0 }.maxByOrNull { it.journeyCount }
+        val dominantTod = todStats
+            .filter { it.journeyCount > 0 }
+            .maxWithOrNull(
+                compareBy<TimeOfDayStat> { it.journeyCount }
+                    .thenBy { todMinutes[it.bucket] ?: 0 }
+            )
 
         val locatedList = locatedStationsByKey.values.toList()
         val geoExtremes = if (locatedList.size >= 2) {
@@ -1075,7 +1347,7 @@ object CmeliakWrappedEngine {
             totalJourneys = journeyUnits.size,
             totalTickets = travelTicketsWithDate.size,
             totalKm = totalKm,
-            co2SavedKg = totalKm * 0.145,
+            co2SavedKg = co2EligibleKm * 0.145,
             totalTravelMinutes = totalOnTrainMinutes + totalWaitingMinutes,
             onTrainMinutes = totalOnTrainMinutes,
             waitingMinutes = totalWaitingMinutes,

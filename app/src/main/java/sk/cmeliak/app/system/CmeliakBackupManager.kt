@@ -15,6 +15,7 @@ import sk.cmeliak.app.tickets.TicketRepository
 import sk.cmeliak.app.trip.AutoNowBarScheduler
 import sk.cmeliak.app.trip.CommuterTrainStore
 import sk.cmeliak.app.trip.LiveNotificationPrefs
+import sk.cmeliak.app.trip.NowBarAccentMode
 import sk.cmeliak.app.trip.PersonalStatsStore
 import sk.cmeliak.app.trip.SmartDelayPrefs
 import sk.cmeliak.app.ui.FavoriteRoutesStore
@@ -66,6 +67,8 @@ object CmeliakBackupManager {
                 put("smartDelayMinDelayMinutes", SmartDelayPrefs.getMinDelayMinutes(context))
                 put("lockscreenPublic", LiveNotificationPrefs.isLockscreenPublic(context))
                 put("showCarrierLinkInNowBar", LiveNotificationPrefs.isShowCarrierLink(context))
+                put("nowBarAccentMode", LiveNotificationPrefs.getAccentMode(context).id)
+                put("nowBarCmeliakSwatchIndex", LiveNotificationPrefs.getCmeliakSwatchIndex(context))
                 put("showHeaderZsskButton", AppUiStyle.isShowHeaderZsskButton(context))
                 put("showWebShopTab", AppUiStyle.isShowWebShopTab(context))
                 put("showPerLegAlarmButtons", AppUiStyle.isShowPerLegAlarmButtons(context))
@@ -165,6 +168,12 @@ object CmeliakBackupManager {
                 }
                 if (settingsObj.has("showCarrierLinkInNowBar")) {
                     LiveNotificationPrefs.setShowCarrierLink(context, settingsObj.optBoolean("showCarrierLinkInNowBar", true))
+                }
+                settingsObj.optString("nowBarAccentMode").takeIf { it.isNotBlank() }?.let {
+                    LiveNotificationPrefs.setAccentMode(context, NowBarAccentMode.fromId(it))
+                }
+                if (settingsObj.has("nowBarCmeliakSwatchIndex")) {
+                    LiveNotificationPrefs.setCmeliakSwatchIndex(context, settingsObj.optInt("nowBarCmeliakSwatchIndex", 0))
                 }
                 if (settingsObj.has("showHeaderZsskButton")) {
                     AppUiStyle.setShowHeaderZsskButton(context, settingsObj.optBoolean("showHeaderZsskButton", true))

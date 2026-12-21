@@ -84,6 +84,7 @@ import sk.cmeliak.app.geo.RailTrackNetwork
 import sk.cmeliak.app.gtfs.*
 import sk.cmeliak.app.tickets.FrozenStopPoint
 import sk.cmeliak.app.tickets.FrozenTicketRouteSnapshot
+import sk.cmeliak.app.tickets.HistoricTrainJsonParser
 import sk.cmeliak.app.tickets.StoredTicket
 import sk.cmeliak.app.tickets.TicketArchiveSnapshotBuilder
 import sk.cmeliak.app.trip.CalendarAppOption
@@ -492,21 +493,28 @@ object ItineraryBuilder {
         for (ticket in tickets) {
             val frozen = ticket.frozenRoute?.takeIf { it.legs.any { leg -> leg.stops.size >= 2 } }
             if (frozen != null) {
+                val isCustomHistoric = frozen.feedVersion == HistoricTrainJsonParser.CUSTOM_FEED_VERSION
                 val ticketDate = TicketArchiveSnapshotBuilder.ticketTravelDate(ticket)
-                val needsHeal = !ticket.isExpired(nowMs) &&
+                val needsHeal = !isCustomHistoric &&
+                    !ticket.isExpired(nowMs) &&
                     graph != null &&
                     (hasInvalidDomesticBorderFlags(frozen, graph) ||
                         hasStaleSplitTicketLegs(ticket, frozen) ||
                         hasStalePartialValidToArrival(ticket, frozen))
-                val shouldUseFrozenOnly = !needsHeal && (
+                val shouldUseFrozenOnly = isCustomHistoric || (!needsHeal && (
                     ticket.isExpired(nowMs) ||
                         graph == null ||
                         (ticketDate != null && !graph.coversDate(ticketDate)) ||
                         graph.feedVersion.isBlank() ||
                         graph.feedVersion == frozen.feedVersion
-                    )
+                    ))
                 if (shouldUseFrozenOnly) {
-                    allLegModels.addAll(legsFromFrozenSnapshot(frozen, graph))
+                    val effectiveFrozen = if (isCustomHistoric && graph != null) {
+                        HistoricTrainJsonParser.enrichWithGraph(ticket, graph).frozenRoute ?: frozen
+                    } else {
+                        frozen
+                    }
+                    allLegModels.addAll(legsFromFrozenSnapshot(effectiveFrozen, graph))
                 } else {
                     val live = resolveLiveLegsForTicket(ticket, graph, context)
                     if (live.any { it.allStops.size >= 2 }) {
@@ -632,10 +640,13 @@ object ItineraryBuilder {
                     val resolvedSkStop = if (pt.isForeignContinuation && graph != null) {
                         graph.findBestStop(pt.name)?.takeIf(StationNameMatcher::isSlovakStop)
                     } else null
+                    val fallbackCoordStop = if (pt.lat == 0.0 && pt.lon == 0.0 && graph != null) {
+                        resolvedSkStop ?: graph.findBestStop(pt.name)
+                    } else null
                     val fixedForeign = pt.isForeignContinuation && resolvedSkStop == null
                     val fixedBorder = pt.isBorderPoint && isValidFrozenBorderPoint(leg.stops, idx, graph)
-                    val fixedLat = if (pt.lat == 0.0 && resolvedSkStop != null) resolvedSkStop.lat else pt.lat
-                    val fixedLon = if (pt.lon == 0.0 && resolvedSkStop != null) resolvedSkStop.lon else pt.lon
+                    val fixedLat = if (pt.lat == 0.0 && fallbackCoordStop != null) fallbackCoordStop.lat else pt.lat
+                    val fixedLon = if (pt.lon == 0.0 && fallbackCoordStop != null) fallbackCoordStop.lon else pt.lon
                     ItineraryStopPoint(
                         name = pt.name,
                         arrivalTime = pt.arrivalTime,
