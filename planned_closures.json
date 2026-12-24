@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-23T13:35:01.237827+01:00",
+  "generatedAt": "2026-12-24T13:42:56.335838+01:00",
   "sources": [
     {
       "kind": "zsr_weekly_pdf",
@@ -17,7 +17,7 @@
     {
       "kind": "zssk_vyluky",
       "url": "https://www.zssk.sk/vyluky/",
-      "items": "7"
+      "items": "8"
     }
   ],
   "items": [
@@ -168,7 +168,7 @@
         "OS 8343",
         "OS 8344"
       ],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -183,11 +183,6 @@
         "Brodské"
       ],
       "windows": [
-        {
-          "date": "2026-12-22",
-          "startMin": 0,
-          "endMin": 1440
-        },
         {
           "date": "2026-12-23",
           "startMin": 0,
@@ -480,6 +475,11 @@
         },
         {
           "date": "2027-02-19",
+          "startMin": 0,
+          "endMin": 1440
+        },
+        {
+          "date": "2027-02-20",
           "startMin": 0,
           "endMin": 1440
         }
@@ -506,7 +506,7 @@
         "OS 14294",
         "OS 14295"
       ],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -521,11 +521,6 @@
         "Skalica na Slovensku"
       ],
       "windows": [
-        {
-          "date": "2026-12-22",
-          "startMin": 0,
-          "endMin": 1440
-        },
         {
           "date": "2026-12-23",
           "startMin": 0,
@@ -818,6 +813,11 @@
         },
         {
           "date": "2027-02-19",
+          "startMin": 0,
+          "endMin": 1440
+        },
+        {
+          "date": "2027-02-20",
           "startMin": 0,
           "endMin": 1440
         }
@@ -852,94 +852,7 @@
         "OS 2433",
         "OS 2434"
       ],
-      "epochMs": 1798029291402,
-      "link": "https://www.zssk.sk/vyluky/"
-    },
-    {
-      "id": "zssk_vyluky:trencianska-tepla-horne-srnie-st-hr:2026-12-16:1:nad",
-      "carrier": "ZSSK Výluky",
-      "severity": "NAD",
-      "planned": true,
-      "minorTrackWork": false,
-      "text": "Z prevádzkových dôvodov bude na trati Trenčianska Teplá – Vlársky průsmyk zavedená náhradná doprava (NAD). Vlaky, ktoré budú nahradené NAD. Zastávky NAD Dôležité informácie V NAD nie je možné zabezpečiť prepravu bicyklov a prepravu zvierat bez uzatvárateľnej schránky (nevzťahuje sa na psov so špeciálnym výcvikom sprevádzajúcich osoby so zdravotným postihnutím).",
-      "endpoints": [
-        "Trenčianska Teplá",
-        "Horné Srnie št. hr."
-      ],
-      "windows": [
-        {
-          "date": "2026-12-16",
-          "startMin": 1,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-17",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-18",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-19",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-20",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-21",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-22",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-23",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1797375660000,
-      "validUntilMs": 1798066740000,
-      "trains": [
-        "OS 5402",
-        "OS 5403",
-        "OS 5404",
-        "OS 5405",
-        "OS 5406",
-        "OS 5407",
-        "OS 5408",
-        "OS 5409",
-        "OS 5412",
-        "OS 5413",
-        "OS 5416",
-        "OS 5417",
-        "OS 5420",
-        "OS 5421",
-        "OS 5422",
-        "OS 5423",
-        "OS 5424",
-        "OS 5425",
-        "OS 5427",
-        "OS 5430",
-        "OS 5431",
-        "OS 5432",
-        "OS 5433",
-        "OS 5460",
-        "OS 5461",
-        "OS 5462",
-        "OS 5463"
-      ],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -992,7 +905,7 @@
       "validFromMs": 1797807600000,
       "validUntilMs": 1798412400000,
       "trains": [],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
@@ -1045,7 +958,7 @@
       "validFromMs": 1797807600000,
       "validUntilMs": 1798412400000,
       "trains": [],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
@@ -1098,7 +1011,7 @@
       "validFromMs": 1797807600000,
       "validUntilMs": 1798412400000,
       "trains": [],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
@@ -1151,71 +1064,8 @@
       "validFromMs": 1797807600000,
       "validUntilMs": 1798412400000,
       "trains": [],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
-    },
-    {
-      "id": "zssk_vyluky:turzovka-makov:2026-12-21:1:nad",
-      "carrier": "ZSSK Výluky",
-      "severity": "NAD",
-      "planned": true,
-      "minorTrackWork": false,
-      "text": "Z prevádzkových dôvodov bude na trati Turzovka – Makov zavedená počas pracovných dní náhradná doprava (NAD). Vlaky, ktoré budú nahradené NAD (pracovné dni). Zastávky NAD.",
-      "endpoints": [
-        "Turzovka",
-        "Makov"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-21",
-          "startMin": 1,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-22",
-          "startMin": 0,
-          "endMin": 1440
-        },
-        {
-          "date": "2026-12-23",
-          "startMin": 0,
-          "endMin": 1440
-        }
-      ],
-      "validFromMs": 1797807660000,
-      "validUntilMs": 1798066740000,
-      "trains": [
-        "OS 4002",
-        "OS 4003",
-        "OS 4004",
-        "OS 4005",
-        "OS 4006",
-        "OS 4007",
-        "OS 4010",
-        "OS 4013",
-        "OS 4014",
-        "OS 4017",
-        "OS 4030",
-        "OS 4033",
-        "OS 4034",
-        "OS 4037",
-        "OS 4048",
-        "OS 4049",
-        "OS 4058",
-        "OS 4059",
-        "OS 4060",
-        "OS 4061",
-        "OS 4062",
-        "OS 4063",
-        "OS 4064",
-        "OS 4065",
-        "OS 4066",
-        "OS 4067",
-        "OS 4068",
-        "OS 4069"
-      ],
-      "epochMs": 1798029291402,
-      "link": "https://www.zssk.sk/vyluky/"
     },
     {
       "id": "zsr:1020:upor-michalany:2026-12-21:450",
@@ -1243,7 +1093,7 @@
       "validFromMs": 1797834600000,
       "validUntilMs": 1797942600000,
       "trains": [],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
@@ -1267,7 +1117,7 @@
       "validFromMs": 1797836700000,
       "validUntilMs": 1797853800000,
       "trains": [],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
@@ -1291,7 +1141,7 @@
       "validFromMs": 1797922200000,
       "validUntilMs": 1797940200000,
       "trains": [],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
@@ -1315,16 +1165,16 @@
       "validFromMs": 1797923400000,
       "validUntilMs": 1797940500000,
       "trains": [],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
-      "id": "zssk_vyluky:vychodna-strba:2026-12-23:495:info",
-      "carrier": "ZSSK Výluky",
+      "id": "zsr:30001:vychodna-strba:2026-12-23:495",
+      "carrier": "ŽSR Plán výluk",
       "severity": "INFO",
       "planned": true,
-      "minorTrackWork": false,
-      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Važec v čase od 08:15 do 13:00 nastupovať a vystupovať do/z vlakov v smere do Štrby na opačnej strane, vľavo v smere jazdy vlaku.",
+      "minorTrackWork": true,
+      "text": "Práce na trati bez NAD. Údržba. EE.",
       "endpoints": [
         "Východná",
         "Štrba"
@@ -1338,38 +1188,9 @@
       ],
       "validFromMs": 1798010100000,
       "validUntilMs": 1798027200000,
-      "trains": [
-        "OS 7845",
-        "OS 7847"
-      ],
-      "epochMs": 1798029291402,
-      "link": "https://www.zssk.sk/vyluky/"
-    },
-    {
-      "id": "zssk_vyluky:povazska-bystrica-puchov:2026-12-23:780:info",
-      "carrier": "ZSSK Výluky",
-      "severity": "INFO",
-      "planned": true,
-      "minorTrackWork": false,
-      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Nosice v čase od 13:00 do 13:40 nastupovať a vystupovať do/z vlakov v smere do Púchova na opačnej strane, vľavo v smere jazdy vlaku.",
-      "endpoints": [
-        "Považská Bystrica",
-        "Púchov"
-      ],
-      "windows": [
-        {
-          "date": "2026-12-23",
-          "startMin": 780,
-          "endMin": 820
-        }
-      ],
-      "validFromMs": 1798027200000,
-      "validUntilMs": 1798029600000,
-      "trains": [
-        "OS 3318"
-      ],
-      "epochMs": 1798029291402,
-      "link": "https://www.zssk.sk/vyluky/"
+      "trains": [],
+      "epochMs": 1798116168342,
+      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/b9b2b6b0-2f16-4ac9-bd9c-9f379361a6b8:abea86840fcc13fb9dc83a7c6dec5095a9d9c236/povolen%C3%A9%2052.pdf"
     },
     {
       "id": "zsr:240:kosice:2026-12-28:0",
@@ -1421,7 +1242,7 @@
       "validFromMs": 1798412400000,
       "validUntilMs": 1799017200000,
       "trains": [],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/8b843fbe-84e5-4f0c-bc7a-76a769c338f2:7c5a21029b47b0b2f28e6afce8780df4a6e5faac/povolen%C3%A9%2053.pdf"
     },
     {
@@ -1474,7 +1295,7 @@
       "validFromMs": 1798412400000,
       "validUntilMs": 1799017200000,
       "trains": [],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/8b843fbe-84e5-4f0c-bc7a-76a769c338f2:7c5a21029b47b0b2f28e6afce8780df4a6e5faac/povolen%C3%A9%2053.pdf"
     },
     {
@@ -1527,7 +1348,7 @@
       "validFromMs": 1798412400000,
       "validUntilMs": 1799017200000,
       "trains": [],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/8b843fbe-84e5-4f0c-bc7a-76a769c338f2:7c5a21029b47b0b2f28e6afce8780df4a6e5faac/povolen%C3%A9%2053.pdf"
     },
     {
@@ -1580,16 +1401,16 @@
       "validFromMs": 1798412400000,
       "validUntilMs": 1799017200000,
       "trains": [],
-      "epochMs": 1798029291402,
+      "epochMs": 1798116168342,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/8b843fbe-84e5-4f0c-bc7a-76a769c338f2:7c5a21029b47b0b2f28e6afce8780df4a6e5faac/povolen%C3%A9%2053.pdf"
     },
     {
-      "id": "zsr:30002:strba-vychodna:2026-12-28:495",
-      "carrier": "ŽSR Plán výluk",
+      "id": "zssk_vyluky:strba-vychodna:2026-12-28:495:info",
+      "carrier": "ZSSK Výluky",
       "severity": "INFO",
       "planned": true,
-      "minorTrackWork": true,
-      "text": "Práce na trati bez NAD. Údržba. EE na ÚTV.",
+      "minorTrackWork": false,
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Važec v čase od 08:15 do 13:15 nastupovať a vystupovať do/z vlakov v smere do Východnej na opačnej strane, vľavo v smere jazdy vlaku.",
       "endpoints": [
         "Štrba",
         "Východná"
@@ -1603,9 +1424,116 @@
       ],
       "validFromMs": 1798442100000,
       "validUntilMs": 1798460100000,
-      "trains": [],
-      "epochMs": 1798029291402,
-      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/8b843fbe-84e5-4f0c-bc7a-76a769c338f2:7c5a21029b47b0b2f28e6afce8780df4a6e5faac/povolen%C3%A9%2053.pdf"
+      "trains": [
+        "OS 7844",
+        "OS 7846"
+      ],
+      "epochMs": 1798116168342,
+      "link": "https://www.zssk.sk/vyluky/"
+    },
+    {
+      "id": "zssk_vyluky:puchov-povazska-bystrica:2026-12-29:485:info",
+      "carrier": "ZSSK Výluky",
+      "severity": "INFO",
+      "planned": true,
+      "minorTrackWork": false,
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Nosice v čase od 08:05 do 08:45 nastupovať a vystupovať do/z vlakov v smere do Považskej Bystrice na opačnej strane, vľavo v smere jazdy vlaku.",
+      "endpoints": [
+        "Púchov",
+        "Považská Bystrica"
+      ],
+      "windows": [
+        {
+          "date": "2026-12-29",
+          "startMin": 485,
+          "endMin": 525
+        }
+      ],
+      "validFromMs": 1798527900000,
+      "validUntilMs": 1798530300000,
+      "trains": [
+        "OS 3309"
+      ],
+      "epochMs": 1798116168342,
+      "link": "https://www.zssk.sk/vyluky/"
+    },
+    {
+      "id": "zssk_vyluky:povazska-bystrica-puchov:2026-12-31:780:info",
+      "carrier": "ZSSK Výluky",
+      "severity": "INFO",
+      "planned": true,
+      "minorTrackWork": false,
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Nosice v čase od 13:00 do 13:40 nastupovať a vystupovať do/z vlakov v smere do Púchova na opačnej strane, vľavo v smere jazdy vlaku.",
+      "endpoints": [
+        "Považská Bystrica",
+        "Púchov"
+      ],
+      "windows": [
+        {
+          "date": "2026-12-31",
+          "startMin": 780,
+          "endMin": 820
+        }
+      ],
+      "validFromMs": 1798718400000,
+      "validUntilMs": 1798720800000,
+      "trains": [
+        "OS 3318"
+      ],
+      "epochMs": 1798116168342,
+      "link": "https://www.zssk.sk/vyluky/"
+    },
+    {
+      "id": "zssk_vyluky:puchov-povazska-bystrica:2027-01-05:485:info",
+      "carrier": "ZSSK Výluky",
+      "severity": "INFO",
+      "planned": true,
+      "minorTrackWork": false,
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Nosice v čase od 08:05 do 08:45 nastupovať a vystupovať do/z vlakov v smere do Považskej Bystrice na opačnej strane, vľavo v smere jazdy vlaku.",
+      "endpoints": [
+        "Púchov",
+        "Považská Bystrica"
+      ],
+      "windows": [
+        {
+          "date": "2027-01-05",
+          "startMin": 485,
+          "endMin": 525
+        }
+      ],
+      "validFromMs": 1799132700000,
+      "validUntilMs": 1799135100000,
+      "trains": [
+        "OS 3309"
+      ],
+      "epochMs": 1798116168342,
+      "link": "https://www.zssk.sk/vyluky/"
+    },
+    {
+      "id": "zssk_vyluky:povazska-bystrica-puchov:2027-01-07:780:info",
+      "carrier": "ZSSK Výluky",
+      "severity": "INFO",
+      "planned": true,
+      "minorTrackWork": false,
+      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Nosice v čase od 13:00 do 13:40 nastupovať a vystupovať do/z vlakov v smere do Púchova na opačnej strane, vľavo v smere jazdy vlaku.",
+      "endpoints": [
+        "Považská Bystrica",
+        "Púchov"
+      ],
+      "windows": [
+        {
+          "date": "2027-01-07",
+          "startMin": 780,
+          "endMin": 820
+        }
+      ],
+      "validFromMs": 1799323200000,
+      "validUntilMs": 1799325600000,
+      "trains": [
+        "OS 3318"
+      ],
+      "epochMs": 1798116168342,
+      "link": "https://www.zssk.sk/vyluky/"
     }
   ]
 }
