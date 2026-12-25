@@ -1,0 +1,13 @@
+{
+  "format": "cmeliak-historic-catalog-index",
+  "schemaVersion": 1,
+  "catalogs": [
+    {
+      "id": "sk-2026",
+      "title": "Slovensko 2026 (ŽSR / ŽMSR)",
+      "country": "SK",
+      "year": 2026,
+      "path": "historic_timetable/sk_historic_2026.json"
+    }
+  ]
+}

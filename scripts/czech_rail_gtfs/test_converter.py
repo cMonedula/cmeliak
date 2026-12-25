@@ -320,6 +320,134 @@ class CzechRailConverterTests(unittest.TestCase):
         # Broumov must not revert to okres Tachov (near Mariánské Lázně)
         self.assertGreater(seed["by_name"]["broumov"][1], 15.0)
         self.assertGreater(seed["by_uic"]["5453610"][1], 15.0)
+        # Newly seeded OSM coordinates for Czech historic / seasonal stops
+        for uic in (
+            "5455376", "5455386", "5455396", "5455406", "5458020",
+            "5478083", "5436496", "5434346", "5434316", "5436506",
+        ):
+            self.assertIn(uic, seed["by_uic"], f"Missing seeded UIC {uic}")
+            lat, lon = seed["by_uic"][uic]
+            self.assertGreater(lat, 48.5)
+            self.assertGreater(lon, 13.5)
+
+    def test_historic_cz_classification_and_kzc_s34_exclusion(self) -> None:
+        def make_train(ru: str, name: str, stops: list[str]) -> conv.ParsedTrain:
+            pts = [conv.StopPoint(f"540000{i}", nm, 36000 + i * 600, 36000 + i * 600) for i, nm in enumerate(stops)]
+            return conv.ParsedTrain(
+                pa_key=f"0054|test|{ru}",
+                creation_ts="2026-12-01T10:00:00",
+                ru_code=ru,
+                category="Os",
+                train_number="1234",
+                train_name=name,
+                stops=pts,
+                active_dates={dt.date(2026, 12, 13)},
+            )
+
+        # Historic Czech operators -> True
+        for ru in ("3207", "3265", "3407", "5258", "3366", "3644", "5135", "3825", "3807", "3924", "3642"):
+            self.assertTrue(conv.is_historic_cz_train(make_train(ru, "", ["Tanvald", "Harrachov"])), f"RU {ru}")
+
+        # KŽC nostalgic / excursion rides -> True
+        self.assertTrue(conv.is_historic_cz_train(make_train("3332", "Pražský motoráček", ["Praha hl.n.", "Praha-Zličín"])))
+        self.assertTrue(conv.is_historic_cz_train(make_train("3332", "Kokořínský rychlík", ["Praha-Čakovice", "Neratovice", "Mělník"])))
+
+        # KŽC regular PID S34 -> False (stays in regular CZ GTFS)
+        s34_full = make_train(
+            "3332",
+            "",
+            ["Praha Masarykovo nádraží", "Praha-Vysočany", "Praha-Satalice", "Praha-Kbely", "Praha-Čakovice"],
+        )
+        s34_short = make_train("3332", "", ["Praha-Vysočany", "Praha-Čakovice"])
+        s34_diverted = make_train("3332", "", ["Praha hl.n.", "Praha-Vysočany", "Praha-Rajská zahrada", "Praha-Satalice", "Praha-Kbely", "Praha-Čakovice"])
+        s34_named = make_train("3332", "S34", ["Praha Masarykovo nádraží", "Praha-Čakovice"])
+        self.assertTrue(conv.is_kzc_pid_s34(s34_full))
+        self.assertFalse(conv.is_historic_cz_train(s34_full))
+        self.assertTrue(conv.is_kzc_pid_s34(s34_short))
+        self.assertFalse(conv.is_historic_cz_train(s34_short))
+        self.assertTrue(conv.is_kzc_pid_s34(s34_diverted))
+        self.assertFalse(conv.is_historic_cz_train(s34_diverted))
+        self.assertTrue(conv.is_kzc_pid_s34(s34_named))
+        self.assertFalse(conv.is_historic_cz_train(s34_named))
+
+        # Regular commercial operators -> False
+        for ru in ("1154", "3189", "3252", "3559", "3736", "3246", "3616", "3949"):
+            self.assertFalse(conv.is_historic_cz_train(make_train(ru, "", ["Praha hl.n.", "Brno hl.n."])), f"RU {ru}")
+
+    def test_main_splits_regular_and_historic_cz_gtfs(self) -> None:
+        cd_xml = _make_pa_xml(core="--KADR100001", ru="1154", ctt="50", otn="220", train_name="Valašský expres")
+        s34_xml = _make_pa_xml(
+            core="--KADR100002",
+            ru="3332",
+            ctt="84",
+            traffic_type="11",
+            otn="12700",
+            train_name="",
+            locs=[
+                ("CZ", "54001", "Praha Masarykovo nádraží", ["0001"], [("ALD", "08:00:00", 0)]),
+                ("CZ", "54002", "Praha-Vysočany", ["0001"], [("ALA", "08:08:00", 0), ("ALD", "08:09:00", 0)]),
+                ("CZ", "54003", "Praha-Čakovice", ["0001"], [("ALA", "08:22:00", 0)]),
+            ],
+        )
+        kzc_hist_xml = _make_pa_xml(
+            core="--KADR100003",
+            ru="3332",
+            ctt="84",
+            traffic_type="11",
+            otn="19701",
+            train_name="Pražský motoráček",
+            locs=[
+                ("CZ", "54500", "Praha hl. n.", ["0001"], [("ALD", "09:00:00", 0)]),
+                ("CZ", "54599", "Praha-Zličín", ["0001"], [("ALA", "09:30:00", 0)]),
+            ],
+        )
+        zubacka_xml = _make_pa_xml(
+            core="--KADR100004",
+            ru="3207",
+            ctt="84",
+            traffic_type="11",
+            otn="16201",
+            train_name="Zubačka",
+            locs=[
+                ("CZ", "54701", "Tanvald", ["0001"], [("ALD", "10:00:00", 0)]),
+                ("CZ", "54702", "Harrachov", ["0001"], [("ALA", "10:25:00", 0)]),
+            ],
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            local_zip = td_path / "JR2027.ZIP"
+            with zipfile.ZipFile(local_zip, "w") as zf:
+                zf.writestr("PA_0054_--KADR100001_00_2027.xml", cd_xml)
+                zf.writestr("PA_0054_--KADR100002_00_2027.xml", s34_xml)
+                zf.writestr("PA_0054_--KADR100003_00_2027.xml", kzc_hist_xml)
+                zf.writestr("PA_0054_--KADR100004_00_2027.xml", zubacka_xml)
+
+            reg_zip = td_path / "cz_regular.zip"
+            hist_zip = td_path / "cz_historic.zip"
+            meta_json = td_path / "meta.json"
+            rc = conv.main([
+                "--local-zip", str(local_zip),
+                "--year", "2027",
+                "--exclude-historic",
+                "--output", str(reg_zip),
+                "--historic-output", str(hist_zip),
+                "--meta-output", str(meta_json),
+            ])
+            self.assertEqual(rc, 0)
+
+            with zipfile.ZipFile(reg_zip) as zf:
+                reg_routes = [r["route_short_name"] for r in csv.DictReader(io.TextIOWrapper(zf.open("routes.txt"), "utf-8"))]
+            with zipfile.ZipFile(hist_zip) as zf:
+                hist_routes = [r["route_short_name"] for r in csv.DictReader(io.TextIOWrapper(zf.open("routes.txt"), "utf-8"))]
+
+            self.assertEqual(sorted(reg_routes), ["EC 220", "Os 12700"])
+            self.assertEqual(sorted(hist_routes), ["Os 16201", "Os 19701"])
+
+            meta = json.loads(meta_json.read_text("utf-8"))
+            self.assertEqual(meta["tripsCount"], 2)
+            self.assertEqual(meta["historicTripsExtracted"], 2)
+            self.assertEqual(meta["historic"]["tripsCount"], 2)
 
 
 if __name__ == "__main__":

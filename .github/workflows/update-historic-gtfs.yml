@@ -1,0 +1,92 @@
+name: Update Historic Rail GTFS
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'historic_timetable/**'
+      - 'scripts/historic_rail_gtfs/**'
+  schedule:
+    # Twice weekly refresh (Wednesday & Sunday 05:00 UTC, 30 min after CZ GTFS refresh)
+    - cron: '0 5 * * 0,3'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-historic-gtfs:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run historic builder unit tests
+        run: python -m unittest scripts/historic_rail_gtfs/test_historic_builder.py -v
+
+      - name: Download extracted Czech historic GTFS if available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download cz-rail-gtfs-data -p cz_historic_gtfs.zip -D /tmp || echo "No cz_historic_gtfs.zip asset yet; building SK catalog only."
+
+      - name: Build combined Historic Rail GTFS
+        run: |
+          ARGS="--catalog-dir historic_timetable --sk-gtfs-zip app/src/main/assets/gtfs.zip --output /tmp/historic_rail_gtfs.zip --events-output /tmp/historic_events.json --meta-output /tmp/historic_rail_gtfs_meta.json"
+          if [ -f /tmp/cz_historic_gtfs.zip ]; then
+            ARGS="$ARGS --cz-historic-zip /tmp/cz_historic_gtfs.zip"
+          fi
+          python scripts/historic_rail_gtfs/build_historic_gtfs.py $ARGS
+
+      - name: Validate generated historic GTFS archive
+        run: |
+          python - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+
+          meta = json.loads(Path('/tmp/historic_rail_gtfs_meta.json').read_text('utf-8'))
+          print(json.dumps(meta, indent=2, ensure_ascii=False))
+          assert meta['skCatalogEventsCount'] >= 1, "Expected at least one SK catalog event"
+
+          events = json.loads(Path('/tmp/historic_events.json').read_text('utf-8'))
+          assert events['format'] == 'cmeliak-historic-events'
+          assert len(events['events']) == meta['skCatalogEventsCount']
+
+          zip_path = Path('/tmp/historic_rail_gtfs.zip')
+          assert zip_path.stat().st_size < 15 * 1024 * 1024, "Historic GTFS ZIP unexpectedly large"
+          with zipfile.ZipFile(zip_path) as zf:
+              names = set(zf.namelist())
+              required = {
+                  'agency.txt',
+                  'stops.txt',
+                  'routes.txt',
+                  'trips.txt',
+                  'stop_times.txt',
+                  'calendar.txt',
+                  'calendar_dates.txt',
+                  'feed_info.txt',
+                  'historic_events.json',
+              }
+              missing = required - names
+              assert not missing, f"Missing required files in historic_rail_gtfs.zip: {sorted(missing)}"
+          PY
+
+      - name: Publish rolling release historic-rail-gtfs-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ASSETS="/tmp/historic_rail_gtfs.zip /tmp/historic_events.json /tmp/historic_rail_gtfs_meta.json"
+          if gh release view historic-rail-gtfs-data >/dev/null 2>&1; then
+            gh release upload historic-rail-gtfs-data $ASSETS --clobber
+          else
+            gh release create historic-rail-gtfs-data $ASSETS \
+              --title "Historic Rail GTFS (SK + CZ)" \
+              --notes "Combined historic and nostalgic railway timetable built from curated Slovak catalog JSONs and extracted Czech historic CIS JŘ operators (excluding regular PID S34)." \
+              --prerelease=false
+          fi

@@ -1,0 +1,2368 @@
+{
+  "format": "cmeliak-historic-catalog",
+  "schemaVersion": 1,
+  "country": "SK",
+  "year": 2026,
+  "source": "Železnica 2026 – Výstavy historických železničných vozidiel a jazdy nostalgických vlakov na Slovensku (ŽSR / Železničné múzeum SR)",
+  "updatedAt": "2026-12-25",
+  "entries": [
+    {
+      "id": "sk-2026-kometa-letne-jazdy",
+      "title": "Letné jazdy historickou električkou EMU 26.001 Kométa",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-07-04",
+        "2026-07-11",
+        "2026-07-18",
+        "2026-07-25",
+        "2026-08-01",
+        "2026-08-08",
+        "2026-08-15",
+        "2026-08-22",
+        "2026-08-29"
+      ],
+      "route": [
+        "Poprad-Tatry",
+        "Starý Smokovec",
+        "Tatranská Lomnica"
+      ],
+      "roundTrip": true,
+      "rollingStock": "EMU 26.001 Kométa",
+      "traction": "electric",
+      "organizer": "Tatranská elektrická železnica",
+      "url": "https://www.tatranskaelektricka.sk",
+      "phone": "",
+      "note": "Pravidelné sobotné letné jazdy historickou električkou.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-trojca-letne-jazdy",
+      "title": "Letné jazdy historickou električkou EMU 89.009 Trojča",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-07-05",
+        "2026-07-12",
+        "2026-07-19",
+        "2026-07-26",
+        "2026-08-02",
+        "2026-08-09",
+        "2026-08-16",
+        "2026-08-23",
+        "2026-08-30"
+      ],
+      "route": [
+        "Poprad-Tatry",
+        "Štrbské Pleso"
+      ],
+      "roundTrip": true,
+      "rollingStock": "EMU 89.009 Trojča",
+      "traction": "electric",
+      "organizer": "Tatranská elektrická železnica",
+      "url": "https://www.tatranskaelektricka.sk",
+      "phone": "",
+      "note": "Pravidelné nedeľné letné jazdy historickou električkou.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-zubacka-tisovec-zbojska",
+      "title": "Letné jazdy s ozubnicovým parným rušňom TIVc 4296 Zubačka",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-27",
+        "2026-06-28",
+        "2026-07-18",
+        "2026-07-19",
+        "2026-07-26",
+        "2026-08-08",
+        "2026-08-09",
+        "2026-08-29",
+        "2026-08-30"
+      ],
+      "route": [
+        "Tisovec",
+        "Zbojská"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň TIVc 4296 Zubačka",
+      "traction": "steam",
+      "organizer": "OZ Zubačka Tisovec",
+      "url": "https://www.zubacka.sk",
+      "phone": "0905 287 583",
+      "note": "Ozubnicová parná trať Tisovec – Zbojská.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-dod-depo-topolcany",
+      "title": "Dni otvorených dverí v rušňovom depe Topoľčany",
+      "kind": "event",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-16",
+        "2026-06-20",
+        "2026-07-18",
+        "2026-08-15"
+      ],
+      "route": [
+        "Topoľčany"
+      ],
+      "roundTrip": false,
+      "rollingStock": "",
+      "traction": "mixed",
+      "organizer": "Klub Modrý Horizont",
+      "url": "https://www.klubmodryhorizont.sk",
+      "phone": "0910 235 324",
+      "note": "Opakovaný deň otvorených dverí v rušňovom depe Topoľčany.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-04-18-prvy-parny-den",
+      "title": "Prvý parný deň – otvorenie sezóny v Železničnom múzeu Bratislava východ",
+      "kind": "event",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-04-18"
+      ],
+      "route": [
+        "Bratislava východ"
+      ],
+      "roundTrip": false,
+      "rollingStock": "parné a motorové vlaky v Bratislave a okolí",
+      "traction": "mixed",
+      "organizer": "Železničné múzeum SR",
+      "url": "https://www.zeleznicnemuzeum.sk",
+      "phone": "02 2029 7296",
+      "note": "Výstava koľajových vozidiel a sprievodný program.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-04-23-vylet-do-bardejova",
+      "title": "Výlet do Bardejova a okolia",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-04-23",
+        "2026-04-24",
+        "2026-04-25",
+        "2026-04-26"
+      ],
+      "route": [
+        "Prievidza",
+        "Horná Štubňa",
+        "Vrútky",
+        "Kysak",
+        "Prešov",
+        "Bardejov"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0625 Orchestrión",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-04-25-jazda-do-pivovaru-urpiner",
+      "title": "Jazda do pivovaru Urpiner",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-04-25"
+      ],
+      "route": [
+        "Bratislava hl.st.",
+        "Žilina",
+        "Vrútky",
+        "Banská Bystrica",
+        "Zvolen os.st.",
+        "Vrútky",
+        "Žilina",
+        "Bratislava hl.st."
+      ],
+      "roundTrip": false,
+      "rollingStock": "motorové rušne T 478.1201 Cecaňa a T 478.4071 Okuliarnik",
+      "traction": "diesel",
+      "organizer": "Albatros klub",
+      "url": "https://www.albatrosklub.sk",
+      "phone": "0907 244 150",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-01-topolcianky-dod-zrebcin",
+      "title": "Topoľčianky, Deň otvorených dverí v Národnom žrebčíne",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-01"
+      ],
+      "route": [
+        "Bratislava hl.st.",
+        "Zlaté Moravce",
+        "Topoľčianky"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 262.007 Dvašesťdvojka",
+      "traction": "diesel",
+      "organizer": "KPHŽD",
+      "url": "https://www.facebook.com/kphzd",
+      "phone": "0903 421 059",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-01-s-parou-na-chz",
+      "title": "S parou na Čiernohronskú železnicu",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-01"
+      ],
+      "route": [
+        "Zvolen os.st.",
+        "Banská Bystrica",
+        "Hronec"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 486.007 Zelený Anton",
+      "traction": "steam",
+      "organizer": "KHT Zvolen",
+      "url": "https://www.kht.sk",
+      "phone": "0907 145 080",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-02-jazda-na-korytko",
+      "title": "Jazda na Korýtko",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-02"
+      ],
+      "route": [
+        "Vrútky",
+        "Ružomberok"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové vozne M 131.1546 Hurvínek a 811.016 Beátka",
+      "traction": "diesel",
+      "organizer": "KŽM Vrútky",
+      "url": "https://www.kzmvrutky.eu",
+      "phone": "0902 174 621",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-02-plavecky-hrad",
+      "title": "Výlet na Plavecký hrad",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-02"
+      ],
+      "route": [
+        "Bratislava-Rača",
+        "Bratislava hl.st.",
+        "Zohor",
+        "Plavecké Podhradie"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 555.3008 Mazutka",
+      "traction": "steam",
+      "organizer": "KPHŽD",
+      "url": "https://www.facebook.com/kphzd",
+      "phone": "0903 421 059",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-16-pantografom-na-liptov",
+      "title": "Pantografom na Liptov za lesnou železničkou",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-16"
+      ],
+      "route": [
+        "Košice",
+        "Liptovský Hrádok"
+      ],
+      "roundTrip": true,
+      "rollingStock": "elektrická jednotka EM 488.043/044 Pantograf",
+      "traction": "electric",
+      "organizer": "Detská železnica Košice",
+      "url": "https://www.detskazeleznica.sk",
+      "phone": "0917 618 841",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-16-jazda-do-harmanca",
+      "title": "Jazda do Harmanca",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-16"
+      ],
+      "route": [
+        "Vrútky",
+        "Harmanec jaskyňa"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové vozne M 131.1546 Hurvínek a 811.016 Beátka",
+      "traction": "diesel",
+      "organizer": "KŽM Vrútky",
+      "url": "https://www.kzmvrutky.eu",
+      "phone": "0902 174 621",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-23-noc-muzei-bratislava",
+      "title": "Noc múzeí a galérií",
+      "kind": "event",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-23"
+      ],
+      "route": [
+        "Bratislava východ"
+      ],
+      "roundTrip": false,
+      "rollingStock": "parné a motorové vlaky v Bratislave a okolí",
+      "traction": "mixed",
+      "organizer": "Železničné múzeum SR",
+      "url": "https://www.zeleznicnemuzeum.sk",
+      "phone": "02 2029 7296",
+      "note": "Sprievodný program.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-23-noc-muzei-zvolen",
+      "title": "Noc múzeí 2026",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-23"
+      ],
+      "route": [
+        "Zvolen os.st.",
+        "Banská Bystrica"
+      ],
+      "roundTrip": true,
+      "rollingStock": "elektrický rušeň S 458.007 Žehlička",
+      "traction": "electric",
+      "organizer": "KHT Zvolen",
+      "url": "https://www.kht.sk",
+      "phone": "0907 145 080",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-23-rusnoparada-2026",
+      "title": "Rušňoparáda 2026",
+      "kind": "event",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-23",
+        "2026-05-24"
+      ],
+      "route": [
+        "Košice"
+      ],
+      "roundTrip": false,
+      "rollingStock": "mimoriadne vlaky v okolí Košíc",
+      "traction": "mixed",
+      "organizer": "ZSSK",
+      "url": "https://www.zssk.sk/rusnoparada",
+      "phone": "18 188",
+      "note": "Výstava koľajových vozidiel a sprievodný program.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-30-zeleznica-pre-deti",
+      "title": "Železnica pre deti 2026",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-30"
+      ],
+      "route": [
+        "Vrútky",
+        "Kremnica"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 486.007 Zelený Anton, motorový rušeň 750.182 Hybrid",
+      "traction": "mixed",
+      "organizer": "Výhrevňa Vrútky",
+      "url": "https://www.vyhrevna-vrutky.sk",
+      "phone": "0948 031 888",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-30-mdd-cierny-balog",
+      "title": "MDD jazda na Čierny Balog",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-30"
+      ],
+      "route": [
+        "Prievidza",
+        "Diviaky",
+        "Banská Bystrica",
+        "Hronec"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0625 Orchestrión",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-30-den-deti-elektricky",
+      "title": "Deň detí s historickými električkami",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-30"
+      ],
+      "route": [
+        "Poprad-Tatry",
+        "Starý Smokovec"
+      ],
+      "roundTrip": true,
+      "rollingStock": "električky EMU 26.001 Kométa a EMU 89.009 Trojča",
+      "traction": "electric",
+      "organizer": "Tatranská elektrická železnica",
+      "url": "https://www.tatranskaelektricka.sk",
+      "phone": "",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-30-mdd-expres-martin",
+      "title": "MDD expres",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-30"
+      ],
+      "route": [
+        "Vrútky",
+        "Martin"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové vozne M 131.1546 Hurvínek a 811.016 Beátka",
+      "traction": "diesel",
+      "organizer": "KŽM Vrútky",
+      "url": "https://www.kzmvrutky.eu",
+      "phone": "0902 174 621",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-05-31-otvorenie-letnej-sezony-tez",
+      "title": "Otvorenie letnej sezóny",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-05-31"
+      ],
+      "route": [
+        "Poprad-Tatry",
+        "Starý Smokovec",
+        "Tatranská Lomnica"
+      ],
+      "roundTrip": true,
+      "rollingStock": "električky EMU 26.001 Kométa a EMU 89.009 Trojča",
+      "traction": "electric",
+      "organizer": "Tatranská elektrická železnica",
+      "url": "https://www.tatranskaelektricka.sk",
+      "phone": "",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-06-05-reprezentacna-jazda-albatros",
+      "title": "Reprezentačná jazda po oprave",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-05"
+      ],
+      "route": [
+        "Bratislava hl.st.",
+        "Leopoldov",
+        "Galanta",
+        "Bratislava hl.st."
+      ],
+      "roundTrip": false,
+      "rollingStock": "parný rušeň 498.104 Albatros a motorový rušeň T 478.1201 Cecaňa",
+      "traction": "mixed",
+      "organizer": "Albatros klub",
+      "url": "https://www.albatrosklub.sk",
+      "phone": "0907 244 150",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-06-06-den-deti-tesedikovo",
+      "title": "Deň detí s dymom a parou",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-06"
+      ],
+      "route": [
+        "Tešedíkovo",
+        "Šaľa",
+        "Galanta"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 424.247 Vitéz",
+      "traction": "steam",
+      "organizer": "Csángó PT",
+      "url": "",
+      "phone": "0948 598 867",
+      "note": "Facebook: Csángó PT.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-06-06-mdd-jazda-albatrosklubu",
+      "title": "MDD jazda Albatrosklubu",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-06"
+      ],
+      "route": [
+        "Bratislava hl.st.",
+        "Dunajská Streda",
+        "Komárno",
+        "Nové Zámky",
+        "Bratislava hl.st."
+      ],
+      "roundTrip": false,
+      "rollingStock": "parný rušeň 498.104 Albatros a motorový rušeň T 478.1201 Cecaňa",
+      "traction": "mixed",
+      "organizer": "Albatros klub",
+      "url": "https://www.albatrosklub.sk",
+      "phone": "0907 244 150",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-06-13-cyklojazda-trstena",
+      "title": "Cyklojazda",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-13"
+      ],
+      "route": [
+        "Žilina",
+        "Vrútky",
+        "Trstená"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové vozne M 131.1546 Hurvínek a 811.016 Beátka",
+      "traction": "diesel",
+      "organizer": "KŽM Vrútky",
+      "url": "https://www.kzmvrutky.eu",
+      "phone": "0902 174 621",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-06-13-rendez-2026",
+      "title": "Rendez 2026",
+      "kind": "event",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-13",
+        "2026-06-14"
+      ],
+      "route": [
+        "Bratislava východ"
+      ],
+      "roundTrip": false,
+      "rollingStock": "parné, motorové a elektrické vlaky v Bratislave a okolí",
+      "traction": "mixed",
+      "organizer": "Železničné múzeum SR",
+      "url": "https://www.zeleznicnemuzeum.sk",
+      "phone": "02 2029 7296",
+      "note": "Výstava železničných vozidiel so zahraničnou účasťou, vozenie na stanovišti rušňa a sprievodný program.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-06-18-uvedenie-e499-2024",
+      "title": "Uvedenie rušňa E 499.2024 do historickej prevádzky",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-18"
+      ],
+      "route": [
+        "Liptovský Mikuláš",
+        "Spišská Nová Ves"
+      ],
+      "roundTrip": true,
+      "rollingStock": "elektrický rušeň E 499.2024 Banán",
+      "traction": "electric",
+      "organizer": "Klub Tatran",
+      "url": "https://www.klubtatran.sk",
+      "phone": "0911 362 001",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-06-20-retrovlak-myjavsky-jarmok",
+      "title": "Retrovlakom na Myjavský jarmok",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-20"
+      ],
+      "route": [
+        "Bratislava hl.st.",
+        "Trnava",
+        "Myjava",
+        "Vrbovce"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 286.018 Túlavá",
+      "traction": "diesel",
+      "organizer": "Retrovlaky.sk",
+      "url": "https://www.retrovlaky.sk",
+      "phone": "0944 212 323",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-06-20-zahradna-zeleznica-vracov",
+      "title": "Výlet na záhradnú železnicu Vracov",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-20"
+      ],
+      "route": [
+        "Trenčianska Teplá",
+        "Nové Mesto n.Váhom",
+        "Vracov"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0160 Orchestrión",
+      "traction": "diesel",
+      "organizer": "SPDZ",
+      "url": "https://www.spdz.estranky.sk",
+      "phone": "0907 162 963",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-06-20-pantografom-do-krynice",
+      "title": "Pantografom za hranice do Krynice",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-20"
+      ],
+      "route": [
+        "Košice",
+        "Prešov",
+        "Krynica-Zdrój"
+      ],
+      "roundTrip": true,
+      "rollingStock": "elektrická jednotka EM 488.043/044 Pantograf",
+      "traction": "electric",
+      "organizer": "Detská železnica Košice",
+      "url": "https://www.detskazeleznica.sk",
+      "phone": "0917 618 841",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-06-20-pravniansky-jarmok",
+      "title": "Pravniansky jarmok",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-20"
+      ],
+      "route": [
+        "Prievidza",
+        "Nitrianske Pravno"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0625 Orchestrión",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-06-25-hornonitrianske-modelarske-dni",
+      "title": "Hornonitrianske modelárske dni",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-25"
+      ],
+      "route": [
+        "Prievidza",
+        "Horná Štubňa"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0625 Orchestrión",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-06-27-hurvinkom-orava-kysuce",
+      "title": "Hurvínkom za pokladmi Oravy a Kysúc",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-06-27",
+        "2026-06-28"
+      ],
+      "route": [
+        "Vrútky",
+        "Kraľovany",
+        "Trstená"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové vozne M 131.1443 a M 131.1546 Hurvínky",
+      "traction": "diesel",
+      "organizer": "KŽM Vrútky",
+      "url": "https://www.kzmvrutky.eu",
+      "phone": "0902 174 621",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-07-02-cecanou-do-zlatych-hor",
+      "title": "Cecaňou do Zlatých Hor",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-07-02",
+        "2026-07-03",
+        "2026-07-04",
+        "2026-07-05"
+      ],
+      "route": [
+        "Bratislava hl.st.",
+        "Myjava",
+        "Brno hl.n.",
+        "Jeseník",
+        "Zlaté Hory",
+        "Olomouc hl.n.",
+        "Myjava",
+        "Bratislava hl.st."
+      ],
+      "roundTrip": false,
+      "rollingStock": "motorové rušne T 478.1201 Cecaňa a T 478.4071 Okuliarnik",
+      "traction": "diesel",
+      "organizer": "Albatros klub",
+      "url": "https://www.albatrosklub.sk",
+      "phone": "0907 244 150",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-07-04-70-rokov-elektrickej-prevadzky",
+      "title": "70 rokov elektrickej prevádzky na trati Žilina – Spišská Nová Ves",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-07-04",
+        "2026-07-05"
+      ],
+      "route": [
+        "Vrútky",
+        "Spišská Nová Ves"
+      ],
+      "roundTrip": true,
+      "rollingStock": "elektrické rušne E 499.047 a E 499.062 Bobiny, E 669.2133 Rakaňa, E 499.2024 Banán a E 479.1001/1002 Dvojička",
+      "traction": "electric",
+      "organizer": "Klub Tatran",
+      "url": "https://www.klubtatran.sk",
+      "phone": "0911 362 001",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-07-05-zraz-veteranov-radosina",
+      "title": "Zraz veteránov v Radošine",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-07-05"
+      ],
+      "route": [
+        "Trenčianska Teplá",
+        "Leopoldov",
+        "Zbehy",
+        "Radošina"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové vozne M 131.1443 Hurvínek a M 152.0160 Orchestrión",
+      "traction": "diesel",
+      "organizer": "SPDZ",
+      "url": "https://www.spdz.estranky.sk",
+      "phone": "0907 162 963",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-07-11-europske-ludove-remesla",
+      "title": "Európske ľudové remeslá",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-07-11"
+      ],
+      "route": [
+        "Svit",
+        "Poprad-Tatry",
+        "Kežmarok"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 477.013 Papagáj a motorový rušeň T 478.3300 Okuliarnik",
+      "traction": "mixed",
+      "organizer": "KŽHV Poprad",
+      "url": "https://www.kzhv.eu",
+      "phone": "0903 442 567",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-07-18-jasov-medzev",
+      "title": "Najstarším parným vlakom do jaskyne a Medzeva",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-07-18"
+      ],
+      "route": [
+        "Košice",
+        "Jasov",
+        "Medzev"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 434.2338 Dvojka",
+      "traction": "steam",
+      "organizer": "KHKV Košice",
+      "url": "https://www.khkv.sk",
+      "phone": "0917 618 841",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-07-25-anenska-put",
+      "title": "Anenská púť",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-07-25",
+        "2026-07-26"
+      ],
+      "route": [
+        "Trenčianska Teplá",
+        "Nemšová",
+        "Lednické Rovne"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové vozne M 131.1443 Hurvínek a M 152.0160 Orchestrión",
+      "traction": "diesel",
+      "organizer": "SPDZ",
+      "url": "https://www.spdz.estranky.sk",
+      "phone": "0907 162 963",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-07-27-vylet-na-balaton",
+      "title": "Výlet na Balaton",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-07-27",
+        "2026-07-28",
+        "2026-07-29",
+        "2026-07-30",
+        "2026-07-31",
+        "2026-08-01",
+        "2026-08-02"
+      ],
+      "route": [
+        "Prievidza",
+        "Nové Zámky",
+        "Štúrovo",
+        "Budapest",
+        "Tapolca"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0625 Orchestrión",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-07-31-nackova-stiavnica",
+      "title": "Náckova Štiavnica",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-07-31"
+      ],
+      "route": [
+        "Zvolen os.st.",
+        "Banská Štiavnica"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 131.1053 Hurvínek",
+      "traction": "diesel",
+      "organizer": "KHT Zvolen",
+      "url": "https://www.kht.sk",
+      "phone": "0907 145 080",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-08-01-letny-parny-drezinovy-den",
+      "title": "Letný parný a drezinový deň",
+      "kind": "event",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-08-01"
+      ],
+      "route": [
+        "Bratislava východ"
+      ],
+      "roundTrip": false,
+      "rollingStock": "parné a motorové vlaky, dreziny",
+      "traction": "mixed",
+      "organizer": "Železničné múzeum SR",
+      "url": "https://www.zeleznicnemuzeum.sk",
+      "phone": "02 2029 7296",
+      "note": "Výstava železničných vozidiel, vozenie na stanovišti rušňa, jazdy na drezinách, sprievodný program a Rendezská modelárska súťaž.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-08-01-prazdninova-jazda-mlynky",
+      "title": "Prázdninová jazda",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-08-01"
+      ],
+      "route": [
+        "Zvolen os.st.",
+        "Banská Bystrica",
+        "Mlynky"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový rušeň T 678.012 Pomaranč",
+      "traction": "diesel",
+      "organizer": "KHT Zvolen",
+      "url": "https://www.kht.sk",
+      "phone": "0907 145 080",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-08-01-spis-zive-sochy-levoca",
+      "title": "Na Spiš za Živými sochami s parným vlakom",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-08-01"
+      ],
+      "route": [
+        "Košice",
+        "Spišská Nová Ves",
+        "Levoča"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 434.2338 Dvojka, motorové vozne M 131.1125 a M 131.1538 Hurvínky",
+      "traction": "mixed",
+      "organizer": "KHKV Košice",
+      "url": "https://www.khkv.sk",
+      "phone": "0917 618 841",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-08-07-s-okuliarnikmi-do-raja",
+      "title": "S Okuliarnikmi do Raja",
+      "kind": "ride",
+      "status": "confirmed",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-08-07",
+        "2026-08-08",
+        "2026-08-09"
+      ],
+      "route": [
+        "Vrútky",
+        "Zvolen os.st.",
+        "Banská Bystrica",
+        "Dobšinská ľadová jaskyňa"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové rušne 750.182 Hybrid, T 478.3109 Trojka a T 478.3300 Okuliarnik",
+      "traction": "diesel",
+      "organizer": "Výhrevňa Vrútky",
+      "url": "https://www.vyhrevna-vrutky.sk",
+      "phone": "0948 031 888",
+      "note": "",
+      "trips": [
+        {
+          "trainCode": "MOs ",
+          "headsign": "Dobšinská ľadová Jaskyňa",
+          "stops": [
+            {
+              "name": "Vrútky",
+              "arr": "",
+              "dep": "09:30"
+            },
+            {
+              "name": "Martin",
+              "arr": "09:37",
+              "dep": "09:38"
+            },
+            {
+              "name": "Banská Bystrica",
+              "arr": "11:00",
+              "dep": "11:20"
+            },
+            {
+              "name": "Podbrezová",
+              "arr": "12:12",
+              "dep": "12:16"
+            },
+            {
+              "name": "Brezno",
+              "arr": "12:28",
+              "dep": "12:30"
+            },
+            {
+              "name": "Červená Skala",
+              "arr": "13:45",
+              "dep": "14:08"
+            },
+            {
+              "name": "Dobšinská ľadová jaskyňa",
+              "arr": "14:30",
+              "dep": ""
+            }
+          ],
+          "dates": [
+            "2026-08-07"
+          ]
+        },
+        {
+          "trainCode": "MOs ",
+          "headsign": "Mlynky",
+          "stops": [
+            {
+              "name": "Dobšinská ľadová jaskyňa",
+              "arr": "",
+              "dep": "09:00"
+            },
+            {
+              "name": "Dedinky",
+              "arr": "09:09",
+              "dep": "09:10"
+            },
+            {
+              "name": "Mlynky",
+              "arr": "09:13",
+              "dep": ""
+            }
+          ],
+          "dates": [
+            "2026-08-08"
+          ]
+        },
+        {
+          "trainCode": "MOs ",
+          "headsign": "Vrútky",
+          "stops": [
+            {
+              "name": "Mlynky",
+              "arr": "",
+              "dep": "12:43"
+            },
+            {
+              "name": "Dedinky",
+              "arr": "12:46",
+              "dep": "12:47"
+            },
+            {
+              "name": "Dobšinská ľadová jaskyňa",
+              "arr": "12:56",
+              "dep": "12:57"
+            },
+            {
+              "name": "Červená Skala",
+              "arr": "13:19",
+              "dep": "13:20"
+            },
+            {
+              "name": "Brezno",
+              "arr": "14:09",
+              "dep": "14:10"
+            },
+            {
+              "name": "Podbrezová",
+              "arr": "14:20",
+              "dep": "14:21"
+            },
+            {
+              "name": "Banská Bystrica",
+              "arr": "15:01",
+              "dep": "15:26"
+            },
+            {
+              "name": "Martin",
+              "arr": "16:30",
+              "dep": "16:31"
+            },
+            {
+              "name": "Vrútky",
+              "arr": "16:38",
+              "dep": ""
+            }
+          ],
+          "dates": [
+            "2026-08-09"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sk-2026-08-14-tatranom-do-krakova",
+      "title": "Tatranom do Krakova",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-08-14",
+        "2026-08-15",
+        "2026-08-16"
+      ],
+      "route": [
+        "Liptovský Mikuláš",
+        "Poprad-Tatry",
+        "Prešov",
+        "Plaveč",
+        "Kraków Główny"
+      ],
+      "roundTrip": true,
+      "rollingStock": "elektrický rušeň E 499.2024 Banán",
+      "traction": "electric",
+      "organizer": "Klub Tatran",
+      "url": "https://www.klubtatran.sk",
+      "phone": "0911 362 001",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-08-15-retrovlak-brezovsky-jarmok",
+      "title": "Retrovlakom na Brezovský jarmok",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-08-15"
+      ],
+      "route": [
+        "Bratislava hl.st.",
+        "Kúty",
+        "Jablonica",
+        "Brezová pod Bradlom",
+        "Senica"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 286.018 Túlavá",
+      "traction": "diesel",
+      "organizer": "Retrovlaky.sk",
+      "url": "https://www.retrovlaky.sk",
+      "phone": "0944 212 323",
+      "note": "Trasa Bratislava hl.st. – Kúty – Jablonica – Brezová pod Bradlom a späť; Brezová pod Bradlom – Senica a späť.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-08-15-rajecka-anca",
+      "title": "Rajecká Anča",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-08-15"
+      ],
+      "route": [
+        "Žilina",
+        "Rajec"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové vozne M 131.1443 Hurvínek a M 152.0160 Orchestrión",
+      "traction": "diesel",
+      "organizer": "SPDZ",
+      "url": "https://www.spdz.estranky.sk",
+      "phone": "0907 162 963",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-08-22-90-rokov-486-007",
+      "title": "90 rokov parného rušňa 486.007",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-08-22"
+      ],
+      "route": [
+        "Vrútky",
+        "Spišská Nová Ves"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 486.007 Zelený Anton",
+      "traction": "steam",
+      "organizer": "Výhrevňa Vrútky",
+      "url": "https://www.vyhrevna-vrutky.sk",
+      "phone": "0948 031 888",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-08-29-tatranom-rezbarske-dni",
+      "title": "Tatranom na rezbárske dni",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-08-29"
+      ],
+      "route": [
+        "Spišská Nová Ves",
+        "Liptovský Mikuláš",
+        "Ľubochňa"
+      ],
+      "roundTrip": true,
+      "rollingStock": "elektrický rušeň E 499.2024 Banán",
+      "traction": "electric",
+      "organizer": "Klub Tatran",
+      "url": "https://www.klubtatran.sk",
+      "phone": "0911 362 001",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-08-29-kremnicke-gagy-prievidza",
+      "title": "Výlet na Kremnické gagy",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-08-29"
+      ],
+      "route": [
+        "Prievidza",
+        "Horná Štubňa",
+        "Kremnica"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0625 Orchestrión",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-08-29-kremnicke-gagy-vrutky",
+      "title": "Jazda na Kremnické gagy",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-08-29"
+      ],
+      "route": [
+        "Vrútky",
+        "Kremnica"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 131.1546 Hurvínek",
+      "traction": "diesel",
+      "organizer": "KŽM Vrútky",
+      "url": "https://www.kzmvrutky.eu",
+      "phone": "0902 174 621",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-05-90-rokov-margecany-cervena-skala",
+      "title": "90 rokov trate Margecany – Červená Skala",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-05"
+      ],
+      "route": [
+        "Margecany",
+        "Červená Skala"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 477.013 Papagáj, motorový rušeň T 478.3300 Okuliarnik, motorové vozne M 131.1443 Hurvínek, M 152.0160 Orchestrión a 811.007 Mandarínka",
+      "traction": "mixed",
+      "organizer": "Hnilecká streka",
+      "url": "https://www.hnileckastreka.sk",
+      "phone": "0907 968 174",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-05-130-rokov-horna-nitra",
+      "title": "130 rokov železníc na Hornej Nitre",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-05"
+      ],
+      "route": [
+        "Nitrianske Pravno",
+        "Prievidza",
+        "Veľké Bielice"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0625 Orchestrión",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-05-150-rokov-nove-zamky-nitra",
+      "title": "150 rokov trate Nové Zámky – Nitra",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-05"
+      ],
+      "route": [
+        "Nové Zámky",
+        "Nitra"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 555.3008 Mazutka",
+      "traction": "steam",
+      "organizer": "KPHŽD",
+      "url": "https://www.facebook.com/kphzd",
+      "phone": "0903 421 059",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-05-albatros-prievidza-vyrocie",
+      "title": "Jazda do Prievidze na výročie",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-05"
+      ],
+      "route": [
+        "Bratislava hl.st.",
+        "Vrútky",
+        "Horná Štubňa",
+        "Prievidza",
+        "Leopoldov",
+        "Bratislava hl.st."
+      ],
+      "roundTrip": false,
+      "rollingStock": "parný rušeň 498.104 Albatros a motorový rušeň T 478.1201 Cecaňa",
+      "traction": "mixed",
+      "organizer": "Albatros klub",
+      "url": "https://www.albatrosklub.sk",
+      "phone": "0907 244 150",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-12-zeleznicny-urbex-margecany",
+      "title": "VI. železničný urbex po stopách baní a železničného depa Margecany",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-12"
+      ],
+      "route": [
+        "Košice",
+        "Margecany",
+        "Gelnica"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové vozne M 152.0450 a M 152.0626 Orchestrióny",
+      "traction": "diesel",
+      "organizer": "Detská železnica Košice",
+      "url": "https://www.detskazeleznica.sk",
+      "phone": "0917 618 841",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-12-cyklojazda-na-oravu",
+      "title": "Cyklojazda na Oravu",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-12"
+      ],
+      "route": [
+        "Vrútky",
+        "Kraľovany",
+        "Trstená"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové vozne M 131.1546 Hurvínek a 811.016 Beátka",
+      "traction": "diesel",
+      "organizer": "KŽM Vrútky",
+      "url": "https://www.kzmvrutky.eu",
+      "phone": "0902 174 621",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-12-vinobranie-expres",
+      "title": "Vinobranie expres",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-12",
+        "2026-09-13"
+      ],
+      "route": [
+        "Bratislava-Vajnory",
+        "Bratislava-Rača"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový rušeň T 458.1079 Veľký Hektor",
+      "traction": "diesel",
+      "organizer": "KŽN",
+      "url": "https://www.kzn.sk",
+      "phone": "0903 868 375",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-15-blatnicky-hrad",
+      "title": "Vlakom na Blatnický hrad",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-15"
+      ],
+      "route": [
+        "Prievidza",
+        "Horná Štubňa",
+        "Príbovce-Rakovo"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0625 Orchestrión",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-18-batov-kanal",
+      "title": "Výlet na Baťov kanál",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-18",
+        "2026-09-19",
+        "2026-09-20"
+      ],
+      "route": [
+        "Prievidza",
+        "Leopoldov",
+        "Trnava",
+        "Kúty",
+        "Skalica na Slovensku"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0625 Orchestrión",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-18-albatros-do-benesova",
+      "title": "S Albatrosom do Benešova",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-18",
+        "2026-09-19",
+        "2026-09-20"
+      ],
+      "route": [
+        "Bratislava hl.st.",
+        "Kúty",
+        "Benešov u Prahy"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 498.104 Albatros a motorový rušeň T 478.1201 Cecaňa",
+      "traction": "mixed",
+      "organizer": "Albatros klub",
+      "url": "https://www.albatrosklub.sk",
+      "phone": "0907 244 150",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-19-zvolen-2026",
+      "title": "Zvolen 2026",
+      "kind": "event",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-19"
+      ],
+      "route": [
+        "Zvolen os.st."
+      ],
+      "roundTrip": false,
+      "rollingStock": "parné a motorové vlaky v okolí Zvolena",
+      "traction": "mixed",
+      "organizer": "Železničné múzeum SR",
+      "url": "https://www.zeleznicnemuzeum.sk",
+      "phone": "02 2029 7296",
+      "note": "Výstava historických železničných vozidiel v rušňovom depe Zvolen.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-19-retrovlak-skalicky-jarmok",
+      "title": "Retrovlakom na Skalický jarmok",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-19"
+      ],
+      "route": [
+        "Bratislava hl.st.",
+        "Kúty",
+        "Skalica na Slovensku"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 286.018 Túlavá",
+      "traction": "diesel",
+      "organizer": "Retrovlaky.sk",
+      "url": "https://www.retrovlaky.sk",
+      "phone": "0944 212 323",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-25-vinna-cesta-moravou",
+      "title": "Vínna cesta Moravou",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-25",
+        "2026-09-26",
+        "2026-09-27"
+      ],
+      "route": [
+        "Prievidza",
+        "Leopoldov",
+        "Trnava",
+        "Kúty",
+        "Znojmo"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový rušeň T 478.1131 Zamračená",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-26-tokajsky-expres",
+      "title": "Tokajský expres",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-26"
+      ],
+      "route": [
+        "Košice",
+        "Slovenské Nové Mesto"
+      ],
+      "roundTrip": true,
+      "rollingStock": "elektrická jednotka EM 488.043/044 Pantograf",
+      "traction": "electric",
+      "organizer": "Detská železnica Košice",
+      "url": "https://www.detskazeleznica.sk",
+      "phone": "0917 618 841",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-26-cykloelektricka",
+      "title": "Cykloelektrička",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-26"
+      ],
+      "route": [
+        "Poprad-Tatry",
+        "Tatranská Polianka",
+        "Tatranská Lomnica",
+        "Poprad-Tatry"
+      ],
+      "roundTrip": false,
+      "rollingStock": "električka EMU 89.009 Trojča",
+      "traction": "electric",
+      "organizer": "Tatranská elektrická železnica",
+      "url": "https://www.tatranskaelektricka.sk",
+      "phone": "",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-09-27-svetovy-den-cestovneho-ruchu",
+      "title": "Svetový deň cestovného ruchu",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-09-27"
+      ],
+      "route": [
+        "Poprad-Tatry",
+        "Starý Smokovec",
+        "Tatranská Lomnica"
+      ],
+      "roundTrip": true,
+      "rollingStock": "električka EMU 26.001 Kométa",
+      "traction": "electric",
+      "organizer": "Tatranská elektrická železnica",
+      "url": "https://www.tatranskaelektricka.sk",
+      "phone": "",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-10-09-vylet-do-kezmarku",
+      "title": "Výlet do Kežmarku a okolia",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-10-09"
+      ],
+      "route": [
+        "Prievidza",
+        "Horná Štubňa",
+        "Vrútky",
+        "Poprad-Tatry",
+        "Spišská Belá zast."
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0625 Orchestrión",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-10-10-ukoncenie-sezony-bratislava",
+      "title": "Ukončenie sezóny v Železničnom múzeu Bratislava východ",
+      "kind": "event",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-10-10"
+      ],
+      "route": [
+        "Bratislava východ"
+      ],
+      "roundTrip": false,
+      "rollingStock": "parné a motorové vlaky v Bratislave a okolí",
+      "traction": "mixed",
+      "organizer": "Železničné múzeum SR",
+      "url": "https://www.zeleznicnemuzeum.sk",
+      "phone": "02 2029 7296",
+      "note": "Sprievodný program.",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-10-17-margecianske-fajnoty",
+      "title": "Tatranom na Margecianske fajnoty",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-10-17"
+      ],
+      "route": [
+        "Ružomberok",
+        "Margecany"
+      ],
+      "roundTrip": true,
+      "rollingStock": "elektrický rušeň E 499.2024 Banán",
+      "traction": "electric",
+      "organizer": "Klub Tatran",
+      "url": "https://www.klubtatran.sk",
+      "phone": "0911 362 001",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-10-17-gemerske-spojky",
+      "title": "Gemerské spojky",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-10-17",
+        "2026-10-18"
+      ],
+      "route": [
+        "Prievidza",
+        "Zvolen os.st.",
+        "Plešivec",
+        "Slavošovce",
+        "Plešivec",
+        "Muráň"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0625 Orchestrión",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-10-18-hurvinkami-do-zadielu",
+      "title": "Hurvínkami do Zádielu",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-10-18"
+      ],
+      "route": [
+        "Košice",
+        "Turňa nad Bodvou",
+        "Dvorníky-Zádiel"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové vozne M 131.1125 a M 131.1538 Hurvínky",
+      "traction": "diesel",
+      "organizer": "KHKV Košice",
+      "url": "https://www.khkv.sk",
+      "phone": "0917 618 841",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-11-28-po-30-rokoch-na-orave",
+      "title": "Po 30 rokoch na Orave",
+      "kind": "ride",
+      "status": "confirmed",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-11-28"
+      ],
+      "route": [
+        "Vrútky",
+        "Kraľovany",
+        "Dolný Kubín",
+        "Oravský Podzámok"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 433.023",
+      "traction": "steam",
+      "organizer": "Výhrevňa Vrútky",
+      "url": "https://www.vyhrevna-vrutky.sk",
+      "phone": "0948 031 888",
+      "note": "",
+      "trips": [
+        {
+          "trainCode": "MOs ",
+          "headsign": "Oravský Podzámok",
+          "stops": [
+            {
+              "name": "Vrútky",
+              "arr": "",
+              "dep": "09:10"
+            },
+            {
+              "name": "Kraľovany",
+              "arr": "09:35",
+              "dep": "09:52"
+            },
+            {
+              "name": "Dolný Kubín",
+              "arr": "10:50",
+              "dep": "10:52"
+            },
+            {
+              "name": "Oravský Podzámok",
+              "arr": "11:07",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs ",
+          "headsign": "Vrútky",
+          "stops": [
+            {
+              "name": "Oravský Podzámok",
+              "arr": "",
+              "dep": "15:40"
+            },
+            {
+              "name": "Dolný Kubín",
+              "arr": "16:12",
+              "dep": "16:14"
+            },
+            {
+              "name": "Kraľovany",
+              "arr": "16:47",
+              "dep": "17:00"
+            },
+            {
+              "name": "Vrútky",
+              "arr": "17:25",
+              "dep": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sk-2026-12-05-s-mikulasom-do-podolinca",
+      "title": "S Mikulášom do Podolínca",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-05"
+      ],
+      "route": [
+        "Svit",
+        "Poprad-Tatry",
+        "Podolínec"
+      ],
+      "roundTrip": true,
+      "rollingStock": "parný rušeň 477.013 Papagáj a motorový rušeň T 478.3300 Okuliarnik",
+      "traction": "mixed",
+      "organizer": "KŽHV Poprad",
+      "url": "https://www.kzhv.eu",
+      "phone": "0903 442 567",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-12-05-mikulas-vo-vlaku-bratislava",
+      "title": "Mikuláš vo vlaku",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-05"
+      ],
+      "route": [
+        "Bratislava-Nové Mesto",
+        "Rusovce",
+        "Bratislava-Lamač",
+        "Bratislava-Nové Mesto"
+      ],
+      "roundTrip": false,
+      "rollingStock": "parný rušeň 555.3008 Mazutka",
+      "traction": "steam",
+      "organizer": "KPHŽD",
+      "url": "https://www.facebook.com/kphzd",
+      "phone": "0903 421 059",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-12-05-mikulasske-jazdy-zilina",
+      "title": "Mikulášske jazdy",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-05"
+      ],
+      "route": [
+        "Žilina",
+        "Krásno nad Kysucou",
+        "Žilina",
+        "Rajec",
+        "Žilina"
+      ],
+      "roundTrip": false,
+      "rollingStock": "motorové vozne M 131.1443 Hurvínek a M 152.0160 Orchestrión",
+      "traction": "diesel",
+      "organizer": "SPDZ",
+      "url": "https://www.spdz.estranky.sk",
+      "phone": "0907 162 963",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-12-05-mikulas-tatry",
+      "title": "Mikuláš",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-05"
+      ],
+      "route": [
+        "Poprad-Tatry",
+        "Štrbské Pleso",
+        "Tatranská Lomnica",
+        "Poprad-Tatry"
+      ],
+      "roundTrip": false,
+      "rollingStock": "električka EMU 89.009 Trojča",
+      "traction": "electric",
+      "organizer": "Tatranská elektrická železnica",
+      "url": "https://www.tatranskaelektricka.sk",
+      "phone": "",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-12-05-mikulas-albatros-myjava",
+      "title": "Mikulášska jazda Albatrosom na Myjavu",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-05"
+      ],
+      "route": [
+        "Bratislava hl.st.",
+        "Kúty",
+        "Veselí nad Moravou",
+        "Nové Mesto n.Váhom",
+        "Bratislava hl.st."
+      ],
+      "roundTrip": false,
+      "rollingStock": "parný rušeň 498.104 Albatros a motorový rušeň T 478.1201 Cecaňa",
+      "traction": "mixed",
+      "organizer": "Albatros klub",
+      "url": "https://www.albatrosklub.sk",
+      "phone": "0907 244 150",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-12-05-mikulassky-vlak-prievidza",
+      "title": "Mikulášsky vlak",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-05",
+        "2026-12-06"
+      ],
+      "route": [
+        "Prievidza",
+        "Horná Štubňa"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 152.0625 Orchestrión",
+      "traction": "diesel",
+      "organizer": "Prievidzský parostrojný spolok",
+      "url": "https://www.464001.sk",
+      "phone": "0911 400 272",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-12-06-mikulasska-jazda-radosina",
+      "title": "Mikulášska jazda",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-06"
+      ],
+      "route": [
+        "Trenčianska Teplá",
+        "Leopoldov",
+        "Zbehy",
+        "Radošina"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorové vozne M 131.1443 Hurvínek a M 152.0160 Orchestrión",
+      "traction": "diesel",
+      "organizer": "SPDZ",
+      "url": "https://www.spdz.estranky.sk",
+      "phone": "0907 162 963",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-12-06-mikulasske-jazdy-dobra-niva",
+      "title": "Parným vlakom s Mikulášom do Dobrej Nivy",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-05"
+      ],
+      "route": [
+        "Zvolen os.st.",
+        "Dobrá Niva"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový vozeň M 131.1053 Hurvínek",
+      "traction": "diesel",
+      "organizer": "KHT Zvolen",
+      "url": "https://www.kht.sk",
+      "phone": "0907 145 080",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-12-06-vychodniarsky-mikulassky-expres",
+      "title": "Východniarsky Mikulášsky expres",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-06"
+      ],
+      "route": [
+        "Košice",
+        "Prešov",
+        "Lipany"
+      ],
+      "roundTrip": true,
+      "rollingStock": "elektrická jednotka EM 488.043/044 Pantograf",
+      "traction": "electric",
+      "organizer": "Detská železnica Košice",
+      "url": "https://www.detskazeleznica.sk",
+      "phone": "0917 618 841",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-12-27-vianocna-jazda-kometa",
+      "title": "Vianočná jazda",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-27"
+      ],
+      "route": [
+        "Poprad-Tatry",
+        "Starý Smokovec",
+        "Tatranská Lomnica"
+      ],
+      "roundTrip": true,
+      "rollingStock": "električka EMU 26.001 Kométa",
+      "traction": "electric",
+      "organizer": "Tatranská elektrická železnica",
+      "url": "https://www.tatranskaelektricka.sk",
+      "phone": "",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-12-28-vianocnym-tatranom-do-tatier",
+      "title": "Vianočným Tatranom do Tatier",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-28"
+      ],
+      "route": [
+        "Ružomberok",
+        "Štrba"
+      ],
+      "roundTrip": true,
+      "rollingStock": "elektrický rušeň E 499.062 Bobina",
+      "traction": "electric",
+      "organizer": "Klub Tatran",
+      "url": "https://www.klubtatran.sk",
+      "phone": "0911 362 001",
+      "note": "",
+      "trips": []
+    },
+    {
+      "id": "sk-2026-12-30-koniec-roka-na-orave",
+      "title": "Koniec roka na Orave",
+      "kind": "ride",
+      "status": "confirmed",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-30"
+      ],
+      "route": [
+        "Vrútky",
+        "Kraľovany",
+        "Dolný Kubín",
+        "Oravský Podzámok"
+      ],
+      "roundTrip": true,
+      "rollingStock": "motorový rušeň 750.182 Hybrid",
+      "traction": "diesel",
+      "organizer": "Výhrevňa Vrútky",
+      "url": "https://www.vyhrevna-vrutky.sk",
+      "phone": "0948 031 888",
+      "note": "",
+      "trips": [
+        {
+          "trainCode": "MOs ",
+          "headsign": "Oravský Podzámok",
+          "stops": [
+            {
+              "name": "Vrútky",
+              "arr": "",
+              "dep": "09:07"
+            },
+            {
+              "name": "Kraľovany",
+              "arr": "09:27",
+              "dep": "09:40"
+            },
+            {
+              "name": "Dolný Kubín",
+              "arr": "10:12",
+              "dep": "10:16"
+            },
+            {
+              "name": "Oravský Podzámok",
+              "arr": "10:35",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs ",
+          "headsign": "Vrútky",
+          "stops": [
+            {
+              "name": "Oravský Podzámok",
+              "arr": "",
+              "dep": "12:55"
+            },
+            {
+              "name": "Dolný Kubín",
+              "arr": "13:14",
+              "dep": "13:15"
+            },
+            {
+              "name": "Kraľovany",
+              "arr": "13:50",
+              "dep": "14:00"
+            },
+            {
+              "name": "Vrútky",
+              "arr": "14:20",
+              "dep": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

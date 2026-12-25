@@ -106,9 +106,11 @@ AGENCY_BY_RU: dict[str, tuple[str, str]] = {
     "3230": ("Die Länderbahn GmbH DLB", "https://www.laenderbahn.com"),
     "3246": ("RegioJet a.s.", "https://www.regiojet.cz"),
     "3252": ("GW Train Regio a.s.", "https://www.gwtr.cz"),
+    "3265": ("Rail system, s.r.o.", "https://www.railsystem.cz"),
     "3288": ("GW Train Regio a.s.", "https://www.gwtr.cz"),
     "3332": ("KŽC Doprava, s.r.o.", "https://www.kzc.cz"),
     "3366": ("Slezské zemské dráhy, o.p.s.", "https://www.osoblazsko.com"),
+    "3407": ("CityRail, a.s.", "https://www.cityrail.cz"),
     "3559": ("AŽD Praha s.r.o.", "https://www.azd.cz"),
     "3616": ("Leo Express Global a.s.", "https://www.leoexpress.com"),
     "3642": ("Railway Capital a.s.", "https://www.railwaycapital.cz"),
@@ -128,6 +130,33 @@ AGENCY_BY_RU: dict[str, tuple[str, str]] = {
     "5258": ("Zubačka", "https://www.zubacka.cz"),
     "U6JR": ("České dráhy / alex", "https://www.cd.cz"),
 }
+
+# UIC RICS codes of Czech historic / nostalgic operators extracted into historic_rail_gtfs.zip.
+# KŽC (3332) regular PID line S34 is excluded from extraction and stays in the regular CZ GTFS.
+HISTORIC_CZ_RU_CODES: set[str] = {
+    "3207",  # Zubačka
+    "3265",  # Rail system
+    "3332",  # KŽC Doprava (excluding regular PID S34)
+    "3366",  # Slezské zemské dráhy
+    "3407",  # CityRail (Kroměřížská dráha / Tovačovka)
+    "3642",  # Railway Capital
+    "3644",  # Slezské zemské dráhy
+    "3807",  # Výtopna Zdice
+    "3825",  # Jindřichohradecké místní dráhy
+    "3924",  # MBM rail
+    "5135",  # Slezské zemské dráhy
+    "5258",  # Zubačka
+}
+
+S34_STOP_SUBSTRINGS: tuple[str, ...] = (
+    "masaryk",
+    "praha hl n",
+    "vysocan",
+    "rajska zahrada",
+    "satalic",
+    "kbely",
+    "cakovic",
+)
 
 COUNTRY_UIC_PREFIX: dict[str, str] = {
     "CZ": "54",
@@ -160,6 +189,38 @@ class ParsedTrain:
     train_name: str
     stops: list[StopPoint]
     active_dates: set[dt.date]
+
+
+def is_kzc_pid_s34(train: ParsedTrain) -> bool:
+    """Returns True for KŽC Doprava regular Prague suburban line S34 (stays in regular CZ GTFS)."""
+    if train.ru_code != "3332":
+        return False
+    if train.train_name and re.search(r"\bS\s*34\b", train.train_name, re.IGNORECASE):
+        return True
+    if len(train.stops) < 2:
+        return False
+    norm_stops = [normalize_name_basic(st.name) for st in train.stops]
+    has_cakovic = any("cakovic" in ns for ns in norm_stops)
+    if not has_cakovic:
+        return False
+    return all(any(tok in ns for tok in S34_STOP_SUBSTRINGS) for ns in norm_stops)
+
+
+def is_historic_cz_train(train: ParsedTrain) -> bool:
+    """Returns True if the train belongs to a Czech historic/nostalgic operator (except KŽC S34)."""
+    return train.ru_code in HISTORIC_CZ_RU_CODES and not is_kzc_pid_s34(train)
+
+
+def split_regular_and_historic(trains: list[ParsedTrain]) -> tuple[list[ParsedTrain], list[ParsedTrain]]:
+    """Splits parsed SŽ trains into (regular_trains, historic_trains)."""
+    regular: list[ParsedTrain] = []
+    historic: list[ParsedTrain] = []
+    for tr in trains:
+        if is_historic_cz_train(tr):
+            historic.append(tr)
+        else:
+            regular.append(tr)
+    return regular, historic
 
 
 def normalize_name_basic(s: str) -> str:
@@ -836,6 +897,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sk-gtfs-zip", type=Path, default=None, help="Optional Slovak GTFS ZIP to enrich shared/border stop coordinates.")
     parser.add_argument("--output", type=Path, required=True, help="Output path for cz_rail_gtfs.zip.")
     parser.add_argument("--upcoming-output", type=Path, default=None, help="Optional output path if an upcoming GVD year exists on portal.cisjr.cz.")
+    parser.add_argument("--exclude-historic", action=argparse.BooleanOptionalAction, default=False, help="Exclude Czech historic/nostalgic operators (keeping KŽC PID S34) from --output/--upcoming-output.")
+    parser.add_argument("--historic-output", type=Path, default=None, help="Optional output path for extracted Czech historic trains GTFS ZIP.")
+    parser.add_argument("--historic-upcoming-output", type=Path, default=None, help="Optional output path for extracted upcoming-year Czech historic trains GTFS ZIP.")
     parser.add_argument("--meta-output", type=Path, default=None, help="Optional JSON metadata output path.")
     args = parser.parse_args(argv)
 
@@ -856,9 +920,13 @@ def main(argv: list[str] | None = None) -> int:
         include_monthly=args.include_monthly and args.local_zip is None,
         cache_dir=args.cache_dir,
     )
+    all_trains = list(records.values())
+    regular_trains, historic_trains = split_regular_and_historic(all_trains)
+    output_trains = regular_trains if args.exclude_historic else all_trains
+
     feed_version = f"sz-{active_year}-{today.strftime('%Y%m%d')}"
     summary = build_gtfs_zip(
-        trains=list(records.values()),
+        trains=output_trains,
         coords_by_uic=coords_by_uic,
         coords_by_name=coords_by_name,
         output_path=args.output,
@@ -867,6 +935,25 @@ def main(argv: list[str] | None = None) -> int:
     summary["gvdYear"] = active_year
     summary["sourceUrl"] = source_url
     summary["generatedAtUtc"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    summary["historicTripsExtracted"] = len(historic_trains) if (args.exclude_historic or args.historic_output is not None) else 0
+
+    if args.historic_output is not None and historic_trains:
+        hist_version = f"sz-hist-{active_year}-{today.strftime('%Y%m%d')}"
+        hist_summary = build_gtfs_zip(
+            trains=historic_trains,
+            coords_by_uic=coords_by_uic,
+            coords_by_name=coords_by_name,
+            output_path=args.historic_output,
+            feed_version=hist_version,
+        )
+        hist_summary["gvdYear"] = active_year
+        hist_summary["sourceUrl"] = source_url
+        summary["historic"] = hist_summary
+        print(
+            f"Built {args.historic_output}: gvd={active_year}, stops={hist_summary['stopsCount']} "
+            f"(coords={hist_summary['stopsWithCoords']}), routes={hist_summary['routesCount']}, "
+            f"trips={hist_summary['tripsCount']}, size={hist_summary['sizeBytes']} B"
+        )
 
     if args.upcoming_output is not None and upcoming_year is not None and args.local_zip is None:
         up_records, up_source = collect_trains_from_sources(
@@ -876,17 +963,34 @@ def main(argv: list[str] | None = None) -> int:
             cache_dir=args.cache_dir,
         )
         if up_records:
-            up_version = f"sz-{upcoming_year}-{today.strftime('%Y%m%d')}"
-            up_summary = build_gtfs_zip(
-                trains=list(up_records.values()),
-                coords_by_uic=coords_by_uic,
-                coords_by_name=coords_by_name,
-                output_path=args.upcoming_output,
-                feed_version=up_version,
-            )
-            up_summary["gvdYear"] = upcoming_year
-            up_summary["sourceUrl"] = up_source
-            summary["upcoming"] = up_summary
+            up_all = list(up_records.values())
+            up_regular, up_historic = split_regular_and_historic(up_all)
+            up_output_trains = up_regular if args.exclude_historic else up_all
+            if up_output_trains:
+                up_version = f"sz-{upcoming_year}-{today.strftime('%Y%m%d')}"
+                up_summary = build_gtfs_zip(
+                    trains=up_output_trains,
+                    coords_by_uic=coords_by_uic,
+                    coords_by_name=coords_by_name,
+                    output_path=args.upcoming_output,
+                    feed_version=up_version,
+                )
+                up_summary["gvdYear"] = upcoming_year
+                up_summary["sourceUrl"] = up_source
+                up_summary["historicTripsExtracted"] = len(up_historic) if (args.exclude_historic or args.historic_upcoming_output is not None) else 0
+                summary["upcoming"] = up_summary
+            if args.historic_upcoming_output is not None and up_historic:
+                up_hist_version = f"sz-hist-{upcoming_year}-{today.strftime('%Y%m%d')}"
+                up_hist_summary = build_gtfs_zip(
+                    trains=up_historic,
+                    coords_by_uic=coords_by_uic,
+                    coords_by_name=coords_by_name,
+                    output_path=args.historic_upcoming_output,
+                    feed_version=up_hist_version,
+                )
+                up_hist_summary["gvdYear"] = upcoming_year
+                up_hist_summary["sourceUrl"] = up_source
+                summary["historicUpcoming"] = up_hist_summary
 
     if args.meta_output is not None:
         args.meta_output.parent.mkdir(parents=True, exist_ok=True)

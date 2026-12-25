@@ -42,7 +42,7 @@ jobs:
         env:
           INPUT_YEAR: ${{ github.event.inputs.year }}
         run: |
-          ARGS="--cache-dir /tmp/cisjr-cache --sk-gtfs-zip app/src/main/assets/gtfs.zip --output /tmp/cz_rail_gtfs.zip --upcoming-output /tmp/cz_rail_gtfs_upcoming.zip --meta-output /tmp/cz_rail_gtfs_meta.json"
+          ARGS="--cache-dir /tmp/cisjr-cache --sk-gtfs-zip app/src/main/assets/gtfs.zip --output /tmp/cz_rail_gtfs.zip --upcoming-output /tmp/cz_rail_gtfs_upcoming.zip --exclude-historic --historic-output /tmp/cz_historic_gtfs.zip --historic-upcoming-output /tmp/cz_historic_gtfs_upcoming.zip --meta-output /tmp/cz_rail_gtfs_meta.json"
           if [ -n "$INPUT_YEAR" ]; then
             ARGS="$ARGS --year $INPUT_YEAR"
           fi
@@ -75,6 +75,12 @@ jobs:
           ASSETS="/tmp/cz_rail_gtfs.zip /tmp/cz_rail_gtfs_meta.json"
           if [ -f /tmp/cz_rail_gtfs_upcoming.zip ]; then
             ASSETS="$ASSETS /tmp/cz_rail_gtfs_upcoming.zip"
+          fi
+          if [ -f /tmp/cz_historic_gtfs.zip ]; then
+            ASSETS="$ASSETS /tmp/cz_historic_gtfs.zip"
+          fi
+          if [ -f /tmp/cz_historic_gtfs_upcoming.zip ]; then
+            ASSETS="$ASSETS /tmp/cz_historic_gtfs_upcoming.zip"
           fi
           if gh release view cz-rail-gtfs-data >/dev/null 2>&1; then
             gh release upload cz-rail-gtfs-data $ASSETS --clobber
