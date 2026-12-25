@@ -97,6 +97,7 @@ import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.system.AppIconManager
 import sk.cmeliak.app.system.AppShortcutsManager
 import sk.cmeliak.app.system.AppIconOption
+import sk.cmeliak.app.system.CmeliakDepartureBoardWidget
 import sk.cmeliak.app.system.CmeliakTicketWidget
 import sk.cmeliak.app.tickets.FullscreenRailCardDialog
 import sk.cmeliak.app.tickets.FullscreenVectorTicketDialog
@@ -180,6 +181,11 @@ private enum class CmeliakTab(@StringRes val titleRes: Int) {
     WEBSHOP(R.string.tab_webshop)
 }
 
+private data class PendingTabRequest(
+    val tab: CmeliakTab,
+    val nonce: Long = System.nanoTime()
+)
+
 private data class PendingDelayAdjustment(
     val suggestedMinutes: Int,
     val confidencePercent: Int,
@@ -190,7 +196,7 @@ private data class PendingDelayAdjustment(
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
-    private var requestedTab by mutableStateOf<CmeliakTab?>(null)
+    private var requestedTab by mutableStateOf<PendingTabRequest?>(null)
     private var requestedOpenTicketIds by mutableStateOf<List<String>?>(null)
     private var requestedOpenNextTicket by mutableStateOf(false)
     private var requestedDelayAdjustment by mutableStateOf<PendingDelayAdjustment?>(null)
@@ -267,22 +273,37 @@ class MainActivity : ComponentActivity() {
             val depMs = intent.getLongExtra(ActiveTripService.EXTRA_ALT_DEP_EPOCH_MS, System.currentTimeMillis())
             if (orig.isNotBlank() && dest.isNotBlank()) {
                 viewModel.prefillAlternativeConnection(orig, dest, depMs)
-                requestedTab = CmeliakTab.SEARCH
+                requestedTab = PendingTabRequest(CmeliakTab.SEARCH)
             }
             return
         }
         if (isInternalMainComponent && intent.action == CmeliakTicketWidget.ACTION_OPEN_NEXT_TICKET) {
-            requestedTab = CmeliakTab.TICKETS
+            requestedTab = PendingTabRequest(CmeliakTab.TICKETS)
             requestedOpenNextTicket = true
+            return
+        }
+        if (isInternalMainComponent && intent.action == CmeliakTicketWidget.ACTION_OPEN_SEARCH) {
+            requestedTab = PendingTabRequest(CmeliakTab.SEARCH)
             return
         }
         if (isInternalMainComponent && intent.action == AppShortcutsManager.ACTION_OPEN_FAVORITE_ROUTE) {
             val origId = intent.getStringExtra(AppShortcutsManager.EXTRA_ORIGIN_ID).orEmpty()
             val destId = intent.getStringExtra(AppShortcutsManager.EXTRA_DEST_ID).orEmpty()
-            if (origId.isNotBlank() && destId.isNotBlank()) {
-                viewModel.openFavoriteRouteByIds(origId, destId)
-                requestedTab = CmeliakTab.SEARCH
+            val origName = intent.getStringExtra(AppShortcutsManager.EXTRA_ORIGIN_NAME).orEmpty()
+            val destName = intent.getStringExtra(AppShortcutsManager.EXTRA_DEST_NAME).orEmpty()
+            if ((origId.isNotBlank() && destId.isNotBlank()) || (origName.isNotBlank() && destName.isNotBlank())) {
+                viewModel.openFavoriteRouteByIds(origId, destId, origName, destName)
             }
+            requestedTab = PendingTabRequest(CmeliakTab.SEARCH)
+            return
+        }
+        if (isInternalMainComponent && intent.action == CmeliakDepartureBoardWidget.ACTION_OPEN_DEPARTURE_STATION) {
+            val stationId = intent.getStringExtra(CmeliakDepartureBoardWidget.EXTRA_STATION_ID).orEmpty()
+            val stationName = intent.getStringExtra(CmeliakDepartureBoardWidget.EXTRA_STATION_NAME).orEmpty()
+            if (stationId.isNotBlank() || stationName.isNotBlank()) {
+                viewModel.openDepartureBoardStation(stationId, stationName)
+            }
+            requestedTab = PendingTabRequest(CmeliakTab.SEARCH)
             return
         }
         if (isInternalMainComponent && intent.action == ActiveTripService.ACTION_OPEN_ADJUST_DELAY) {
@@ -298,7 +319,7 @@ class MainActivity : ComponentActivity() {
         if (isInternalMainComponent && intent.action == ActiveTripService.ACTION_OPEN_TICKETS_FROM_NOW_BAR) {
             val ids = intent.getStringArrayListExtra(ActiveTripService.EXTRA_TICKET_IDS)
             if (!ids.isNullOrEmpty()) {
-                requestedTab = CmeliakTab.TICKETS
+                requestedTab = PendingTabRequest(CmeliakTab.TICKETS)
                 requestedOpenTicketIds = ids
             }
             return
@@ -306,13 +327,13 @@ class MainActivity : ComponentActivity() {
         val incomingUris = extractIncomingTicketUris(intent, packageName)
         if (incomingUris.isNotEmpty()) {
             viewModel.importTicketsFromUris(incomingUris)
-            requestedTab = CmeliakTab.TICKETS
+            requestedTab = PendingTabRequest(CmeliakTab.TICKETS)
             return
         }
         val sharedJson = extractIncomingHistoricJsonText(intent)
         if (sharedJson != null) {
             viewModel.importHistoricJsonText(sharedJson)
-            requestedTab = CmeliakTab.TICKETS
+            requestedTab = PendingTabRequest(CmeliakTab.TICKETS)
         }
     }
 }
@@ -323,7 +344,7 @@ private fun CmeliakRoot(
     viewModel: MainViewModel,
     uiStyle: AppUiStyle,
     onChangeUiStyle: (AppUiStyle) -> Unit,
-    forcedTab: CmeliakTab?,
+    forcedTab: PendingTabRequest?,
     onConsumeForcedTab: () -> Unit,
     forcedOpenTicketIds: List<String>?,
     onConsumeForcedOpenTicketIds: () -> Unit,
@@ -375,7 +396,21 @@ private fun CmeliakRoot(
 
     LaunchedEffect(forcedTab) {
         if (forcedTab != null) {
-            currentTab = forcedTab
+            currentTab = forcedTab.tab
+            if (forcedTab.tab == CmeliakTab.SEARCH) {
+                quickTicketDialogTickets = null
+                activeItinerary = null
+                inspectedRailCard = null
+                editingRailCard = null
+                showNewRailCardEditor = false
+                showSettingsSheet = false
+                showStatsSheet = false
+                showWrappedDialog = false
+                showPersonalStatsSheet = false
+                showAlarmsSheet = false
+                showDisruptionsSheet = false
+                showDisruptionSettingsSheet = false
+            }
             onConsumeForcedTab()
         }
     }
@@ -1136,6 +1171,7 @@ private fun CmeliakRoot(
             graph = viewModel.getLoadedGraphForDate(model.tripDate),
             activeDelayMinutes = if (isItineraryPinned) uiState.nowBarDelayMinutes else 0,
             disruptions = uiState.disruptions,
+            mapFocusMode = uiState.mapFocusMode,
             onOpenTicket = if (attachedTickets.isNotEmpty()) {
                 {
                     activeItinerary = null
@@ -1317,6 +1353,7 @@ private fun CmeliakRoot(
         RailStatsSheet(
             tickets = uiState.tickets,
             graph = viewModel.getLoadedGraph(),
+            mapFocusMode = uiState.mapFocusMode,
             onOpenWrapped = {
                 showStatsSheet = false
                 showWrappedDialog = true
@@ -1340,6 +1377,7 @@ private fun CmeliakRoot(
             tickets = uiState.tickets,
             tripGroups = uiState.tripGroups,
             graph = viewModel.getLoadedGraph(),
+            mapFocusMode = uiState.mapFocusMode,
             personalStatsEnabled = uiState.personalStatsEnabled,
             personalStatsEvents = uiState.personalStatsEvents,
             onTogglePersonalStats = viewModel::setPersonalStatsEnabled,
@@ -1521,8 +1559,10 @@ private fun CmeliakRoot(
             czechRailEnabled = uiState.czechRailEnabled,
             isUpdatingCzechGtfs = uiState.isUpdatingCzechGtfs,
             czechFeedInfoText = uiState.czechFeedInfoText,
-            blockAutoGtfsUpdateOnMobileData = uiState.blockAutoGtfsUpdateOnMobileData,
-            onToggleBlockAutoGtfsUpdateOnMobileData = viewModel::setBlockAutoGtfsUpdateOnMobileData,
+            gtfsAutoCheckPolicy = uiState.gtfsAutoCheckPolicy,
+            onChangeGtfsAutoCheckPolicy = viewModel::setGtfsAutoCheckPolicy,
+            skGtfsUpdateAvailable = uiState.skGtfsUpdateAvailable,
+            czGtfsUpdateAvailable = uiState.czGtfsUpdateAvailable,
             onSaveCredentials = { email, pass, autoLogin ->
                 viewModel.saveZsskCredentials(email, pass, autoLogin)
             },

@@ -1,6 +1,7 @@
 package sk.cmeliak.app.system
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.os.Build
 import android.widget.RemoteViews
 import sk.cmeliak.app.R
@@ -22,7 +23,7 @@ object WidgetThemeApplier {
     ): WidgetInstanceConfig {
         val style = AppUiStyle.load(context)
         val config = WidgetConfigStore.load(context, appWidgetId)
-        val colors = WidgetAppearanceResolver.resolveColors(config)
+        val snapped = WidgetAppearanceResolver.snapOpacityPercent(config.opacityPercent)
         val isSamsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
 
         val fallbackBgRes = when (style) {
@@ -32,15 +33,36 @@ object WidgetThemeApplier {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (style == AppUiStyle.ONE_UI && isSamsung) {
-                // Day/night-aware semi-transparent ColorDrawable (alpha 1..254) so One UI Home
+            val dynamicLightRgb = if (style == AppUiStyle.MATERIAL_YOU) {
+                runCatching { context.getColor(android.R.color.system_neutral1_100) and 0xFFFFFF }.getOrNull()
+            } else null
+            val dynamicDarkRgb = if (style == AppUiStyle.MATERIAL_YOU) {
+                runCatching { context.getColor(android.R.color.system_neutral1_900) and 0xFFFFFF }.getOrNull()
+            } else null
+            val colors = WidgetAppearanceResolver.resolveColors(
+                config = config,
+                uiStyle = style,
+                lightSurfaceRgb = dynamicLightRgb,
+                darkSurfaceRgb = dynamicDarkRgb
+            )
+
+            if (style == AppUiStyle.ONE_UI && isSamsung && snapped < 100) {
+                // Day/night-aware semi-transparent ColorDrawable (alpha 1..191) so One UI Home
                 // applies wallpaper blur AND swaps light/dark tint instantly with system theme.
                 views.setColorInt(rootId, "setBackgroundColor", colors.lightBgArgb, colors.darkBgArgb)
             } else {
-                views.setInt(rootId, "setBackgroundResource", fallbackBgRes)
+                // Rounded tintable shape for One UI 100 % (true black, zero blur) and Material
+                // alpha transparency (0..100 %, no blur).
+                views.setInt(rootId, "setBackgroundResource", R.drawable.widget_bg_tintable)
+                views.setColorStateList(
+                    rootId,
+                    "setBackgroundTintList",
+                    ColorStateList.valueOf(colors.lightBgArgb),
+                    ColorStateList.valueOf(colors.darkBgArgb)
+                )
             }
 
-            if (style == AppUiStyle.ONE_UI || config.backgroundTheme != WidgetBackgroundTheme.SYSTEM) {
+            if (style == AppUiStyle.ONE_UI || config.backgroundTheme != WidgetBackgroundTheme.SYSTEM || snapped <= 25) {
                 for (id in textPrimaryIds) {
                     views.setColorInt(id, "setTextColor", colors.lightTextPrimary, colors.darkTextPrimary)
                 }
@@ -64,7 +86,7 @@ object WidgetThemeApplier {
             views.setInt(rootId, "setBackgroundResource", fallbackBgRes)
         }
 
-        val pillRes = if (style == AppUiStyle.ONE_UI) {
+        val pillRes = if (style == AppUiStyle.ONE_UI || snapped <= 25 || config.backgroundTheme != WidgetBackgroundTheme.SYSTEM) {
             when (WidgetAppearanceResolver.resolvePillStyle(config)) {
                 WidgetPillStyle.AUTO_SYSTEM -> R.drawable.widget_pill_bg_oneui
                 WidgetPillStyle.LIGHT -> R.drawable.widget_pill_bg_oneui_light

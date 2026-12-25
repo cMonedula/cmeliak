@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sk.cmeliak.app.ui.theme.AppUiStyle
 
 class WidgetAppearanceResolverTest {
 
@@ -13,7 +14,10 @@ class WidgetAppearanceResolverTest {
         assertEquals(64, WidgetAppearanceResolver.opacityPercentToSamsungAlpha(25))
         assertEquals(128, WidgetAppearanceResolver.opacityPercentToSamsungAlpha(50))
         assertEquals(191, WidgetAppearanceResolver.opacityPercentToSamsungAlpha(75))
-        assertEquals(254, WidgetAppearanceResolver.opacityPercentToSamsungAlpha(100))
+        assertEquals(255, WidgetAppearanceResolver.opacityPercentToSamsungAlpha(100))
+        assertEquals(0, WidgetAppearanceResolver.opacityPercentToAlpha(0, samsungBlur = false))
+        assertEquals(1, WidgetAppearanceResolver.opacityPercentToAlpha(0, samsungBlur = true))
+        assertEquals(255, WidgetAppearanceResolver.opacityPercentToAlpha(100, samsungBlur = false))
 
         assertEquals(0, WidgetAppearanceResolver.snapOpacityPercent(-20))
         assertEquals(25, WidgetAppearanceResolver.snapOpacityPercent(20))
@@ -109,7 +113,7 @@ class WidgetAppearanceResolverTest {
         )
         assertEquals(forcedLight.lightBgArgb, forcedLight.darkBgArgb)
         assertEquals(forcedLight.lightTextPrimary, forcedLight.darkTextPrimary)
-        assertEquals(254, (forcedLight.lightBgArgb ushr 24) and 0xFF)
+        assertEquals(255, (forcedLight.lightBgArgb ushr 24) and 0xFF)
         assertEquals(sys.lightTextPrimary, forcedLight.darkTextPrimary)
         assertEquals(
             WidgetPillStyle.LIGHT,
@@ -131,5 +135,85 @@ class WidgetAppearanceResolverTest {
                 WidgetInstanceConfig(opacityPercent = 75, backgroundTheme = WidgetBackgroundTheme.DARK)
             )
         )
+    }
+
+    @Test
+    fun boardingPassLayoutFlagsDefaultOffAndDoNotAffectPaletteResolution() {
+        val defaultCfg = WidgetInstanceConfig()
+        assertEquals(false, defaultCfg.hideCarrierButton)
+        assertEquals(false, defaultCfg.largeCodeButton)
+        assertEquals(false, defaultCfg.iconOnlyBottomButtons)
+
+        val customCfg = defaultCfg.copy(
+            hideCarrierButton = true,
+            largeCodeButton = true,
+            iconOnlyBottomButtons = true
+        )
+        assertEquals(
+            WidgetAppearanceResolver.resolveColors(defaultCfg),
+            WidgetAppearanceResolver.resolveColors(customCfg)
+        )
+        assertEquals(
+            WidgetAppearanceResolver.resolvePillStyle(defaultCfg),
+            WidgetAppearanceResolver.resolvePillStyle(customCfg)
+        )
+    }
+
+    @Test
+    fun oneUiAt100PercentDarkIsTrueBlackAndMaterialHonorsPlainAlpha() {
+        val oneUi100 = WidgetAppearanceResolver.resolveColors(
+            WidgetInstanceConfig(opacityPercent = 100, backgroundTheme = WidgetBackgroundTheme.SYSTEM),
+            uiStyle = AppUiStyle.ONE_UI
+        )
+        assertEquals(0xFF000000.toInt(), oneUi100.darkBgArgb)
+
+        val oneUi50 = WidgetAppearanceResolver.resolveColors(
+            WidgetInstanceConfig(opacityPercent = 50, backgroundTheme = WidgetBackgroundTheme.SYSTEM),
+            uiStyle = AppUiStyle.ONE_UI
+        )
+        assertEquals(128, (oneUi50.darkBgArgb ushr 24) and 0xFF)
+        assertNotEquals(0x000000, oneUi50.darkBgArgb and 0xFFFFFF)
+
+        val amoled0 = WidgetAppearanceResolver.resolveColors(
+            WidgetInstanceConfig(opacityPercent = 0, backgroundTheme = WidgetBackgroundTheme.SYSTEM),
+            uiStyle = AppUiStyle.MATERIAL_AMOLED
+        )
+        val amoled50 = WidgetAppearanceResolver.resolveColors(
+            WidgetInstanceConfig(opacityPercent = 50, backgroundTheme = WidgetBackgroundTheme.SYSTEM),
+            uiStyle = AppUiStyle.MATERIAL_AMOLED
+        )
+        val amoled100 = WidgetAppearanceResolver.resolveColors(
+            WidgetInstanceConfig(opacityPercent = 100, backgroundTheme = WidgetBackgroundTheme.SYSTEM),
+            uiStyle = AppUiStyle.MATERIAL_AMOLED
+        )
+        assertEquals(0x00000000, amoled0.lightBgArgb)
+        assertEquals(0x00000000, amoled0.darkBgArgb)
+        assertEquals(amoled100.darkTextPrimary, amoled0.lightTextPrimary)
+        assertEquals(0x80000000.toInt(), amoled50.darkBgArgb)
+        assertEquals(0xFF000000.toInt(), amoled100.darkBgArgb)
+
+        val you0 = WidgetAppearanceResolver.resolveColors(
+            WidgetInstanceConfig(opacityPercent = 0, backgroundTheme = WidgetBackgroundTheme.SYSTEM),
+            uiStyle = AppUiStyle.MATERIAL_YOU,
+            lightSurfaceRgb = 0xE2E8F0,
+            darkSurfaceRgb = 0x1A202C
+        )
+        val you50 = WidgetAppearanceResolver.resolveColors(
+            WidgetInstanceConfig(opacityPercent = 50, backgroundTheme = WidgetBackgroundTheme.SYSTEM),
+            uiStyle = AppUiStyle.MATERIAL_YOU,
+            lightSurfaceRgb = 0xE2E8F0,
+            darkSurfaceRgb = 0x1A202C
+        )
+        val you100 = WidgetAppearanceResolver.resolveColors(
+            WidgetInstanceConfig(opacityPercent = 100, backgroundTheme = WidgetBackgroundTheme.SYSTEM),
+            uiStyle = AppUiStyle.MATERIAL_YOU,
+            lightSurfaceRgb = 0xE2E8F0,
+            darkSurfaceRgb = 0x1A202C
+        )
+        assertEquals(0x00000000, you0.lightBgArgb)
+        assertEquals(0x80E2E8F0.toInt(), you50.lightBgArgb)
+        assertEquals(0x801A202C.toInt(), you50.darkBgArgb)
+        assertEquals(0xFFE2E8F0.toInt(), you100.lightBgArgb)
+        assertEquals(0xFF1A202C.toInt(), you100.darkBgArgb)
     }
 }

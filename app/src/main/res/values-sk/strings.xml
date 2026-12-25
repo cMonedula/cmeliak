@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Čmeliak</string>
 
     <!-- Plurals (SK: one, few, other) -->
     <plurals name="common_ticket_count">
@@ -95,7 +94,6 @@
     <string name="widget_ticket_none_title">Žiadny aktívny lístok</string>
     <string name="widget_ticket_none_subtitle">Ťuknutím pridáš PDF alebo obrázok</string>
     <string name="widget_btn_search">Spoje</string>
-    <string name="widget_ticket_aztec_cd">Aztec kód lístka</string>
     <string name="widget_countdown_ticket_fallback">Lístok</string>
     <string name="widget_countdown_archive_fallback">Archív</string>
     <string name="widget_countdown_running">Práve ide</string>
@@ -116,12 +114,17 @@
     <string name="widget_config_theme_dark">Tmavé</string>
     <string name="widget_config_opacity">Nepriehľadnosť pozadia</string>
     <string name="widget_config_opacity_hint" formatted="false">0 % = čistý blur • 100 % = plné pozadie podľa témy</string>
+    <string name="widget_config_opacity_hint_material" formatted="false">0 % = priehľadné pozadie • 100 % = plné pozadie podľa témy</string>
     <string name="widget_config_route_section">Trasa widgetu</string>
     <string name="widget_config_route_auto">Automaticky (prvá obľúbená trasa)</string>
     <string name="widget_config_station_section">Stanica widgetu</string>
     <string name="widget_config_station_auto">Automaticky (z obľúbenej trasy)</string>
     <string name="widget_config_station_label">Stanica</string>
     <string name="widget_config_favorites_quick">Z obľúbených</string>
+    <string name="widget_config_ticket_buttons_section">Tlačidlá a rozloženie</string>
+    <string name="widget_config_hide_carrier">Skryť tlačidlo dopravcu (ZSSK)</string>
+    <string name="widget_config_large_code">Zväčšiť tlačidlo na zobrazenie kódu</string>
+    <string name="widget_config_icon_only_buttons">Spodné tlačidlá len ako ikony</string>
 
     <!-- App Icons -->
     <string name="icon_cat_cmeliak">Čmeliak 770 / 771</string>
@@ -144,7 +147,6 @@
 
     <!-- Navigation & Carrier Launcher -->
     <string name="carrier_open_failed">Nepodarilo sa otvoriť %1$s.</string>
-    <string name="nav_station_default">Železničná stanica</string>
     <string name="nav_station_fallback_name">stanicu</string>
     <string name="nav_no_coordinates">Stanica nemá dostupné súradnice.</string>
     <string name="nav_chooser_title">Navigovať na stanicu %1$s</string>
@@ -528,8 +530,13 @@
     <string name="vm_gtfs_failed">Aktualizácia GVD zlyhala: %1$s</string>
     <string name="vm_check_connection">skontroluj pripojenie</string>
     <string name="vm_cz_disabled">Český grafikon bol vypnutý a odstránený zo zariadenia.</string>
-    <string name="vm_gtfs_mobile_blocked">Automatické aktualizácie grafikonov na mobilných dátach sú vypnuté.</string>
-    <string name="vm_gtfs_mobile_allowed">Automatické aktualizácie grafikonov na dátach sú povolené.</string>
+    <string name="vm_gtfs_policy_saved">Kontrola grafikonu nastavená na: %1$s</string>
+    <string name="vm_gtfs_update_available_sk">Je dostupný novší grafikon ŽSR. Aktualizuj ho v Nastaveniach.</string>
+    <string name="vm_gtfs_update_available_cz">Je dostupný novší český grafikon. Aktualizuj ho v Nastaveniach.</string>
+    <string name="vm_gtfs_update_available_both">Sú dostupné novšie grafikony ŽSR aj ČR. Aktualizuj ich v Nastaveniach.</string>
+    <string name="vm_gtfs_auto_updated_sk">Grafikon ŽSR sa automaticky aktualizoval.</string>
+    <string name="vm_gtfs_auto_updated_cz">Český grafikon sa automaticky aktualizoval.</string>
+    <string name="vm_gtfs_auto_updated_both">Grafikony ŽSR aj ČR sa automaticky aktualizovali.</string>
     <string name="vm_cz_staged">Nový český grafikon (%1$s – %2$s) bol pripravený do pamäte; aktuálny ostáva zachovaný.</string>
     <string name="vm_cz_downloaded">Český železničný grafikon stiahnutý (%1$s, platný do %2$s).</string>
     <string name="vm_cz_failed">Stiahnutie českého grafikonu zlyhalo: %1$s</string>
@@ -636,9 +643,6 @@
     <string name="common_cancel">Zrušiť</string>
     <string name="common_update">Aktualizovať</string>
     <string name="common_delete">Vymazať</string>
-    <string name="common_stop">Zastaviť</string>
-    <string name="common_export">Exportovať</string>
-    <string name="common_restore">Obnoviť</string>
     <string name="unit_min">min</string>
     <string name="gps_dialog_title">Vyžaduje sa presná poloha (GPS)</string>
     <string name="gps_dialog_intro">Automatická GPS kontrola meškania na zastávkach vyžaduje prístup k presnej polohe:</string>
@@ -691,7 +695,6 @@
     <string name="settings_zssk_autoprefill_label">Automaticky predvoliť cestujúceho a triedu</string>
     <string name="settings_zssk_age_button">Vek: %1$s</string>
     <string name="settings_zssk_discount_button">Zľava: %1$s</string>
-    <string name="settings_data_sources_header">Dáta a zdroje</string>
     <string name="settings_disruptions_title">Zdroje mimoriadností (RSS / JSON)</string>
     <plurals name="settings_disruptions_sub">
         <item quantity="one">ZSSK, ČD, ostatní dopravcovia a vlastný hook (%1$d aktívny)</item>
@@ -707,19 +710,28 @@
     <string name="settings_gtfs_cz_off_fallback">Vypnuté • zapnutím sa stiahne železničný grafikon ČR</string>
     <string name="settings_gtfs_cz_update_title">Aktualizovať český grafikon</string>
     <string name="settings_gtfs_cz_update_sub">Skontrolovať a stiahnuť aktuálny alebo nový GVD ČR</string>
-    <string name="settings_gtfs_cz_downloading_btn">Sťahujem český grafikon…</string>
-    <string name="settings_gtfs_no_mobile_title">Neaktualizovať grafikony na dátach</string>
-    <string name="settings_gtfs_no_mobile_sub">Grafikony sa samovoľne neaktualizujú na mobilných dátach; ručné tlačidlo Aktualizovať funguje vždy</string>
+    <string name="settings_gtfs_policy_title">Kontrola platnosti grafikonu</string>
+    <string name="settings_gtfs_policy_off">Nekontrolovať</string>
+    <string name="settings_gtfs_policy_off_desc">Na Wi-Fi ani na mobilných dátach nič nekontroluje; grafikony sa aktualizujú iba ručne.</string>
+    <string name="settings_gtfs_policy_check_wifi">Kontrolovať len na Wi-Fi</string>
+    <string name="settings_gtfs_policy_check_wifi_desc">Na Wi-Fi overí dostupnosť novšieho grafikonu a upozorní ťa bez sťahovania; na dátach nekontroluje.</string>
+    <string name="settings_gtfs_policy_check_any">Kontrolovať aj na dátach</string>
+    <string name="settings_gtfs_policy_check_any_desc">Na Wi-Fi aj na mobilných dátach overí dostupnosť novšieho grafikonu a upozorní ťa bez sťahovania.</string>
+    <string name="settings_gtfs_policy_auto_wifi">Automaticky aktualizovať cez Wi-Fi</string>
+    <string name="settings_gtfs_policy_auto_wifi_desc">Na Wi-Fi automaticky stiahne novší alebo expirovaný grafikon; na mobilných dátach iba overí dostupnosť a upozorní ťa bez sťahovania.</string>
+    <string name="settings_gtfs_policy_auto_any">Automaticky aktualizovať aj na dátach</string>
+    <string name="settings_gtfs_policy_auto_any_desc">Na Wi-Fi aj na mobilných dátach automaticky overí a stiahne novší alebo expirovaný grafikon.</string>
+    <string name="settings_gtfs_policy_scale_left">Vypnuté</string>
+    <string name="settings_gtfs_policy_scale_right">Auto + dáta</string>
+    <string name="settings_gtfs_policy_manual_hint">Ručné tlačidlo Aktualizovať funguje vždy bez ohľadu na zvolený režim.</string>
+    <string name="settings_gtfs_update_available_badge">Nová verzia</string>
     <string name="settings_backup_export_title">Exportovať zálohu (JSON)</string>
     <string name="settings_backup_export_sub">Nešifrovaný JSON s lístkami, Aztec kódmi a nastaveniami (bez ZSSK hesla)</string>
     <string name="settings_backup_import_title">Obnoviť zo zálohy (JSON)</string>
-    <string name="settings_backup_section_title">Záloha a prenos dát (JSON)</string>
-    <string name="settings_backup_section_desc">Exportuje nešifrovaný JSON súbor s lístkami (vrátane osobných údajov a platných Aztec kódov), zlúčenými trasami, obľúbenými spojeniami a nastaveniami. Heslo do ZSSK sa nikdy neexportuje, preto zálohu ukladaj na bezpečné miesto.</string>
     <string name="settings_clear_eshop_cache_title">Vyčistiť cache e-shopu</string>
     <string name="settings_clear_eshop_cache_sub">Odstráni dočasné súbory prehliadača bez odhlásenia</string>
     <string name="settings_clear_eshop_cache_sub_material">Odstráni dočasné súbory prehliadača bez odhlásenia zo ZSSK.</string>
     <string name="settings_promoted_status_title">Stav dynamických oznámení</string>
-    <string name="cd_open_promoted_settings">Otvoriť nastavenia dynamických oznámení</string>
     <string name="settings_battery_opt_title">Optimalizácia batérie (pozadie)</string>
     <string name="settings_battery_opt_unrestricted">Bez obmedzení • notifikácie môžu bežať na pozadí</string>
     <string name="settings_battery_opt_restricted">Obmedzená batéria • systém môže uspať notifikácie</string>
@@ -772,10 +784,10 @@
     <string name="settings_personal_stats_sub">Súkromné štatistiky iba pre teba (meškania pri príchode, budíky na výstup, upozornenia na odchod). Ukladajú sa len v telefóne a s nikým sa nezdieľajú.</string>
     <string name="settings_open_wrapped_title">Otvoriť Čmeliak Wrapped</string>
     <string name="settings_open_wrapped_sub">Súhrn ciest za grafikon %1$s – %2$s</string>
-    <string name="settings_open_wrapped_period_btn">Otvoriť Čmeliak Wrapped (%1$s)</string>
     <string name="settings_licenses_header">Zdroje dát a licencie</string>
     <string name="settings_license_gtfs_sk_title">Grafikon vlakov SR (GTFS)</string>
-    <string name="settings_license_gtfs_sk_sub">Železnice Slovenskej republiky (data.gov.sk) • licencia CC BY</string>
+    <string name="settings_about_version_sub">Verzia %1$s</string>
+    <string name="settings_license_gtfs_sk_sub">Železnice Slovenskej republiky (data.gov.sk) • licencia CC BY 4.0</string>
     <string name="settings_license_map_title">Železničná sieť a mapa</string>
     <string name="settings_license_gtfs_cz_title">Voliteľný český grafikon (ČR)</string>
     <string name="settings_license_weather_title">Predpoveď počasia v cieli</string>
@@ -1363,12 +1375,15 @@
     <string name="itin_full_schedule_title">Rozpis cesty</string>
     <string name="itin_wheelchair_accessible">Bezbariérový</string>
     <string name="itin_border_point_tag">Hraničný bod SR</string>
+    <string name="itin_border_crossing_separator">Prechod cez štátnu hranicu</string>
     <string name="itin_beyond_border_tag">Za hranicami</string>
     <string name="itin_nad_tag">NAD</string>
     <string name="itin_train_final_dest">Cieľová stanica vlaku</string>
     <string name="itin_gps_map_unavailable">GPS trasa nie je dostupná</string>
     <string name="itin_map_route_detail">Detail trasy</string>
     <string name="itin_map_full_sk">Celé Slovensko</string>
+    <string name="itin_map_full_cs">Česko a SR</string>
+    <string name="itin_map_full_cz">Celé Česko</string>
 
     <string name="itin_transfer_named">Prestup (%1$s)</string>
     <string name="itin_transfer_plain">Prestup</string>

@@ -285,7 +285,8 @@ fun CmeliakWrappedDialog(
     onTogglePersonalStats: (Boolean) -> Unit,
     onClearPersonalStats: () -> Unit,
     onDismiss: () -> Unit,
-    period: WrappedPeriod = WrappedPeriod.activeWrappedPeriod() ?: WrappedPeriod.GVD_2025_2026
+    period: WrappedPeriod = WrappedPeriod.activeWrappedPeriod() ?: WrappedPeriod.GVD_2025_2026,
+    mapFocusMode: MapFocusMode = SlovakiaBasemap.activeMapFocusMode(LocalContext.current)
 ) {
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
     val context = LocalContext.current
@@ -484,6 +485,7 @@ fun CmeliakWrappedDialog(
                                     )
                                     AllTimeSlovakiaMap(
                                         polylines = stats.routePolylines,
+                                        mapFocusMode = mapFocusMode,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(210.dp)
@@ -538,6 +540,7 @@ fun CmeliakWrappedDialog(
             CompositionLocalProvider(LocalOneUiRootHazeState provides wrappedHazeState) {
                 WrappedExportPreviewSheet(
                     stats = loadedStats,
+                    mapFocusMode = mapFocusMode,
                     isOneUi = isOneUi,
                     onDismiss = { showExportSheet = false }
                 )
@@ -549,6 +552,7 @@ fun CmeliakWrappedDialog(
 @Composable
 private fun WrappedExportPreviewSheet(
     stats: CmeliakWrappedStats,
+    mapFocusMode: MapFocusMode,
     isOneUi: Boolean,
     onDismiss: () -> Unit
 ) {
@@ -563,6 +567,7 @@ private fun WrappedExportPreviewSheet(
         initialValue = null,
         context,
         stats,
+        mapFocusMode,
         selectedTheme,
         selectedBlocks
     ) {
@@ -571,7 +576,8 @@ private fun WrappedExportPreviewSheet(
                 context = context,
                 stats = stats,
                 theme = selectedTheme,
-                selectedBlocks = selectedBlocks
+                selectedBlocks = selectedBlocks,
+                mapFocusMode = mapFocusMode
             )
         }
     }

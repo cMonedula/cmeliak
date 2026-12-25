@@ -170,10 +170,73 @@ data class GtfsFeedHeader(
     }
 }
 
+enum class GtfsAutoCheckPolicy(val id: String, val level: Int) {
+    OFF("off", 0),
+    CHECK_WIFI_ONLY("check_wifi", 1),
+    CHECK_ANY_NETWORK("check_any", 2),
+    AUTO_UPDATE_WIFI_ONLY("auto_wifi", 3),
+    AUTO_UPDATE_ANY_NETWORK("auto_any", 4);
+
+    val checksForUpdates: Boolean
+        get() = level >= CHECK_WIFI_ONLY.level
+
+    val allowsCheckOnMobileData: Boolean
+        get() = level >= CHECK_ANY_NETWORK.level
+
+    val autoDownloads: Boolean
+        get() = level >= AUTO_UPDATE_WIFI_ONLY.level
+
+    val allowsAutoDownloadOnMobileData: Boolean
+        get() = this == AUTO_UPDATE_ANY_NETWORK
+
+    fun permitsCheckOnNetwork(isMeteredOrMobile: Boolean): Boolean =
+        checksForUpdates && (!isMeteredOrMobile || allowsCheckOnMobileData)
+
+    fun permitsAutoDownloadOnNetwork(isMeteredOrMobile: Boolean): Boolean =
+        autoDownloads && (!isMeteredOrMobile || allowsAutoDownloadOnMobileData)
+
+    fun shouldCheckNow(
+        isMeteredOrMobile: Boolean,
+        lastCheckEpochMs: Long,
+        nowMs: Long,
+        isActiveExpired: Boolean,
+        minIntervalMs: Long = 24L * 3600_000L,
+        expiredRetryIntervalMs: Long = 3L * 3600_000L
+    ): Boolean {
+        if (!permitsCheckOnNetwork(isMeteredOrMobile)) return false
+        if (lastCheckEpochMs <= 0L) return true
+        val elapsed = (nowMs - lastCheckEpochMs).coerceAtLeast(0L)
+        val requiredInterval = if (isActiveExpired) expiredRetryIntervalMs else minIntervalMs
+        return elapsed >= requiredInterval
+    }
+
+    companion object {
+        val DEFAULT: GtfsAutoCheckPolicy = AUTO_UPDATE_WIFI_ONLY
+
+        fun fromLevel(level: Int): GtfsAutoCheckPolicy =
+            entries.firstOrNull { it.level == level }
+                ?: if (level <= 0) OFF else AUTO_UPDATE_ANY_NETWORK
+
+        fun fromId(id: String?): GtfsAutoCheckPolicy {
+            if (id.isNullOrBlank()) return DEFAULT
+            return entries.firstOrNull { it.id.equals(id.trim(), ignoreCase = true) } ?: DEFAULT
+        }
+
+        fun fromLegacyBlockMobile(blockMobile: Boolean): GtfsAutoCheckPolicy =
+            if (blockMobile) AUTO_UPDATE_WIFI_ONLY else AUTO_UPDATE_ANY_NETWORK
+    }
+}
+
 fun GtfsGraph.toFeedHeader(): GtfsFeedHeader = GtfsFeedHeader(
     feedVersion = feedVersion,
     feedStartDate = feedStartDate,
     feedEndDate = feedEndDate
+)
+
+fun GtfsGraph.toEffectiveFeedHeader(): GtfsFeedHeader = GtfsFeedHeader(
+    feedVersion = feedVersion,
+    feedStartDate = feedStartDate.ifBlank { effectiveStartDate?.toYmd()?.toString().orEmpty() },
+    feedEndDate = feedEndDate.ifBlank { effectiveEndDate?.toYmd()?.toString().orEmpty() }
 )
 
 enum class BundledComparisonDecision {

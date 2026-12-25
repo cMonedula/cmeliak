@@ -677,6 +677,8 @@ class ActiveTripService : Service() {
             }
         }
 
+        val isRestoreAction = intent?.action == ACTION_RESTORE_PERSISTED
+        val fromBackgroundRestore = intent?.getBooleanExtra(EXTRA_FROM_BACKGROUND_RESTORE, false) == true
         val specJson = intent?.getStringExtra(EXTRA_SPEC_JSON)
         val parsedFromIntent = specJson?.let { LiveTripSpec.fromJson(it) }
         val spec = parsedFromIntent ?: recoveredSpec
@@ -688,9 +690,9 @@ class ActiveTripService : Service() {
         }
 
         val nowStart = System.currentTimeMillis()
-        if (parsedFromIntent == null) {
+        if (parsedFromIntent == null || isRestoreAction) {
             val resolvedRestored = LiveTripTimeline.resolve(spec, nowStart)
-            if (nowStart > resolvedRestored.tripEndMs + 10 * 60_000L) {
+            if (nowStart > resolvedRestored.tripEndMs + LiveTripTimeline.AUTO_STOP_AFTER_ARRIVAL_MS) {
                 ActiveTripStateStore.clear(this)
                 activeSpec = null
                 markStoppedAndEmit(nowStart)
@@ -713,14 +715,14 @@ class ActiveTripService : Service() {
         notifiedMissedConnKeys.clear()
         _missedConnectionAlert.value = null
         ensureChannel()
-        val initialNotification = buildRichNotification(spec, nowStart)
-        startForegroundCompat(initialNotification)
+        val initialNotification = buildRichNotification(spec, nowStart, silentRepost = isRestoreAction)
+        startForegroundCompat(initialNotification, allowLocationType = !fromBackgroundRestore)
         registerScreenWakeReceiver()
         if (!spec.isDemo) {
             scheduleNextGpsAlarm(spec, nowStart)
             scheduleNextMilestoneAlarm(spec, nowStart)
         }
-        if (parsedFromIntent != null && !spec.isDemo) {
+        if (parsedFromIntent != null && !isRestoreAction && !spec.isDemo) {
             disruptionCheckJob = serviceScope.launch {
                 val disruptions = runCatching {
                     DisruptionRepository(applicationContext).fetchLatest(force = false)
@@ -857,16 +859,21 @@ class ActiveTripService : Service() {
         }
     }
 
-    private fun startForegroundCompat(notification: Notification) {
+    private fun startForegroundCompat(notification: Notification, allowLocationType: Boolean = true) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val fgsType = if (SmartDelayPrefs.isEnabled(this) && SmartDelayPrefs.hasFineLocation(this)) {
+            val wantLocation = allowLocationType &&
+                SmartDelayPrefs.isEnabled(this) &&
+                SmartDelayPrefs.hasFineLocation(this)
+            val fgsType = if (wantLocation) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
             } else {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             }
             try {
                 startForeground(NOTIFICATION_ID, notification, fgsType)
-            } catch (_: SecurityException) {
+                startedWithoutLocationType = !wantLocation && !allowLocationType
+            } catch (_: Exception) {
+                startedWithoutLocationType = true
                 startForeground(
                     NOTIFICATION_ID,
                     notification,
@@ -874,6 +881,7 @@ class ActiveTripService : Service() {
                 )
             }
         } else {
+            startedWithoutLocationType = false
             startForeground(NOTIFICATION_ID, notification)
         }
     }
@@ -1767,6 +1775,8 @@ class ActiveTripService : Service() {
         private const val DISMISS_RESTORE_REQ_CODE = 7711
         private const val SILENT_REPOST_GROUP_KEY = "cmeliak_live_trip_silent"
         const val ACTION_STOP = "sk.cmeliak.app.trip.STOP"
+        const val ACTION_RESTORE_PERSISTED = "sk.cmeliak.app.trip.RESTORE_PERSISTED"
+        private const val EXTRA_FROM_BACKGROUND_RESTORE = "from_background_restore"
         const val ACTION_NOTIFICATION_DISMISSED = "sk.cmeliak.app.trip.NOTIFICATION_DISMISSED"
         const val ACTION_SHIFT_DELAY = "sk.cmeliak.app.trip.SHIFT_DELAY"
         const val ACTION_SET_DELAY = "sk.cmeliak.app.trip.SET_DELAY"
@@ -1861,6 +1871,49 @@ class ActiveTripService : Service() {
         @Volatile
         var isRunning: Boolean = false
             private set
+        @Volatile
+        var startedWithoutLocationType: Boolean = false
+            private set
+
+        internal fun isPersistedTripRestorable(
+            spec: LiveTripSpec,
+            nowMs: Long = System.currentTimeMillis()
+        ): Boolean {
+            if (spec.isDemo || spec.segments.isEmpty()) return false
+            val resolved = LiveTripTimeline.resolve(spec, nowMs)
+            return nowMs <= resolved.tripEndMs + LiveTripTimeline.AUTO_STOP_AFTER_ARRIVAL_MS
+        }
+
+        fun restoreIfPersisted(
+            context: Context,
+            fromBackgroundBroadcast: Boolean = false,
+            nowMs: Long = System.currentTimeMillis()
+        ): Boolean {
+            val appCtx = context.applicationContext
+            if (isRunning && isNotificationCurrentlyPosted(appCtx)) return true
+            if (wasRecentlyStopped(nowMs)) return false
+            val savedSpec = ActiveTripStateStore.load(appCtx) ?: return false
+            if (!isPersistedTripRestorable(savedSpec, nowMs)) {
+                ActiveTripStateStore.clear(appCtx)
+                return false
+            }
+            val nm = appCtx.getSystemService(NotificationManager::class.java)
+            if (nm?.areNotificationsEnabled() == false) return false
+            clearRecentStopMarker()
+            val intent = Intent(appCtx, ActiveTripService::class.java).apply {
+                action = ACTION_RESTORE_PERSISTED
+                putExtra(EXTRA_SPEC_JSON, savedSpec.toJson())
+                putExtra(EXTRA_FROM_BACKGROUND_RESTORE, fromBackgroundBroadcast)
+            }
+            val started = runCatching {
+                appCtx.startForegroundService(intent)
+                true
+            }.getOrDefault(false)
+            if (started) {
+                _activeTripSnapshot.value = buildSnapshot(savedSpec, nowMs, appCtx)
+            }
+            return started
+        }
 
         fun wasRecentlyStopped(nowMs: Long = System.currentTimeMillis()): Boolean {
             val stoppedAt = lastStoppedAtMs
@@ -1877,6 +1930,7 @@ class ActiveTripService : Service() {
 
         internal fun markStoppedAndEmit(nowMs: Long = System.currentTimeMillis()) {
             isRunning = false
+            startedWithoutLocationType = false
             lastStoppedAtMs = nowMs
             _liveDelayMinutes.value = 0
             _liveDelayTrainLabel.value = null

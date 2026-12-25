@@ -29,8 +29,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -125,6 +128,7 @@ class CmeliakWidgetConfigActivity : ComponentActivity() {
 
                 WidgetConfigScreen(
                     kind = kind,
+                    uiStyle = uiStyle,
                     initialConfig = initialConfig,
                     graph = graph,
                     favoriteRoutes = favoriteRoutes,
@@ -161,6 +165,7 @@ class CmeliakWidgetConfigActivity : ComponentActivity() {
 @Composable
 private fun WidgetConfigScreen(
     kind: WidgetConfigKind,
+    uiStyle: AppUiStyle,
     initialConfig: WidgetInstanceConfig,
     graph: GtfsGraph?,
     favoriteRoutes: List<Pair<Stop, Stop>>,
@@ -170,6 +175,9 @@ private fun WidgetConfigScreen(
 ) {
     var opacityPercent by remember { mutableIntStateOf(initialConfig.opacityPercent) }
     var bgTheme by remember { mutableStateOf(initialConfig.backgroundTheme) }
+    var hideCarrierButton by remember { mutableStateOf(initialConfig.hideCarrierButton) }
+    var largeCodeButton by remember { mutableStateOf(initialConfig.largeCodeButton) }
+    var iconOnlyBottomButtons by remember { mutableStateOf(initialConfig.iconOnlyBottomButtons) }
 
     var useCustomRoute by remember {
         mutableStateOf(initialConfig.customOriginStopName.isNotBlank() && initialConfig.customDestStopName.isNotBlank())
@@ -189,14 +197,24 @@ private fun WidgetConfigScreen(
         backgroundTheme = bgTheme,
         customOriginStopName = if (useCustomRoute) originQuery.trim() else "",
         customDestStopName = if (useCustomRoute) destQuery.trim() else "",
-        customStationName = if (useCustomStation) stationQuery.trim() else ""
+        customStationName = if (useCustomStation) stationQuery.trim() else "",
+        hideCarrierButton = hideCarrierButton,
+        largeCodeButton = largeCodeButton,
+        iconOnlyBottomButtons = iconOnlyBottomButtons
     )
-    val previewColors = WidgetAppearanceResolver.resolveColors(previewConfig)
+    val previewColors = WidgetAppearanceResolver.resolveColors(previewConfig, uiStyle = uiStyle)
     val previewBg = Color(if (isSystemDark) previewColors.darkBgArgb else previewColors.lightBgArgb)
     val previewPrimary = Color(if (isSystemDark) previewColors.darkTextPrimary else previewColors.lightTextPrimary)
     val previewSecondary = Color(if (isSystemDark) previewColors.darkTextSecondary else previewColors.lightTextSecondary)
     val previewAccent = Color(if (isSystemDark) previewColors.darkAccent else previewColors.lightAccent)
+    val previewAccentMuted = Color(if (isSystemDark) previewColors.darkAccentMuted else previewColors.lightAccentMuted)
     val previewDivider = Color(if (isSystemDark) previewColors.darkDivider else previewColors.lightDivider)
+    val previewPillBg = when (WidgetAppearanceResolver.resolvePillStyle(previewConfig)) {
+        WidgetPillStyle.LIGHT -> Color(0xB8EEF3FA)
+        WidgetPillStyle.DARK -> Color(0x26FCFCFF)
+        WidgetPillStyle.TRANSLUCENT_DARK -> Color(0x380D121C)
+        WidgetPillStyle.AUTO_SYSTEM -> if (isSystemDark) Color(0x26FCFCFF) else Color(0xB8EEF3FA)
+    }
 
     val widgetLabel = when (kind) {
         WidgetConfigKind.TICKET -> stringResource(R.string.widget_ticket_label)
@@ -298,52 +316,124 @@ private fun WidgetConfigScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "13:24",
-                                    color = previewPrimary,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = Color(0xFFFF671F)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "13:24",
+                                            color = previewPrimary,
+                                            fontSize = 22.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Color(0xFFFF671F)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.widget_preview_countdown),
+                                                color = Color.White,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                        if (!largeCodeButton) {
+                                            Spacer(Modifier.weight(1f))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(previewPillBg),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.QrCode2,
+                                                    contentDescription = null,
+                                                    tint = previewAccent,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
-                                        text = stringResource(R.string.widget_preview_countdown),
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        text = "Zvolen → Žilina",
+                                        color = previewPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.widget_preview_ticket_meta),
+                                        color = previewAccentMuted,
+                                        fontSize = 12.sp
                                     )
                                 }
-                                Spacer(Modifier.weight(1f))
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(previewDivider),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Default.QrCode2,
-                                        contentDescription = null,
-                                        tint = previewAccent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                if (largeCodeButton) {
+                                    Spacer(Modifier.width(10.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(CircleShape)
+                                            .background(previewPillBg),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Default.QrCode2,
+                                            contentDescription = null,
+                                            tint = previewAccent,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    }
                                 }
                             }
-                            Text(
-                                text = "Zvolen → Žilina",
-                                color = previewPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = stringResource(R.string.widget_preview_ticket_meta),
-                                color = previewAccent,
-                                fontSize = 12.sp
-                            )
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val actions = buildList {
+                                    add(Icons.Default.Notifications to stringResource(R.string.widget_btn_nowbar))
+                                    if (!hideCarrierButton) {
+                                        add(Icons.AutoMirrored.Filled.OpenInNew to stringResource(R.string.carrier_zssk_short))
+                                    }
+                                    add(Icons.Default.Search to stringResource(R.string.widget_btn_search))
+                                }
+                                actions.forEach { (icon, label) ->
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(30.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(previewPillBg)
+                                            .padding(horizontal = 8.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            tint = previewAccent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        if (!iconOnlyBottomButtons) {
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = label,
+                                                color = previewAccent,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                         WidgetConfigKind.ROUTE -> {
                             val title = if (useCustomRoute && originQuery.isNotBlank() && destQuery.isNotBlank()) {
@@ -444,10 +534,70 @@ private fun WidgetConfigScreen(
                     }
                 }
                 Text(
-                    text = stringResource(R.string.widget_config_opacity_hint),
+                    text = stringResource(
+                        if (uiStyle == AppUiStyle.ONE_UI) {
+                            R.string.widget_config_opacity_hint
+                        } else {
+                            R.string.widget_config_opacity_hint_material
+                        }
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            // Boarding Pass button & layout options
+            if (kind == WidgetConfigKind.TICKET) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = stringResource(R.string.widget_config_ticket_buttons_section),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.widget_config_hide_carrier),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = hideCarrierButton,
+                            onCheckedChange = { hideCarrierButton = it }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.widget_config_large_code),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = largeCodeButton,
+                            onCheckedChange = { largeCodeButton = it }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.widget_config_icon_only_buttons),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = iconOnlyBottomButtons,
+                            onCheckedChange = { iconOnlyBottomButtons = it }
+                        )
+                    }
+                }
             }
 
             // Route picker for Favorite Route widget

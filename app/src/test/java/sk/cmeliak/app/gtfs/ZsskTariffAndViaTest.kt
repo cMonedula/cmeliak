@@ -1,6 +1,7 @@
 package sk.cmeliak.app.gtfs
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -50,6 +51,15 @@ class ZsskTariffAndViaTest {
             Carrier.TREZ,
             Carrier.detect(agencyId = "3", agencyName = "Trenčianska elektrická železnica, n.o.", trainCode = "Os 33295")
         )
+        assertEquals(
+            Carrier.ARRIVA,
+            Carrier.detect(agencyId = "cz:3189", agencyName = "Arriva", trainCode = "R 1071")
+        )
+        assertEquals(
+            Carrier.ARRIVA,
+            Carrier.detect(agencyId = "cz:3189", agencyName = "ARRIVA vlaky s.r.o.", trainCode = "R 1071")
+        )
+        assertNotEquals(Carrier.CD.brandBgArgb, Carrier.ARRIVA.brandBgArgb)
     }
 
     @Test

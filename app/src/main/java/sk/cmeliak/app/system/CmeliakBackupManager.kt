@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import sk.cmeliak.app.R
+import sk.cmeliak.app.gtfs.GtfsAutoCheckPolicy
 import sk.cmeliak.app.gtfs.GtfsRepository
 import sk.cmeliak.app.gtfs.ZsskDiscountProfile
 import sk.cmeliak.app.security.BoundedIo
@@ -75,6 +76,7 @@ object CmeliakBackupManager {
                 put("showStationNavigationButtons", AppUiStyle.isShowStationNavigationButtons(context))
                 put("showAlightingConnections", AppUiStyle.isShowAlightingConnections(context))
                 put("blockAutoGtfsUpdateOnMobileData", GtfsRepository.isBlockAutoUpdateOnMobileData(context))
+                put("gtfsAutoCheckPolicy", GtfsRepository.getAutoCheckPolicy(context).id)
                 put("personalStatsEnabled", PersonalStatsStore.isEnabled(context))
             }
 
@@ -199,7 +201,12 @@ object CmeliakBackupManager {
                         settingsObj.optBoolean("showAlightingConnections", true)
                     )
                 }
-                if (settingsObj.has("blockAutoGtfsUpdateOnMobileData")) {
+                if (settingsObj.has("gtfsAutoCheckPolicy")) {
+                    GtfsRepository.setAutoCheckPolicy(
+                        context,
+                        GtfsAutoCheckPolicy.fromId(settingsObj.optString("gtfsAutoCheckPolicy"))
+                    )
+                } else if (settingsObj.has("blockAutoGtfsUpdateOnMobileData")) {
                     GtfsRepository.setBlockAutoUpdateOnMobileData(
                         context,
                         settingsObj.optBoolean("blockAutoGtfsUpdateOnMobileData", true)

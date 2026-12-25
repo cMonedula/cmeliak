@@ -12,6 +12,13 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+data class RailGeoBounds(
+    val minLat: Double,
+    val maxLat: Double,
+    val minLon: Double,
+    val maxLon: Double
+)
+
 data class RailEdge(
     val u: Int,
     val v: Int,
@@ -31,8 +38,12 @@ class RailTrackGraph(
     val nodeLat: DoubleArray,
     val nodeLon: DoubleArray,
     val edges: List<RailEdge>,
-    val sourceAttribution: String = "OpenStreetMap contributors (ODbL)"
+    val sourceAttribution: String = "OpenStreetMap contributors (ODbL)",
+    coverageBoundsOverride: List<RailGeoBounds> = emptyList()
 ) {
+    val coverageBounds: List<RailGeoBounds> = coverageBoundsOverride.ifEmpty {
+        RailTrackNetwork.computeGraphBounds(edges)?.let(::listOf) ?: emptyList()
+    }
     private data class CachedSegmentRoute(
         val points: List<Pair<Double, Double>>,
         val routedOnTrack: Boolean
@@ -529,12 +540,153 @@ class RailTrackGraph(
 }
 
 object RailTrackNetwork {
-    private const val ASSET_NAME = "sk_rail_network.json"
+    private const val SK_ASSET_NAME = "sk_rail_network.json"
+    private const val CZ_ASSET_NAME = "cz_rail_network.json"
 
     @Volatile
-    private var cachedGraph: RailTrackGraph? = null
+    private var cachedSkGraph: RailTrackGraph? = null
+    @Volatile
+    private var cachedCzGraph: RailTrackGraph? = null
+    @Volatile
+    private var cachedCsGraph: RailTrackGraph? = null
 
-    fun getCached(): RailTrackGraph? = cachedGraph
+    fun getCached(): RailTrackGraph? = cachedCsGraph ?: cachedSkGraph ?: cachedCzGraph
+
+    internal fun computeGraphBounds(edges: List<RailEdge>): RailGeoBounds? {
+        var minLat = Double.POSITIVE_INFINITY
+        var maxLat = Double.NEGATIVE_INFINITY
+        var minLon = Double.POSITIVE_INFINITY
+        var maxLon = Double.NEGATIVE_INFINITY
+        var found = false
+        for (e in edges) {
+            if (!e.isBackground) continue
+            for (i in e.lat.indices) {
+                found = true
+                val lat = e.lat[i]
+                val lon = e.lon[i]
+                if (lat < minLat) minLat = lat
+                if (lat > maxLat) maxLat = lat
+                if (lon < minLon) minLon = lon
+                if (lon > maxLon) maxLon = lon
+            }
+        }
+        return if (found) RailGeoBounds(minLat, maxLat, minLon, maxLon) else null
+    }
+
+    fun merge(first: RailTrackGraph, second: RailTrackGraph): RailTrackGraph {
+        val snapScale = 250.0 // ~440 m bucket width for fast neighbor lookup
+        val nodeGrid = HashMap<Long, ArrayList<Int>>(first.nodeLat.size)
+        val mergedLat = ArrayList<Double>(first.nodeLat.size + second.nodeLat.size)
+        val mergedLon = ArrayList<Double>(first.nodeLon.size + second.nodeLon.size)
+
+        fun key(gx: Int, gy: Int): Long = (gx.toLong() shl 32) or (gy.toLong() and 0xFFFF_FFFFL)
+
+        for (i in first.nodeLat.indices) {
+            val lat = first.nodeLat[i]
+            val lon = first.nodeLon[i]
+            mergedLat.add(lat)
+            mergedLon.add(lon)
+            val gx = floor(lat * snapScale).toInt()
+            val gy = floor(lon * snapScale).toInt()
+            nodeGrid.getOrPut(key(gx, gy)) { ArrayList(2) }.add(i)
+        }
+
+        val firstBounds = computeGraphBounds(first.edges)
+        val firstBgGrid = HashMap<Long, ArrayList<Pair<Double, Double>>>(first.edges.size * 2)
+        val bgScale = 100.0
+        for (e in first.edges) {
+            if (!e.isBackground) continue
+            for (i in e.lat.indices) {
+                val gx = floor(e.lat[i] * bgScale).toInt()
+                val gy = floor(e.lon[i] * bgScale).toInt()
+                firstBgGrid.getOrPut(key(gx, gy)) { ArrayList(4) }.add(e.lat[i] to e.lon[i])
+            }
+        }
+
+        fun nearFirstBg(lat: Double, lon: Double, maxDistM: Double = 350.0): Boolean {
+            if (firstBounds == null ||
+                lat < firstBounds.minLat || lat > firstBounds.maxLat ||
+                lon < firstBounds.minLon || lon > firstBounds.maxLon
+            ) {
+                return false
+            }
+            val gx = floor(lat * bgScale).toInt()
+            val gy = floor(lon * bgScale).toInt()
+            for (dx in -1..1) {
+                for (dy in -1..1) {
+                    val pts = firstBgGrid[key(gx + dx, gy + dy)] ?: continue
+                    for ((pLat, pLon) in pts) {
+                        if (RailTrackGraph.haversineM(lat, lon, pLat, pLon) <= maxDistM) {
+                            return true
+                        }
+                    }
+                }
+            }
+            return false
+        }
+
+        val remapSecond = IntArray(second.nodeLat.size)
+        for (i in second.nodeLat.indices) {
+            val lat = second.nodeLat[i]
+            val lon = second.nodeLon[i]
+            val gx = floor(lat * snapScale).toInt()
+            val gy = floor(lon * snapScale).toInt()
+            var bestNode = -1
+            var bestDist = 180.0
+            for (dx in -1..1) {
+                for (dy in -1..1) {
+                    val bucket = nodeGrid[key(gx + dx, gy + dy)] ?: continue
+                    for (cand in bucket) {
+                        val d = RailTrackGraph.haversineM(lat, lon, mergedLat[cand], mergedLon[cand])
+                        if (d <= bestDist) {
+                            bestDist = d
+                            bestNode = cand
+                        }
+                    }
+                }
+            }
+            if (bestNode >= 0) {
+                remapSecond[i] = bestNode
+            } else {
+                val newIdx = mergedLat.size
+                mergedLat.add(lat)
+                mergedLon.add(lon)
+                remapSecond[i] = newIdx
+                nodeGrid.getOrPut(key(gx, gy)) { ArrayList(2) }.add(newIdx)
+            }
+        }
+
+        val mergedEdges = ArrayList<RailEdge>(first.edges.size + second.edges.size)
+        mergedEdges.addAll(first.edges)
+        for (e in second.edges) {
+            val u = remapSecond[e.u]
+            val v = remapSecond[e.v]
+            val midIdx = e.lat.size / 2
+            val duplicateBg = e.isBackground &&
+                nearFirstBg(e.lat.first(), e.lon.first()) &&
+                nearFirstBg(e.lat.last(), e.lon.last()) &&
+                nearFirstBg(e.lat[midIdx], e.lon[midIdx])
+            mergedEdges.add(
+                RailEdge(
+                    u = u,
+                    v = v,
+                    lat = e.lat,
+                    lon = e.lon,
+                    cumLenM = e.cumLenM,
+                    totalLenM = e.totalLenM,
+                    isBackground = e.isBackground && !duplicateBg
+                )
+            )
+        }
+
+        return RailTrackGraph(
+            nodeLat = mergedLat.toDoubleArray(),
+            nodeLon = mergedLon.toDoubleArray(),
+            edges = mergedEdges,
+            sourceAttribution = first.sourceAttribution,
+            coverageBoundsOverride = first.coverageBounds + second.coverageBounds
+        )
+    }
 
     fun parse(jsonText: String): RailTrackGraph {
         val root = JSONObject(jsonText)
@@ -599,19 +751,49 @@ object RailTrackNetwork {
         )
     }
 
-    fun load(context: Context): RailTrackGraph? {
-        cachedGraph?.let { return it }
-        synchronized(this) {
-            cachedGraph?.let { return it }
-            val loaded = runCatching {
-                context.assets.open(ASSET_NAME).bufferedReader(Charsets.UTF_8).use { reader ->
-                    parse(reader.readText())
-                }
-            }.getOrNull()
-            if (loaded != null) {
-                cachedGraph = loaded
+    private fun loadAsset(context: Context, assetName: String): RailTrackGraph? = runCatching {
+        context.assets.open(assetName).bufferedReader(Charsets.UTF_8).use { reader ->
+            parse(reader.readText())
+        }
+    }.getOrNull()
+
+    fun load(context: Context): RailTrackGraph? =
+        load(context, includeSlovakia = true, includeCzechia = false)
+
+    fun load(
+        context: Context,
+        includeSlovakia: Boolean,
+        includeCzechia: Boolean
+    ): RailTrackGraph? {
+        if (!includeSlovakia && !includeCzechia) return null
+        if (includeSlovakia && !includeCzechia) {
+            cachedSkGraph?.let { return it }
+            synchronized(this) {
+                cachedSkGraph?.let { return it }
+                return loadAsset(context, SK_ASSET_NAME)?.also { cachedSkGraph = it }
             }
-            return loaded
+        }
+        if (!includeSlovakia && includeCzechia) {
+            cachedCzGraph?.let { return it }
+            synchronized(this) {
+                cachedCzGraph?.let { return it }
+                return loadAsset(context, CZ_ASSET_NAME)?.also { cachedCzGraph = it }
+            }
+        }
+        cachedCsGraph?.let { return it }
+        synchronized(this) {
+            cachedCsGraph?.let { return it }
+            val sk = cachedSkGraph ?: loadAsset(context, SK_ASSET_NAME)?.also { cachedSkGraph = it }
+            val cz = cachedCzGraph ?: loadAsset(context, CZ_ASSET_NAME)?.also { cachedCzGraph = it }
+            val combined = when {
+                sk != null && cz != null -> merge(sk, cz)
+                sk != null -> sk
+                else -> cz
+            }
+            if (combined != null) {
+                cachedCsGraph = combined
+            }
+            return combined
         }
     }
 }

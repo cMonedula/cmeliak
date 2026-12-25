@@ -51,11 +51,24 @@ object StationNameMatcher {
         " hlavna stanica",
         " hlavni nadrazi",
         " centralna",
+        " osob.st.",
+        " osob.st",
+        " osob.",
+        " osob",
         " hl.st.",
+        " hl.st",
+        " hl.s.",
+        " hl.s",
         " hl.n.",
+        " hl.n",
         " os.st.",
+        " os.st",
+        " os.s.",
+        " os.s",
         " hl.",
+        " hl",
         " os.",
+        " os",
         " glowny",
         " mesto",
         " hbf",
@@ -142,6 +155,22 @@ object StationNameMatcher {
 
     fun isSlovakStop(stop: Stop): Boolean = stop.id.startsWith("56")
 
+    fun stationNamesMatch(rawA: String, rawB: String): Boolean {
+        val a = stripParenthetical(canonicalize(rawA))
+        val b = stripParenthetical(canonicalize(rawB))
+        if (a.isEmpty() || b.isEmpty()) return false
+        if (a == b) return true
+
+        val baseA = extractCityBaseFromNoParen(a)
+        val baseB = extractCityBaseFromNoParen(b)
+        val isMainA = wantsMainStation(a) || (baseA.isNotEmpty() && a == baseA)
+        val isMainB = wantsMainStation(b) || (baseB.isNotEmpty() && b == baseB)
+        if (isMainA && isMainB && baseA.length >= 3 && baseA == baseB) return true
+
+        return (a.endsWith('.') && isBoundaryPrefixMatch(b, a)) ||
+            (b.endsWith('.') && isBoundaryPrefixMatch(a, b))
+    }
+
     fun isSlovakBorderStationName(name: String): Boolean {
         val canon = stripParenthetical(canonicalize(name))
         return canon in ALL_BORDER_STATION_NORMS
@@ -168,8 +197,36 @@ object StationNameMatcher {
         return out
     }
 
+    internal fun sanitizeStationInput(raw: String): String {
+        if (raw.isEmpty()) return ""
+        val sb = StringBuilder(raw.length)
+        var prevSpace = true
+        for (ch in raw) {
+            val isInvisible = ch == '\u200B' || ch == '\u200C' || ch == '\u200D' ||
+                ch == '\uFEFF' || ch == '\u00AD' || (ch < ' ' && !Character.isWhitespace(ch))
+            if (isInvisible) continue
+            val isSpace = Character.isWhitespace(ch) ||
+                ch == '\u00A0' || ch == '\u1680' ||
+                ch in '\u2000'..'\u200A' ||
+                ch == '\u202F' || ch == '\u205F' || ch == '\u3000'
+            if (isSpace) {
+                if (!prevSpace) {
+                    sb.append(' ')
+                    prevSpace = true
+                }
+            } else {
+                sb.append(ch)
+                prevSpace = false
+            }
+        }
+        if (sb.isNotEmpty() && sb[sb.length - 1] == ' ') {
+            sb.setLength(sb.length - 1)
+        }
+        return sb.toString()
+    }
+
     fun canonicalize(raw: String): String {
-        var s = normalizeSk(raw).trim()
+        var s = normalizeSk(sanitizeStationInput(raw)).trim()
         if (s.isEmpty()) return ""
         s = s.replace(',', ' ').replace('/', ' ')
         s = MULTI_SPACE_REGEX.replace(s, " ").trim()
@@ -214,10 +271,23 @@ object StationNameMatcher {
     fun wantsMainStation(canonical: String): Boolean {
         return canonical.endsWith(" ms") ||
             canonical.endsWith(" hl.st.") ||
+            canonical.endsWith(" hl.st") ||
+            canonical.endsWith(" hl.s.") ||
+            canonical.endsWith(" hl.s") ||
             canonical.endsWith(" hl.n.") ||
+            canonical.endsWith(" hl.n") ||
+            canonical.endsWith(" osob.st.") ||
+            canonical.endsWith(" osob.st") ||
+            canonical.endsWith(" osob.") ||
+            canonical.endsWith(" osob") ||
             canonical.endsWith(" os.st.") ||
+            canonical.endsWith(" os.st") ||
+            canonical.endsWith(" os.s.") ||
+            canonical.endsWith(" os.s") ||
             canonical.endsWith(" hl.") ||
+            canonical.endsWith(" hl") ||
             canonical.endsWith(" os.") ||
+            canonical.endsWith(" os") ||
             canonical.endsWith(" hbf") ||
             canonical.endsWith(" hlavna stanica") ||
             canonical.endsWith(" hlavni nadrazi") ||
@@ -459,8 +529,35 @@ object StationNameMatcher {
     private fun isBoundaryPrefixMatch(text: String, prefix: String): Boolean {
         if (!text.startsWith(prefix)) return false
         if (text.length == prefix.length) return true
+        if (prefix.endsWith('.') && prefix.length >= 6 && prefix.contains(' ')) return true
         val next = text[prefix.length]
         return next == ' ' || next == '-' || next == '(' || next == '.'
+    }
+
+    fun isLikelySlovakStationName(rawName: String, graph: GtfsGraph?): Boolean {
+        val cleaned = sanitizeStationInput(rawName)
+        if (cleaned.isEmpty()) return false
+        val canon = stripParenthetical(canonicalize(cleaned))
+        if (canon.isEmpty()) return false
+        if (inferForeignCountry(cleaned, Carrier.ZSSK) != null) return false
+        if (graph != null) {
+            if (graph.findBestStop(cleaned)?.let(::isSlovakStop) == true) return true
+            val cityBase = extractCityBaseFromNoParen(canon)
+            val firstToken = canon.substringBefore(' ').substringBefore('-')
+            if (cityBase.length >= 4 || firstToken.length >= 4) {
+                return graph.stops.any { s ->
+                    if (!isSlovakStop(s)) return@any false
+                    if (cityBase.length >= 4 && extractCityBase(canonicalize(s.name)) == cityBase) {
+                        return@any true
+                    }
+                    firstToken.length >= 4 && (
+                        s.normalizedName.startsWith("$firstToken ") ||
+                            s.normalizedName.startsWith("$firstToken-")
+                        )
+                }
+            }
+        }
+        return false
     }
 
     fun inferForeignCountry(stationName: String, carrier: Carrier): NeighborCountry? {
@@ -473,7 +570,7 @@ object StationNameMatcher {
             if (UA_TOKENS.any { tokenMatches(norm, it) }) return NeighborCountry.UA
         }
         return when (carrier) {
-            Carrier.CD, Carrier.REGIOJET, Carrier.LEO_EXPRESS -> NeighborCountry.CZ
+            Carrier.CD, Carrier.REGIOJET, Carrier.LEO_EXPRESS, Carrier.ARRIVA -> NeighborCountry.CZ
             Carrier.OEBB -> NeighborCountry.AT
             Carrier.MAV -> NeighborCountry.HU
             else -> null

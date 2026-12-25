@@ -195,10 +195,26 @@ fun TicketVaultScreen(
     val standaloneTickets = remember(tickets, groupedTicketIds) {
         tickets.filterNot { it.id in groupedTicketIds }
     }
-    val activeGroups = remember(tripGroups, now) { tripGroups.filterNot { it.isExpired(now) } }
-    val archivedGroups = remember(tripGroups, now) { tripGroups.filter { it.isExpired(now) } }
-    val activeStandalone = remember(standaloneTickets, now) { standaloneTickets.filterNot { it.isExpired(now) } }
-    val archivedStandalone = remember(standaloneTickets, now) { standaloneTickets.filter { it.isExpired(now) } }
+    val activeGroups = remember(tripGroups, now, activeTripSnapshot) {
+        tripGroups.filter { g ->
+            activeTripSnapshot?.matchesTickets(g.tickets.map { it.id }) == true || !g.isExpired(now)
+        }
+    }
+    val archivedGroups = remember(tripGroups, now, activeTripSnapshot) {
+        tripGroups.filter { g ->
+            activeTripSnapshot?.matchesTickets(g.tickets.map { it.id }) != true && g.isExpired(now)
+        }
+    }
+    val activeStandalone = remember(standaloneTickets, now, activeTripSnapshot) {
+        standaloneTickets.filter { t ->
+            activeTripSnapshot?.matchesTickets(listOf(t.id)) == true || !t.isExpired(now)
+        }
+    }
+    val archivedStandalone = remember(standaloneTickets, now, activeTripSnapshot) {
+        standaloneTickets.filter { t ->
+            activeTripSnapshot?.matchesTickets(listOf(t.id)) != true && t.isExpired(now)
+        }
+    }
 
     // Unified chronological ordering:
     // - Active trips: soonest upcoming first -> furthest future last
@@ -602,8 +618,12 @@ fun TicketVaultScreen(
                                 val firstDep = entry.overridePreview?.departureEpochMillis?.takeIf { it > 0L }
                                     ?: entry.tickets.minOfOrNull { it.departureEpochMillis }
                                     ?: 0L
-                                val isInProgress = isNextTrip && firstDep in 1L..now
+                                val lastArr = entry.overridePreview?.arrivalEpochMillis?.takeIf { it > 0L }
+                                    ?: entry.tickets.map { it.effectiveArrivalEpochMillis() }.filter { it > 0L }.maxOrNull()
+                                    ?: 0L
                                 val isPinnedGroup = activeTripSnapshot?.matchesTickets(entry.tickets.map { it.id }) == true
+                                val groupDelayMs = (if (isPinnedGroup) activeTripSnapshot?.delayMinutes ?: 0 else 0) * 60_000L
+                                val isInProgress = isNextTrip && firstDep in 1L..now && (lastArr <= 0L || now < lastArr + groupDelayMs)
                                 TripGroupCard(
                                     resolved = entry,
                                     isNextTrip = isNextTrip,
@@ -622,11 +642,14 @@ fun TicketVaultScreen(
                                 val overridePreview = ticketRouteOverrides[entry.id]
                                 val effectiveDep = overridePreview?.departureEpochMillis?.takeIf { it > 0L }
                                     ?: entry.departureEpochMillis
-                                val isInProgress = isNextTrip && effectiveDep in 1L..now
+                                val effectiveArr = overridePreview?.arrivalEpochMillis?.takeIf { it > 0L }
+                                    ?: entry.effectiveArrivalEpochMillis()
+                                val isPinnedTicket = activeTripSnapshot?.matchesTickets(listOf(entry.id)) == true
+                                val ticketDelayMs = (if (isPinnedTicket) activeTripSnapshot?.delayMinutes ?: 0 else 0) * 60_000L
+                                val isInProgress = isNextTrip && effectiveDep in 1L..now && (effectiveArr <= 0L || now < effectiveArr + ticketDelayMs)
                                 val pairedRes = SeatReservationMatcher.findReservationsForTicket(entry, tickets, rawGroups)
                                 val unpairedRes = SeatReservationMatcher.isUnpairedSeatReservation(entry, tickets, rawGroups)
                                 val pairedTicketExists = entry.isSeatReservation && !unpairedRes
-                                val isPinnedTicket = activeTripSnapshot?.matchesTickets(listOf(entry.id)) == true
                                 StandaloneTicketCard(
                                     ticket = entry,
                                     mergeMode = false,
@@ -853,7 +876,7 @@ private fun StandaloneTicketCard(
             ?: ticket.trainsSummary
     }
     val effectiveDepMs = overridePreview?.departureEpochMillis?.takeIf { it > 0L } ?: ticket.departureEpochMillis
-    val effectiveArrMs = overridePreview?.arrivalEpochMillis?.takeIf { it > 0L } ?: ticket.arrivalEpochMillis
+    val effectiveArrMs = overridePreview?.arrivalEpochMillis?.takeIf { it > 0L } ?: ticket.effectiveArrivalEpochMillis()
     val matchedDisruptions = remember(ticket, disruptions) {
         DisruptionMatcher.matchForTicket(ticket, disruptions)
     }
@@ -1540,7 +1563,7 @@ private fun TripGroupCard(
     }
     val lastArrMs = remember(resolved.tickets, resolved.overridePreview) {
         resolved.overridePreview?.arrivalEpochMillis?.takeIf { it > 0L }
-            ?: resolved.tickets.map { it.arrivalEpochMillis }.filter { it > 0L }.maxOrNull()
+            ?: resolved.tickets.map { it.effectiveArrivalEpochMillis() }.filter { it > 0L }.maxOrNull()
             ?: 0L
     }
     val countdownStrings = remember(context) { TicketCountdownStrings.fromContext(context) }

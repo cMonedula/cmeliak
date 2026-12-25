@@ -13,6 +13,7 @@ import com.google.zxing.common.BitMatrix
 import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import sk.cmeliak.app.gtfs.SlovakDateFormat
+import sk.cmeliak.app.gtfs.StationNameMatcher
 import sk.cmeliak.app.gtfs.normalizeSk
 import sk.cmeliak.app.security.SecurityValidators
 import java.nio.charset.StandardCharsets
@@ -487,8 +488,8 @@ object ZsskTicketParser {
         if (lines.size >= 12 && lines[0].trim() == "P") {
             val docNum = lines.getOrElse(1) { "" }.trim()
             val priceRaw = lines.getOrElse(3) { "" }.trim()
-            val origin = lines.getOrElse(6) { "" }.trim()
-            val dest = lines.getOrElse(7) { "" }.trim()
+            val origin = cleanStationField(lines.getOrElse(6) { "" })
+            val dest = cleanStationField(lines.getOrElse(7) { "" })
             val trainsRaw = lines.getOrElse(8) { "" }.trim()
             val fromCode = lines.getOrElse(9) { "" }.trim()
             val toCode = lines.getOrElse(10) { "" }.trim()
@@ -524,12 +525,12 @@ object ZsskTicketParser {
                 val trimmed = l.trim()
                 when {
                     trimmed.startsWith("Z:", ignoreCase = true) -> {
-                        curFrom = trimmed.substringAfter(":").trim()
+                        curFrom = cleanStationField(trimmed.substringAfter(":"))
                         curTo = ""
                         curInfo = ""
                     }
                     trimmed.startsWith("Do:", ignoreCase = true) -> {
-                        curTo = trimmed.substringAfter(":").trim()
+                        curTo = cleanStationField(trimmed.substringAfter(":"))
                     }
                     trimmed.startsWith("Km:", ignoreCase = true) -> {
                         curInfo = trimmed
@@ -601,6 +602,9 @@ object ZsskTicketParser {
             norm.contains("100%")
         return !hasTravelTicketMarker
     }
+
+    private fun cleanStationField(raw: String): String =
+        StationNameMatcher.sanitizeStationInput(raw)
 
     fun decodeZsskDateTimeCode(code: String): LocalDateTime? {
         if (code.length != 8 || !code.all { it.isDigit() }) return null

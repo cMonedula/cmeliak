@@ -13,6 +13,7 @@ import sk.cmeliak.app.MainActivity
 import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsRepository
 import sk.cmeliak.app.gtfs.JourneyLeg
+import sk.cmeliak.app.gtfs.Stop
 import sk.cmeliak.app.gtfs.formatGtfsTime
 import sk.cmeliak.app.ui.FavoriteRoutesStore
 import java.time.LocalDate
@@ -121,6 +122,10 @@ class CmeliakFavoriteRouteWidget : AppWidgetProvider() {
                 R.id.widget_fav_row3_dur,
                 R.id.widget_fav_row4_dur
             )
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val reversed = prefs.getBoolean("reversed_$widgetId", prefs.getBoolean(KEY_REVERSED, false))
+            var resolvedOrig: Stop? = null
+            var resolvedDest: Stop? = null
             runCatching {
                 val (graph, router) = runBlocking { GtfsRepository(context.applicationContext).ensureLoaded() }
                 val customPair = if (config.customOriginStopName.isNotBlank() && config.customDestStopName.isNotBlank()) {
@@ -131,10 +136,10 @@ class CmeliakFavoriteRouteWidget : AppWidgetProvider() {
                     null
                 }
                 val baseRoute = customPair ?: FavoriteRoutesStore(context.applicationContext).load(graph).firstOrNull()
-                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                val reversed = prefs.getBoolean("reversed_$widgetId", prefs.getBoolean(KEY_REVERSED, false))
                 val orig = if (reversed) baseRoute?.second else baseRoute?.first
                 val dest = if (reversed) baseRoute?.first else baseRoute?.second
+                resolvedOrig = orig
+                resolvedDest = dest
 
                 if (orig != null && dest != null) {
                     views.setTextViewText(R.id.widget_fav_title, "${orig.name} → ${dest.name}")
@@ -192,12 +197,34 @@ class CmeliakFavoriteRouteWidget : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_fav_refresh, refreshPending)
 
+            val openAppIntent = Intent(context, MainActivity::class.java).apply {
+                val orig = resolvedOrig
+                val dest = resolvedDest
+                when {
+                    orig != null && dest != null -> {
+                        action = AppShortcutsManager.ACTION_OPEN_FAVORITE_ROUTE
+                        putExtra(AppShortcutsManager.EXTRA_ORIGIN_ID, orig.id)
+                        putExtra(AppShortcutsManager.EXTRA_DEST_ID, dest.id)
+                        putExtra(AppShortcutsManager.EXTRA_ORIGIN_NAME, orig.name)
+                        putExtra(AppShortcutsManager.EXTRA_DEST_NAME, dest.name)
+                    }
+                    config.customOriginStopName.isNotBlank() && config.customDestStopName.isNotBlank() -> {
+                        action = AppShortcutsManager.ACTION_OPEN_FAVORITE_ROUTE
+                        val fallbackOrig = if (reversed) config.customDestStopName else config.customOriginStopName
+                        val fallbackDest = if (reversed) config.customOriginStopName else config.customDestStopName
+                        putExtra(AppShortcutsManager.EXTRA_ORIGIN_NAME, fallbackOrig)
+                        putExtra(AppShortcutsManager.EXTRA_DEST_NAME, fallbackDest)
+                    }
+                    else -> {
+                        action = CmeliakTicketWidget.ACTION_OPEN_SEARCH
+                    }
+                }
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
             val openApp = PendingIntent.getActivity(
                 context,
-                403,
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                },
+                6000 + widgetId,
+                openAppIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(android.R.id.background, openApp)

@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import sk.cmeliak.app.MainActivity
 import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsRepository
+import sk.cmeliak.app.gtfs.Stop
 import sk.cmeliak.app.gtfs.formatGtfsTime
 import sk.cmeliak.app.ui.FavoriteRoutesStore
 import sk.cmeliak.app.ui.theme.AppUiStyle
@@ -30,6 +31,9 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "sk.cmeliak.app.BOARD_WIDGET_REFRESH"
+        const val ACTION_OPEN_DEPARTURE_STATION = "sk.cmeliak.app.BOARD_WIDGET_OPEN_STATION"
+        const val EXTRA_STATION_ID = "extra_station_id"
+        const val EXTRA_STATION_NAME = "extra_station_name"
 
         fun refreshAll(context: Context) {
             val mgr = AppWidgetManager.getInstance(context)
@@ -77,6 +81,7 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
             val nowSec = LocalTime.now().toSecondOfDay()
             views.setTextViewText(R.id.widget_board_updated, formatGtfsTime(nowSec))
 
+            var resolvedStop: Stop? = null
             runCatching {
                 val (graph, router) = runBlocking { GtfsRepository(context.applicationContext).ensureLoaded() }
                 val customStop = config.customStationName.takeIf { it.isNotBlank() }?.let { graph.findBestStop(it) }
@@ -85,6 +90,7 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
                     ?: favs.firstOrNull()?.first
                     ?: graph.stops.firstOrNull { it.name.equals("Bratislava hl.st.", ignoreCase = true) }
                     ?: graph.stops.firstOrNull()
+                resolvedStop = stop
 
                 if (stop != null) {
                     views.setTextViewText(R.id.widget_board_title, context.getString(R.string.widget_board_title_station, stop.name))
@@ -124,18 +130,34 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
 
             val refreshPending = PendingIntent.getBroadcast(
                 context,
-                501,
+                8000 + widgetId,
                 Intent(context, CmeliakWidgetActionReceiver::class.java).apply { action = ACTION_REFRESH },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(R.id.widget_board_refresh, refreshPending)
 
+            val openAppIntent = Intent(context, MainActivity::class.java).apply {
+                val stop = resolvedStop
+                when {
+                    stop != null -> {
+                        action = ACTION_OPEN_DEPARTURE_STATION
+                        putExtra(EXTRA_STATION_ID, stop.id)
+                        putExtra(EXTRA_STATION_NAME, stop.name)
+                    }
+                    config.customStationName.isNotBlank() -> {
+                        action = ACTION_OPEN_DEPARTURE_STATION
+                        putExtra(EXTRA_STATION_NAME, config.customStationName)
+                    }
+                    else -> {
+                        action = CmeliakTicketWidget.ACTION_OPEN_SEARCH
+                    }
+                }
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
             val openApp = PendingIntent.getActivity(
                 context,
-                502,
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                },
+                7000 + widgetId,
+                openAppIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             views.setOnClickPendingIntent(android.R.id.background, openApp)

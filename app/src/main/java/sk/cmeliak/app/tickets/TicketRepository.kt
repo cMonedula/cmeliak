@@ -27,6 +27,7 @@ import sk.cmeliak.app.security.LocalVaultCipher
 import sk.cmeliak.app.security.SecurityValidators
 import java.io.File
 import java.io.InputStream
+import java.time.ZoneId
 import java.util.UUID
 
 data class StoredTicket(
@@ -64,8 +65,27 @@ data class StoredTicket(
         return ZsskTicketParser.unpackBitMatrix(matrixSize, packed)
     }
 
+    fun effectiveArrivalEpochMillis(zoneId: ZoneId = ZoneId.of("Europe/Bratislava")): Long {
+        val scheduled = TicketSelectionHelper.resolveScheduledArrivalEpochMillis(this, zoneId)
+        return when {
+            scheduled != null && arrivalEpochMillis > departureEpochMillis -> minOf(scheduled, arrivalEpochMillis)
+            scheduled != null -> scheduled
+            else -> arrivalEpochMillis
+        }
+    }
+
     fun isExpired(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val scheduled = TicketSelectionHelper.resolveScheduledArrivalEpochMillis(this)
+        if (scheduled != null && (arrivalEpochMillis <= 0L || scheduled < arrivalEpochMillis)) {
+            val graceCutoff = scheduled + SCHEDULED_ARRIVAL_ARCHIVE_GRACE_MS
+            val effectiveCutoff = if (arrivalEpochMillis > 0L) minOf(graceCutoff, arrivalEpochMillis) else graceCutoff
+            return effectiveCutoff < nowMillis
+        }
         return arrivalEpochMillis > 0L && arrivalEpochMillis < nowMillis
+    }
+
+    companion object {
+        const val SCHEDULED_ARRIVAL_ARCHIVE_GRACE_MS: Long = 45L * 60_000L
     }
 }
 
@@ -171,6 +191,10 @@ data class ResolvedTripGroup(
             ?: tickets.firstOrNull()?.validFromDisplay.orEmpty()
 
     fun isExpired(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val overrideArr = overridePreview?.arrivalEpochMillis?.takeIf { it > 0L }
+        if (overrideArr != null) {
+            return overrideArr + StoredTicket.SCHEDULED_ARRIVAL_ARCHIVE_GRACE_MS < nowMillis
+        }
         val last = tickets.lastOrNull() ?: return false
         return last.isExpired(nowMillis)
     }

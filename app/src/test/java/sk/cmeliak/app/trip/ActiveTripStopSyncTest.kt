@@ -300,4 +300,55 @@ class ActiveTripStopSyncTest {
             )
         )
     }
+
+    @Test
+    fun isPersistedTripRestorableHandlesActiveUpcomingDelayedExpiredDemoAndEmptyTrips() {
+        val t0 = 1_800_000_000_000L
+        val seg = LiveSegment(
+            trainLabel = "R 916",
+            fromName = "Lučenec",
+            toName = "Zvolen os.st.",
+            startEpochMs = t0,
+            endEpochMs = t0 + 60 * 60_000L,
+            colorInt = 0xFFE05A00.toInt(),
+            isTransfer = false
+        )
+        val spec = LiveTripSpec(
+            originName = "Lučenec",
+            destinationName = "Zvolen os.st.",
+            segments = listOf(seg),
+            stops = emptyList()
+        )
+
+        // Upcoming before departure
+        assertTrue(ActiveTripService.isPersistedTripRestorable(spec, t0 - 30 * 60_000L))
+        // Active ongoing trip
+        assertTrue(ActiveTripService.isPersistedTripRestorable(spec, t0 + 30 * 60_000L))
+        // Within auto-stop grace window after scheduled arrival
+        assertTrue(
+            ActiveTripService.isPersistedTripRestorable(
+                spec,
+                seg.endEpochMs + LiveTripTimeline.AUTO_STOP_AFTER_ARRIVAL_MS
+            )
+        )
+        // Expired past grace window
+        assertFalse(
+            ActiveTripService.isPersistedTripRestorable(
+                spec,
+                seg.endEpochMs + LiveTripTimeline.AUTO_STOP_AFTER_ARRIVAL_MS + 1L
+            )
+        )
+        // Delayed trip whose scheduled end passed > grace window ago, but delayed arrival is still ahead
+        val delayedSpec = spec.copy(segmentDelays = mapOf(0 to 30))
+        assertTrue(
+            ActiveTripService.isPersistedTripRestorable(
+                delayedSpec,
+                seg.endEpochMs + LiveTripTimeline.AUTO_STOP_AFTER_ARRIVAL_MS + 10 * 60_000L
+            )
+        )
+        // Demo trip must never be restored after update/reboot
+        assertFalse(ActiveTripService.isPersistedTripRestorable(spec.copy(isDemo = true), t0 + 10 * 60_000L))
+        // Empty segments must never be restored
+        assertFalse(ActiveTripService.isPersistedTripRestorable(spec.copy(segments = emptyList()), t0 + 10 * 60_000L))
+    }
 }

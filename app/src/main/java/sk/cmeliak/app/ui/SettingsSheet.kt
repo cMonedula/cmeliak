@@ -134,6 +134,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.roundToInt
 import sk.cmeliak.app.R
+import sk.cmeliak.app.gtfs.GtfsAutoCheckPolicy
 import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.system.AppIconOption
 import sk.cmeliak.app.trip.ActiveTripService
@@ -230,8 +231,10 @@ fun SettingsAndTestSheet(
     czechRailEnabled: Boolean,
     isUpdatingCzechGtfs: Boolean,
     czechFeedInfoText: String,
-    blockAutoGtfsUpdateOnMobileData: Boolean,
-    onToggleBlockAutoGtfsUpdateOnMobileData: (Boolean) -> Unit,
+    gtfsAutoCheckPolicy: GtfsAutoCheckPolicy,
+    onChangeGtfsAutoCheckPolicy: (GtfsAutoCheckPolicy) -> Unit,
+    skGtfsUpdateAvailable: Boolean = false,
+    czGtfsUpdateAvailable: Boolean = false,
     onSaveCredentials: (String, String, Boolean) -> Unit,
     onClearCredentials: () -> Unit,
     onClearWebShopCache: () -> Unit,
@@ -981,10 +984,12 @@ fun SettingsAndTestSheet(
                                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                         } else {
                                             Text(
-                                                text = stringResource(R.string.common_update),
+                                                text = stringResource(
+                                                    if (skGtfsUpdateAvailable) R.string.settings_gtfs_update_available_badge else R.string.common_update
+                                                ),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.primary
+                                                color = if (skGtfsUpdateAvailable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                                             )
                                         }
                                     },
@@ -1020,10 +1025,12 @@ fun SettingsAndTestSheet(
                                                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                                             } else {
                                                 Text(
-                                                    text = stringResource(R.string.common_update),
+                                                    text = stringResource(
+                                                        if (czGtfsUpdateAvailable) R.string.settings_gtfs_update_available_badge else R.string.common_update
+                                                    ),
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.primary
+                                                    color = if (czGtfsUpdateAvailable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                                                 )
                                             }
                                         },
@@ -1031,13 +1038,88 @@ fun SettingsAndTestSheet(
                                     )
                                 }
                                 AdaptiveSettingsDivider(isOneUi)
-                                AdaptiveSwitchRow(
-                                    isOneUi = isOneUi,
-                                    title = stringResource(R.string.settings_gtfs_no_mobile_title),
-                                    subtitle = stringResource(R.string.settings_gtfs_no_mobile_sub),
-                                    checked = blockAutoGtfsUpdateOnMobileData,
-                                    onCheckedChange = onToggleBlockAutoGtfsUpdateOnMobileData
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_gtfs_policy_title),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    val policyLabelRes = when (gtfsAutoCheckPolicy) {
+                                        GtfsAutoCheckPolicy.OFF -> R.string.settings_gtfs_policy_off
+                                        GtfsAutoCheckPolicy.CHECK_WIFI_ONLY -> R.string.settings_gtfs_policy_check_wifi
+                                        GtfsAutoCheckPolicy.CHECK_ANY_NETWORK -> R.string.settings_gtfs_policy_check_any
+                                        GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY -> R.string.settings_gtfs_policy_auto_wifi
+                                        GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK -> R.string.settings_gtfs_policy_auto_any
+                                    }
+                                    val policyDescRes = when (gtfsAutoCheckPolicy) {
+                                        GtfsAutoCheckPolicy.OFF -> R.string.settings_gtfs_policy_off_desc
+                                        GtfsAutoCheckPolicy.CHECK_WIFI_ONLY -> R.string.settings_gtfs_policy_check_wifi_desc
+                                        GtfsAutoCheckPolicy.CHECK_ANY_NETWORK -> R.string.settings_gtfs_policy_check_any_desc
+                                        GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY -> R.string.settings_gtfs_policy_auto_wifi_desc
+                                        GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK -> R.string.settings_gtfs_policy_auto_any_desc
+                                    }
+                                    Text(
+                                        text = stringResource(policyLabelRes),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = stringResource(policyDescRes),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (isOneUi) {
+                                        OneUiThickPillSlider(
+                                            value = gtfsAutoCheckPolicy.level.toFloat(),
+                                            onValueChange = { raw ->
+                                                val snapped = GtfsAutoCheckPolicy.fromLevel(raw.roundToInt())
+                                                if (snapped != gtfsAutoCheckPolicy) {
+                                                    onChangeGtfsAutoCheckPolicy(snapped)
+                                                }
+                                            },
+                                            valueRange = 0f..4f,
+                                            steps = 3
+                                        )
+                                    } else {
+                                        Slider(
+                                            value = gtfsAutoCheckPolicy.level.toFloat(),
+                                            onValueChange = { raw ->
+                                                val snapped = GtfsAutoCheckPolicy.fromLevel(raw.roundToInt())
+                                                if (snapped != gtfsAutoCheckPolicy) {
+                                                    onChangeGtfsAutoCheckPolicy(snapped)
+                                                }
+                                            },
+                                            valueRange = 0f..4f,
+                                            steps = 3
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.settings_gtfs_policy_scale_left),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.settings_gtfs_policy_scale_right),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(R.string.settings_gtfs_policy_manual_hint),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
 
                             AdaptiveSettingsGroup(
@@ -1429,6 +1511,24 @@ fun SettingsAndTestSheet(
                         }
 
                         SettingsCategory.ABOUT_LICENSES -> {
+                            val appVersionName = remember(sheetContext) {
+                                runCatching {
+                                    sheetContext.packageManager
+                                        .getPackageInfo(sheetContext.packageName, 0)
+                                        .versionName
+                                }.getOrNull().orEmpty().ifBlank { "-" }
+                            }
+                            AdaptiveSettingsGroup(isOneUi = isOneUi) {
+                                AdaptiveSettingsRow(
+                                    isOneUi = isOneUi,
+                                    title = stringResource(R.string.app_name),
+                                    subtitle = stringResource(R.string.settings_about_version_sub, appVersionName),
+                                    leadingIcon = Icons.Default.Info,
+                                    trailingContent = { SettingsExternalIcon() },
+                                    onClick = { openExternalUrl("https://github.com/cMonedula/cmeliak/releases") }
+                                )
+                            }
+
                             AdaptiveSettingsGroup(
                                 isOneUi = isOneUi,
                                 header = stringResource(R.string.settings_licenses_header)
@@ -1457,7 +1557,7 @@ fun SettingsAndTestSheet(
                                     subtitle = stringResource(R.string.settings_license_gtfs_cz_sub),
                                     leadingIcon = Icons.Default.Public,
                                     trailingContent = { SettingsExternalIcon() },
-                                    onClick = { openExternalUrl("https://github.com/tangero/jizdni-rady-czech-republic") }
+                                    onClick = { openExternalUrl("https://portal.cisjr.cz/pub/draha/celostatni/szdc/") }
                                 )
                                 AdaptiveSettingsDivider(isOneUi)
                                 AdaptiveSettingsRow(

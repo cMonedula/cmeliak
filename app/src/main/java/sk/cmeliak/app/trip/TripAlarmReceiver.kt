@@ -734,6 +734,12 @@ class TripAlarmBootReceiver : BroadcastReceiver() {
             TripAlarmReceiver.rescheduleAllPendingAlarms(appCtx)
         }
 
+        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            runCatching {
+                ActiveTripService.restoreIfPersisted(appCtx, fromBackgroundBroadcast = true)
+            }
+        }
+
         if (AutoNowBarScheduler.isEnabled(appCtx)) {
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {

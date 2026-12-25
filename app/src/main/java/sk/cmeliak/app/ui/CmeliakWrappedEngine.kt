@@ -762,7 +762,7 @@ object CmeliakWrappedEngine {
     }
 
     private fun fallbackCountryForCarrier(carrier: Carrier): String? = when (carrier) {
-        Carrier.CD -> "Česko"
+        Carrier.CD, Carrier.ARRIVA -> "Česko"
         Carrier.OEBB -> "Rakúsko"
         Carrier.MAV -> "Maďarsko"
         Carrier.ZSSK, Carrier.TREZ, Carrier.HISTORIC -> "Slovensko"

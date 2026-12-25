@@ -26,25 +26,96 @@ object TicketSelectionHelper {
         return hh to mm
     }
 
+    private fun advanceClock(
+        curMs: Long,
+        hm: Pair<Int, Int>,
+        zoneId: ZoneId,
+        allowBacktrackMs: Long = 0L
+    ): Long {
+        val curZdt = Instant.ofEpochMilli(curMs).atZone(zoneId)
+        var target: ZonedDateTime = curZdt.with(LocalTime.of(hm.first, hm.second))
+        if (target.toInstant().toEpochMilli() < curMs - allowBacktrackMs) {
+            target = target.plusDays(1)
+        }
+        return target.toInstant().toEpochMilli()
+    }
+
+    internal fun resolveScheduledArrivalEpochMillis(
+        ticket: StoredTicket,
+        zoneId: ZoneId = ZoneId.of("Europe/Bratislava")
+    ): Long? {
+        val startMs = ticket.departureEpochMillis
+        if (startMs <= 0L) return null
+
+        val frozenLegs = ticket.frozenRoute?.legs.orEmpty()
+        if (frozenLegs.isNotEmpty()) {
+            var curMs = startMs
+            var lastArrResolved = false
+            for ((legIdx, leg) in frozenLegs.withIndex()) {
+                if (legIdx > 0) {
+                    parseHourMinute(leg.depTime)?.let { depHm ->
+                        curMs = advanceClock(curMs, depHm, zoneId, allowBacktrackMs = 5L * 60_000L)
+                    }
+                }
+                val arrHm = parseHourMinute(leg.arrTime)
+                if (arrHm != null) {
+                    curMs = advanceClock(curMs, arrHm, zoneId, allowBacktrackMs = 0L)
+                    lastArrResolved = true
+                } else {
+                    lastArrResolved = false
+                }
+            }
+            if (lastArrResolved && curMs > startMs) {
+                return curMs
+            }
+        }
+
+        if (ticket.legs.isNotEmpty()) {
+            var curMs = startMs
+            var lastArrResolved = false
+            for ((legIdx, leg) in ticket.legs.withIndex()) {
+                val match = legTimeRangeRegex.find(leg.info)
+                if (match != null) {
+                    if (legIdx > 0) {
+                        parseHourMinute(match.groupValues[1])?.let { depHm ->
+                            curMs = advanceClock(curMs, depHm, zoneId, allowBacktrackMs = 5L * 60_000L)
+                        }
+                    }
+                    val arrHm = parseHourMinute(match.groupValues[2])
+                    if (arrHm != null) {
+                        curMs = advanceClock(curMs, arrHm, zoneId, allowBacktrackMs = 0L)
+                        lastArrResolved = true
+                    } else {
+                        lastArrResolved = false
+                    }
+                } else {
+                    lastArrResolved = false
+                }
+            }
+            if (lastArrResolved && curMs > startMs) {
+                return curMs
+            }
+        }
+
+        return null
+    }
+
     private fun resolveExplicitArrivalMs(
         ticket: StoredTicket,
         startMs: Long,
         zoneId: ZoneId
     ): Long? {
         if (startMs <= 0L) return null
+        if (startMs == ticket.departureEpochMillis) {
+            return resolveScheduledArrivalEpochMillis(ticket, zoneId)
+        }
         val arrHm = parseHourMinute(ticket.frozenRoute?.legs?.lastOrNull()?.arrTime)
             ?: ticket.legs.lastOrNull()?.info?.let { info ->
                 legTimeRangeRegex.find(info)?.groupValues?.getOrNull(2)?.let(::parseHourMinute)
             }
             ?: return null
 
-        val startZdt = Instant.ofEpochMilli(startMs).atZone(zoneId)
-        var arrZdt: ZonedDateTime = startZdt
-            .with(LocalTime.of(arrHm.first, arrHm.second))
-        if (arrZdt.toInstant().toEpochMilli() < startMs) {
-            arrZdt = arrZdt.plusDays(1)
-        }
-        return arrZdt.toInstant().toEpochMilli()
+        return advanceClock(startMs, arrHm, zoneId, allowBacktrackMs = 0L)
     }
 
     /**

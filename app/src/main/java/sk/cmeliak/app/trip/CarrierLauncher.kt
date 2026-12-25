@@ -56,6 +56,15 @@ enum class Carrier(
         brandBgArgb = 0xFF0077C8, // Iconic České dráhy Blue
         brandFgArgb = 0xFFFFFFFF
     ),
+    ARRIVA(
+        id = "arriva",
+        shortLabel = "Arriva",
+        fullName = "ARRIVA vlaky",
+        packages = emptyList(),
+        webUrl = "https://www.arriva.cz",
+        brandBgArgb = 0xFF008278, // Iconic Arriva Turquoise-Teal (distinct from ČD Blue #0077C8)
+        brandFgArgb = 0xFFFFFFFF
+    ),
     OEBB(
         id = "oebb",
         shortLabel = "ÖBB",
@@ -143,6 +152,7 @@ enum class Carrier(
             // 1. Exact GTFS agency_name matching (numeric agency_id values shift across GVD editions)
             if (aname.contains("regiojet")) return REGIOJET
             if (aname.contains("leo express") || aname.contains("leoexpress")) return LEO_EXPRESS
+            if (aname.contains("arriva")) return ARRIVA
             if (aname.contains("trenčianska elektrická") || aname.contains("trež") || aname.contains("trezka")) return TREZ
             if (aname.contains("vvuž") || aname.contains("vvuz") || aname.contains("žmsr") || aname.contains("zmsr") || aname.contains("železničné múzeum")) return HISTORIC
             if (aname.contains("české dráhy") || aname.contains("ceske drahy") || aname.contains("čd")) return CD

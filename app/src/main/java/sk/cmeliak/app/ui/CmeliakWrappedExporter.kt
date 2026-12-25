@@ -356,7 +356,8 @@ object CmeliakWrappedExporter {
         context: Context,
         stats: CmeliakWrappedStats,
         theme: WrappedPosterTheme,
-        selectedBlocks: List<WrappedPosterBlock> = WrappedPosterLogic.defaultBlocks(stats)
+        selectedBlocks: List<WrappedPosterBlock> = WrappedPosterLogic.defaultBlocks(stats),
+        mapFocusMode: MapFocusMode = SlovakiaBasemap.activeMapFocusMode(context)
     ): Bitmap {
         val w = WrappedPosterLogic.POSTER_WIDTH
         val h = WrappedPosterLogic.POSTER_HEIGHT
@@ -373,7 +374,7 @@ object CmeliakWrappedExporter {
             when (block) {
                 WrappedPosterBlock.TIME_AND_PACE -> drawTimeBreakdownCard(context, canvas, stats, theme, rect)
                 WrappedPosterBlock.TOP_PLACES_AND_TRAINS -> drawTopListsRow(context, canvas, stats, theme, rect)
-                WrappedPosterBlock.ROUTE_MAP -> drawRouteMapCard(context, canvas, stats, theme, rect)
+                WrappedPosterBlock.ROUTE_MAP -> drawRouteMapCard(context, canvas, stats, theme, rect, mapFocusMode)
                 WrappedPosterBlock.RECORDS_AND_WEEKDAYS -> drawHighlightsAndWeekdayRow(context, canvas, stats, theme, rect)
                 WrappedPosterBlock.MONTHLY_ACTIVITY -> drawMonthlyActivityCard(context, canvas, stats, theme, rect)
                 WrappedPosterBlock.SPENDING -> drawSpendingCard(context, canvas, stats, theme, rect)
@@ -806,7 +807,8 @@ object CmeliakWrappedExporter {
         canvas: Canvas,
         stats: CmeliakWrappedStats,
         theme: WrappedPosterTheme,
-        rect: RectF
+        rect: RectF,
+        mapFocusMode: MapFocusMode
     ) {
         drawGlassCard(canvas, rect, 28f, theme)
         if (stats.routePolylines.isEmpty()) {
@@ -816,7 +818,7 @@ object CmeliakWrappedExporter {
         }
 
         val mapRect = RectF(rect.left + 16f, rect.top + 16f, rect.right - 16f, rect.bottom - 16f)
-        drawPosterMiniMap(context, canvas, mapRect, stats.routePolylines, theme)
+        drawPosterMiniMap(context, canvas, mapRect, stats.routePolylines, theme, mapFocusMode)
 
         val badgeParts = buildList {
             if (stats.visitedCountries.isNotEmpty()) {
@@ -1086,34 +1088,41 @@ object CmeliakWrappedExporter {
         canvas: Canvas,
         rect: RectF,
         polylines: List<List<Pair<Double, Double>>>,
-        theme: WrappedPosterTheme
+        theme: WrappedPosterTheme,
+        mapFocusMode: MapFocusMode
     ) {
-        val regions = SlovakiaBasemap.loadRegions(context)
-        val neighbors = SlovakiaBasemap.loadNeighborCountries(context)
-        val railGraph = runCatching { RailTrackNetwork.load(context) }.getOrNull()
+        val basemap = SlovakiaBasemap.loadBasemapForMode(context, mapFocusMode)
+        val railGraph = runCatching {
+            RailTrackNetwork.load(
+                context = context,
+                includeSlovakia = mapFocusMode.includeSlovakia,
+                includeCzechia = mapFocusMode.includeCzechia
+            )
+        }.getOrNull()
         val routedLines = if (railGraph != null) {
             polylines.map { pts -> if (pts.size >= 2) railGraph.routeStopsFlattened(pts) else pts }
         } else {
             polylines
         }
 
+        val baseBounds = mapFocusMode.overviewBounds()
         val validPts = routedLines.flatten().filter { it.first != 0.0 && it.second != 0.0 }
-        val hasCrossBorder = validPts.any { SlovakiaBasemap.isOutsideSlovakia(it.first, it.second) }
+        val hasCrossBorder = validPts.any { mapFocusMode.isOutsideFocusArea(it.first, it.second) }
 
         val minLat: Double
         val maxLat: Double
         val minLon: Double
         val maxLon: Double
         if (hasCrossBorder && validPts.isNotEmpty()) {
-            minLat = minOf(47.65, validPts.minOf { it.first } - 0.35).coerceAtLeast(45.8)
-            maxLat = maxOf(49.68, validPts.maxOf { it.first } + 0.35).coerceAtMost(53.8)
-            minLon = minOf(16.75, validPts.minOf { it.second } - 0.45).coerceAtLeast(10.5)
-            maxLon = maxOf(22.65, validPts.maxOf { it.second } + 0.45).coerceAtMost(24.8)
+            minLat = minOf(baseBounds.minLat, validPts.minOf { it.first } - 0.35).coerceAtLeast(45.8)
+            maxLat = maxOf(baseBounds.maxLat, validPts.maxOf { it.first } + 0.35).coerceAtMost(53.8)
+            minLon = minOf(baseBounds.minLon, validPts.minOf { it.second } - 0.45).coerceAtLeast(10.5)
+            maxLon = maxOf(baseBounds.maxLon, validPts.maxOf { it.second } + 0.45).coerceAtMost(24.8)
         } else {
-            minLat = 47.65
-            maxLat = 49.68
-            minLon = 16.75
-            maxLon = 22.65
+            minLat = baseBounds.minLat
+            maxLat = baseBounds.maxLat
+            minLon = baseBounds.minLon
+            maxLon = baseBounds.maxLon
         }
 
         val cosLat = cos(Math.toRadians((minLat + maxLat) * 0.5))
@@ -1137,7 +1146,7 @@ object CmeliakWrappedExporter {
             style = Paint.Style.STROKE
             strokeWidth = 1.6f
         }
-        for (country in neighbors) {
+        for (country in basemap.neighborCountries) {
             for (ring in country.rings) {
                 val p = Path()
                 ring.forEachIndexed { idx, (lon, lat) ->
@@ -1156,7 +1165,7 @@ object CmeliakWrappedExporter {
             style = Paint.Style.STROKE
             strokeWidth = 2f
         }
-        for (region in regions) {
+        for (region in basemap.primaryRegions) {
             for (ring in region.rings) {
                 val p = Path()
                 ring.forEachIndexed { idx, (lon, lat) ->
@@ -1167,6 +1176,23 @@ object CmeliakWrappedExporter {
                 p.close()
                 canvas.drawPath(p, skFill)
                 canvas.drawPath(p, skStroke)
+            }
+        }
+
+        val countryStroke = makePaint(withAlpha(theme.accentText, 145)).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.4f
+        }
+        for (country in basemap.primaryCountryOutlines) {
+            for (ring in country.rings) {
+                val p = Path()
+                ring.forEachIndexed { idx, (lon, lat) ->
+                    val x = px(lon)
+                    val y = py(lat)
+                    if (idx == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                }
+                p.close()
+                canvas.drawPath(p, countryStroke)
             }
         }
 

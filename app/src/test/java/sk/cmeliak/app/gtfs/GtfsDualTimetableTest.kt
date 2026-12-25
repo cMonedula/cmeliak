@@ -258,4 +258,124 @@ class GtfsDualTimetableTest {
             )
         )
     }
+
+    @Test
+    fun autoCheckPolicyLevelsEnforceNetworkAndThrottleRules() {
+        assertEquals(GtfsAutoCheckPolicy.OFF, GtfsAutoCheckPolicy.fromLevel(0))
+        assertEquals(GtfsAutoCheckPolicy.CHECK_WIFI_ONLY, GtfsAutoCheckPolicy.fromLevel(1))
+        assertEquals(GtfsAutoCheckPolicy.CHECK_ANY_NETWORK, GtfsAutoCheckPolicy.fromLevel(2))
+        assertEquals(GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY, GtfsAutoCheckPolicy.fromLevel(3))
+        assertEquals(GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK, GtfsAutoCheckPolicy.fromLevel(4))
+        assertEquals(GtfsAutoCheckPolicy.OFF, GtfsAutoCheckPolicy.fromLevel(-5))
+        assertEquals(GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK, GtfsAutoCheckPolicy.fromLevel(99))
+
+        assertEquals(GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY, GtfsAutoCheckPolicy.fromLegacyBlockMobile(true))
+        assertEquals(GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK, GtfsAutoCheckPolicy.fromLegacyBlockMobile(false))
+        assertEquals(GtfsAutoCheckPolicy.CHECK_WIFI_ONLY, GtfsAutoCheckPolicy.fromId("check_wifi"))
+        assertEquals(GtfsAutoCheckPolicy.DEFAULT, GtfsAutoCheckPolicy.fromId("unknown"))
+
+        assertFalse(GtfsAutoCheckPolicy.OFF.checksForUpdates)
+        assertFalse(GtfsAutoCheckPolicy.OFF.allowsCheckOnMobileData)
+        assertFalse(GtfsAutoCheckPolicy.OFF.autoDownloads)
+        assertFalse(GtfsAutoCheckPolicy.OFF.allowsAutoDownloadOnMobileData)
+
+        assertTrue(GtfsAutoCheckPolicy.CHECK_WIFI_ONLY.checksForUpdates)
+        assertFalse(GtfsAutoCheckPolicy.CHECK_WIFI_ONLY.allowsCheckOnMobileData)
+        assertFalse(GtfsAutoCheckPolicy.CHECK_WIFI_ONLY.autoDownloads)
+        assertFalse(GtfsAutoCheckPolicy.CHECK_WIFI_ONLY.allowsAutoDownloadOnMobileData)
+
+        assertTrue(GtfsAutoCheckPolicy.CHECK_ANY_NETWORK.checksForUpdates)
+        assertTrue(GtfsAutoCheckPolicy.CHECK_ANY_NETWORK.allowsCheckOnMobileData)
+        assertFalse(GtfsAutoCheckPolicy.CHECK_ANY_NETWORK.autoDownloads)
+        assertFalse(GtfsAutoCheckPolicy.CHECK_ANY_NETWORK.allowsAutoDownloadOnMobileData)
+
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY.checksForUpdates)
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY.allowsCheckOnMobileData)
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY.autoDownloads)
+        assertFalse(GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY.allowsAutoDownloadOnMobileData)
+
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK.checksForUpdates)
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK.allowsCheckOnMobileData)
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK.autoDownloads)
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK.allowsAutoDownloadOnMobileData)
+
+        // Monotone network permission matrix (Wi-Fi vs mobile data)
+        assertFalse(GtfsAutoCheckPolicy.OFF.permitsCheckOnNetwork(false))
+        assertFalse(GtfsAutoCheckPolicy.OFF.permitsCheckOnNetwork(true))
+        assertTrue(GtfsAutoCheckPolicy.CHECK_WIFI_ONLY.permitsCheckOnNetwork(false))
+        assertFalse(GtfsAutoCheckPolicy.CHECK_WIFI_ONLY.permitsCheckOnNetwork(true))
+        assertTrue(GtfsAutoCheckPolicy.CHECK_ANY_NETWORK.permitsCheckOnNetwork(false))
+        assertTrue(GtfsAutoCheckPolicy.CHECK_ANY_NETWORK.permitsCheckOnNetwork(true))
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY.permitsCheckOnNetwork(false))
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY.permitsCheckOnNetwork(true))
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK.permitsCheckOnNetwork(false))
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK.permitsCheckOnNetwork(true))
+
+        assertFalse(GtfsAutoCheckPolicy.CHECK_ANY_NETWORK.permitsAutoDownloadOnNetwork(false))
+        assertFalse(GtfsAutoCheckPolicy.CHECK_ANY_NETWORK.permitsAutoDownloadOnNetwork(true))
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY.permitsAutoDownloadOnNetwork(false))
+        assertFalse(GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY.permitsAutoDownloadOnNetwork(true))
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK.permitsAutoDownloadOnNetwork(false))
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK.permitsAutoDownloadOnNetwork(true))
+
+        val nowMs = 1_700_000_000_000L
+        assertFalse(GtfsAutoCheckPolicy.OFF.shouldCheckNow(false, 0L, nowMs, isActiveExpired = true))
+        assertFalse(GtfsAutoCheckPolicy.CHECK_WIFI_ONLY.shouldCheckNow(true, 0L, nowMs, isActiveExpired = true))
+        assertTrue(GtfsAutoCheckPolicy.CHECK_WIFI_ONLY.shouldCheckNow(false, 0L, nowMs, isActiveExpired = false))
+        assertTrue(GtfsAutoCheckPolicy.CHECK_ANY_NETWORK.shouldCheckNow(true, 0L, nowMs, isActiveExpired = false))
+        // Level 3 checks on mobile data (notifies) while auto-downloading only on Wi-Fi
+        assertTrue(GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY.shouldCheckNow(true, 0L, nowMs, isActiveExpired = false))
+        // 24h normal interval vs 3h expired retry interval
+        assertFalse(
+            GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY.shouldCheckNow(
+                isMeteredOrMobile = false,
+                lastCheckEpochMs = nowMs - 4L * 3600_000L,
+                nowMs = nowMs,
+                isActiveExpired = false
+            )
+        )
+        assertTrue(
+            GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY.shouldCheckNow(
+                isMeteredOrMobile = false,
+                lastCheckEpochMs = nowMs - 4L * 3600_000L,
+                nowMs = nowMs,
+                isActiveExpired = true
+            )
+        )
+        assertTrue(
+            GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY.shouldCheckNow(
+                isMeteredOrMobile = false,
+                lastCheckEpochMs = nowMs - 25L * 3600_000L,
+                nowMs = nowMs,
+                isActiveExpired = false
+            )
+        )
+
+        assertTrue(GtfsRepository.shouldBlockUpdateForNetwork(GtfsUpdateOrigin.AUTO, GtfsAutoCheckPolicy.CHECK_ANY_NETWORK, false))
+        assertTrue(GtfsRepository.shouldBlockUpdateForNetwork(GtfsUpdateOrigin.AUTO, GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY, true))
+        assertFalse(GtfsRepository.shouldBlockUpdateForNetwork(GtfsUpdateOrigin.AUTO, GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY, false))
+        assertFalse(GtfsRepository.shouldBlockUpdateForNetwork(GtfsUpdateOrigin.AUTO, GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK, true))
+        assertFalse(GtfsRepository.shouldBlockUpdateForNetwork(GtfsUpdateOrigin.MANUAL, GtfsAutoCheckPolicy.OFF, true))
+    }
+
+    @Test
+    fun effectiveFeedHeaderFallsBackToCalendarDatesAndEvictsExpiredDownload() {
+        val today = LocalDate.of(2026, 12, 25)
+        val oldDownloadedWithoutFeedInfo = buildTestGraph(
+            feedStartDate = "",
+            feedEndDate = "",
+            calendars = mapOf(
+                "OLD" to ServiceCalendar("OLD", 0b1111111, 20251214, 20261212)
+            )
+        )
+        val bundledCurrent = GtfsFeedHeader("20261211", "20261213", "20271211")
+        val effectiveHeader = oldDownloadedWithoutFeedInfo.toEffectiveFeedHeader()
+
+        assertEquals("20251214", effectiveHeader.feedStartDate)
+        assertEquals("20261212", effectiveHeader.feedEndDate)
+        assertEquals(
+            BundledComparisonDecision.USE_BUNDLED_AND_DELETE_DOWNLOADED,
+            GtfsDualSlotPlanner.decideDownloadedVsBundled(effectiveHeader, bundledCurrent, today)
+        )
+    }
 }

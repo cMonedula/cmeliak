@@ -301,6 +301,26 @@ class CzechRailConverterTests(unittest.TestCase):
                 self.assertEqual(agencies["3246"], "RegioJet a.s.")
                 self.assertEqual(routes[0]["route_short_name"], "RJ 1045")
 
+    def test_stop_coords_seed_homonyms_fixed(self) -> None:
+        seed_path = SCRIPT_DIR / "stop_coords_seed.json"
+        seed = json.loads(seed_path.read_text(encoding="utf-8"))
+        expected_near = {
+            ("broumov", "5453610"): (50.58070, 16.33952),
+            ("adamov", "5433015"): (49.29533, 16.66348),
+            ("kyjov", "5434675"): (49.01636, 17.12293),
+            ("luzice", "5434825"): (48.82768, 17.06223),
+            ("desna", "5454972"): (50.75349, 15.30890),
+            ("tlumacov", "5436475"): (49.25404, 17.50132),
+        }
+        for (name, uic), (exp_lat, exp_lon) in expected_near.items():
+            for source, key in (("by_name", name), ("by_uic", uic)):
+                lat, lon = seed[source][key]
+                self.assertAlmostEqual(lat, exp_lat, delta=0.05, msg=f"{source}[{key}] lat mismatch")
+                self.assertAlmostEqual(lon, exp_lon, delta=0.05, msg=f"{source}[{key}] lon mismatch")
+        # Broumov must not revert to okres Tachov (near Mariánské Lázně)
+        self.assertGreater(seed["by_name"]["broumov"][1], 15.0)
+        self.assertGreater(seed["by_uic"]["5453610"][1], 15.0)
+
 
 if __name__ == "__main__":
     unittest.main()

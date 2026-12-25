@@ -2,6 +2,7 @@ package sk.cmeliak.app.trip
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -151,6 +152,14 @@ class LiveTripTimelineTest {
         assertEquals(
             Carrier.OEBB.brandBgColorInt,
             ActiveTripService.colorForTrain("REX 2512", carrier = Carrier.OEBB)
+        )
+        assertEquals(
+            Carrier.ARRIVA.brandBgColorInt,
+            ActiveTripService.colorForTrain("R 1071", carrier = Carrier.ARRIVA)
+        )
+        assertNotEquals(
+            Carrier.CD.brandBgColorInt,
+            ActiveTripService.colorForTrain("R 1071", carrier = Carrier.ARRIVA)
         )
     }
 

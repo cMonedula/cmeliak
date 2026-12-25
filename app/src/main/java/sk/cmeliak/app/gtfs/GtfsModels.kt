@@ -268,8 +268,14 @@ data class GtfsGraph(
     /**
      * Matches a parsed ticket leg (e.g. train "R 916", from "Lučenec", to "Zvolen")
      * against the offline GTFS timetable to recover full train name, exact times, and all stops.
+     * When [travelDate] is provided, trips active on that date are prioritized over inactive variants.
      */
-    fun matchTicketLegToTrip(trainLabel: String, fromName: String, toName: String): TripInfo? {
+    fun matchTicketLegToTrip(
+        trainLabel: String,
+        fromName: String,
+        toName: String,
+        travelDate: LocalDate? = null
+    ): TripInfo? {
         val digits = TICKET_DIGITS_REGEX.find(trainLabel)?.value ?: return null
 
         val byNum = tripsByNumber[digits].orEmpty()
@@ -289,21 +295,24 @@ data class GtfsGraph(
             return if (fromIdx >= 0 || toIdx >= 0) single else null
         }
 
-        var bestHalfMatch: TripInfo? = null
+        var bestFull: TripInfo? = null
+        var bestActiveHalf: TripInfo? = null
+        var bestHalf: TripInfo? = null
         for (t in candidates) {
             val st = tripStops[t.index]
             val fromIdx = StationNameMatcher.findStopIndexInStopTimes(st, stops, fromName, preferLast = false)
             val toIdx = StationNameMatcher.findStopIndexInStopTimes(st, stops, toName, preferLast = true)
+            val active = travelDate != null && isServiceActive(t.serviceId, travelDate)
             if (fromIdx >= 0 && toIdx > fromIdx) {
-                return t
-            }
-            if (bestHalfMatch == null &&
-                ((fromIdx >= 0 && fromIdx < st.lastIndex) || toIdx >= 0)
-            ) {
-                bestHalfMatch = t
+                if (active) return t
+                if (bestFull == null) bestFull = t
+            } else if ((fromIdx >= 0 && fromIdx < st.lastIndex) || toIdx >= 0) {
+                if (active && bestActiveHalf == null) bestActiveHalf = t
+                if (bestHalf == null) bestHalf = t
             }
         }
-        return bestHalfMatch ?: if (fromName.isBlank() && toName.isBlank()) candidates.first() else null
+        return bestFull ?: bestActiveHalf ?: bestHalf
+            ?: if (fromName.isBlank() && toName.isBlank()) candidates.first() else null
     }
 
     /**

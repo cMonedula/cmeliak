@@ -85,6 +85,96 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
+internal fun detectMergeSuggestion(
+    standalone: List<StoredTicket>,
+    nowMs: Long = System.currentTimeMillis()
+): MergeSuggestion? {
+    val eligible = standalone.filter {
+        it.origin.isNotBlank() && it.destination.isNotBlank() && it.departureEpochMillis > 0L
+    }
+    if (eligible.size < 2) return null
+
+    fun findMatch(sorted: List<StoredTicket>, newestFirst: Boolean): MergeSuggestion? {
+        val indices = if (newestFirst) (sorted.lastIndex - 1 downTo 0) else (0 until sorted.lastIndex)
+        for (i in indices) {
+            val a = sorted[i]
+            for (j in (i + 1) until sorted.size) {
+                val b = sorted[j]
+                val diffMs = b.departureEpochMillis - a.departureEpochMillis
+                if (diffMs > 18L * 3600_000L) break
+                if (diffMs < 0L) continue
+                if (a.arrivalEpochMillis > a.departureEpochMillis &&
+                    b.departureEpochMillis < a.arrivalEpochMillis - 30L * 60_000L
+                ) {
+                    continue
+                }
+                if (StationNameMatcher.stationNamesMatch(a.destination, b.origin)) {
+                    val hubName = if (a.destination.trim().endsWith(", MS", ignoreCase = true) &&
+                        !b.origin.trim().endsWith(", MS", ignoreCase = true)
+                    ) {
+                        b.origin
+                    } else {
+                        a.destination
+                    }
+                    return MergeSuggestion(
+                        ticketIds = listOf(a.id, b.id),
+                        combinedRouteLabel = "${a.origin} → ${b.destination}",
+                        hubName = hubName
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    val active = eligible.filterNot { it.isExpired(nowMs) }.sortedBy { it.departureEpochMillis }
+    findMatch(active, newestFirst = false)?.let { return it }
+
+    val all = eligible.sortedBy { it.departureEpochMillis }
+    return findMatch(all, newestFirst = true)
+}
+
+internal fun resolveWidgetFavoriteRoute(
+    graph: GtfsGraph,
+    originId: String,
+    destId: String,
+    originName: String = "",
+    destName: String = ""
+): Pair<Stop, Stop>? {
+    val o = originId.takeIf { it.isNotBlank() }?.let { graph.stopIdToIndex[it] }?.let { graph.stops.getOrNull(it) }
+        ?: originName.takeIf { it.isNotBlank() }?.let { graph.findBestStop(it) }
+    val d = destId.takeIf { it.isNotBlank() }?.let { graph.stopIdToIndex[it] }?.let { graph.stops.getOrNull(it) }
+        ?: destName.takeIf { it.isNotBlank() }?.let { graph.findBestStop(it) }
+    return if (o != null && d != null && o.index != d.index) o to d else null
+}
+
+internal fun resolveWidgetDepartureRoute(
+    graph: GtfsGraph,
+    stationId: String,
+    stationName: String,
+    favoriteRoutes: List<Pair<Stop, Stop>>,
+    currentOrigin: Stop?,
+    currentDestination: Stop?
+): Pair<Stop, Stop?>? {
+    val origin = stationId.takeIf { it.isNotBlank() }?.let { graph.stopIdToIndex[it] }?.let { graph.stops.getOrNull(it) }
+        ?: stationName.takeIf { it.isNotBlank() }?.let { graph.findBestStop(it) }
+        ?: return null
+    val dest = favoriteRoutes.firstOrNull { it.first.index == origin.index }?.second
+        ?: favoriteRoutes.firstOrNull { it.second.index == origin.index }?.first
+        ?: currentDestination?.takeIf { it.index != origin.index }
+        ?: currentOrigin?.takeIf { it.index != origin.index }
+        ?: favoriteRoutes.firstOrNull()?.second?.takeIf { it.index != origin.index }
+        ?: favoriteRoutes.firstOrNull()?.first?.takeIf { it.index != origin.index }
+    return origin to dest
+}
+
+private data class PendingFavoriteRouteRequest(
+    val originId: String,
+    val destId: String,
+    val originName: String,
+    val destName: String
+)
+
 internal fun shiftSearchDateTime(
     date: LocalDate,
     timeSec: Int,
@@ -108,10 +198,13 @@ data class MainUiState(
     val isLoadingGtfs: Boolean = true,
     val isUpdatingGtfs: Boolean = false,
     val feedInfoText: String = "",
+    val slovakRailEnabled: Boolean = true,
     val czechRailEnabled: Boolean = false,
     val isUpdatingCzechGtfs: Boolean = false,
     val czechFeedInfoText: String = "",
-    val blockAutoGtfsUpdateOnMobileData: Boolean = true,
+    val gtfsAutoCheckPolicy: GtfsAutoCheckPolicy = GtfsAutoCheckPolicy.DEFAULT,
+    val skGtfsUpdateAvailable: Boolean = false,
+    val czGtfsUpdateAvailable: Boolean = false,
     val origin: Stop? = null,
     val viaStop: Stop? = null,
     val destination: Stop? = null,
@@ -167,7 +260,10 @@ data class MainUiState(
     val activeAlarms: List<ScheduledTripAlarm> = emptyList(),
     val personalStatsEnabled: Boolean = false,
     val personalStatsEvents: List<PersonalStatEvent> = emptyList()
-)
+) {
+    val mapFocusMode: MapFocusMode
+        get() = MapFocusMode.fromEnabledFeeds(slovakRailEnabled, czechRailEnabled)
+}
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -183,7 +279,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val routeOverrideStore = RouteOverrideStore(app)
 
     private var pendingAltSearch: Triple<String, String, Long>? = null
-    private var pendingFavoriteRouteIds: Pair<String, String>? = null
+    private var pendingFavoriteRoute: PendingFavoriteRouteRequest? = null
+    private var pendingDepartureStation: Pair<String, String>? = null
     private var rawQuickRoutes: List<Pair<Stop, Stop>> = emptyList()
     private var lastKnownCoords: Pair<Double, Double>? = null
     private var hasSyncedTicketsOnce = false
@@ -210,8 +307,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _uiState = MutableStateFlow(
         MainUiState(
+            slovakRailEnabled = gtfsRepo.isSlovakRailEnabled(),
             czechRailEnabled = gtfsRepo.isCzechRailEnabled(),
-            blockAutoGtfsUpdateOnMobileData = gtfsRepo.isBlockAutoUpdateOnMobileData(),
+            gtfsAutoCheckPolicy = gtfsRepo.getAutoCheckPolicy(),
             showHeaderZsskButton = AppUiStyle.isShowHeaderZsskButton(app),
             showWebShopTab = AppUiStyle.isShowWebShopTab(app),
             showPerLegAlarmButtons = AppUiStyle.isShowPerLegAlarmButtons(app),
@@ -267,7 +365,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val showPerLegAlarm = AppUiStyle.isShowPerLegAlarmButtons(app)
             val showStationNav = AppUiStyle.isShowStationNavigationButtons(app)
             val showAlightingConn = AppUiStyle.isShowAlightingConnections(app)
-            val blockMobileAutoGtfs = gtfsRepo.isBlockAutoUpdateOnMobileData()
+            val autoCheckPolicy = gtfsRepo.getAutoCheckPolicy()
             val personalStatsOn = PersonalStatsStore.isEnabled(app)
             val personalEvents = personalEventsDeferred.await()
             _uiState.update {
@@ -293,7 +391,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     showPerLegAlarmButtons = showPerLegAlarm,
                     showStationNavigationButtons = showStationNav,
                     showAlightingConnections = showAlightingConn,
-                    blockAutoGtfsUpdateOnMobileData = blockMobileAutoGtfs,
+                    gtfsAutoCheckPolicy = autoCheckPolicy,
                     personalStatsEnabled = personalStatsOn,
                     personalStatsEvents = personalEvents
                 )
@@ -378,6 +476,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         commuterTrains = loadedCommuter
                     )
                 }
+                applyPendingWidgetNavigation(skGraph, consume = false)
             }
 
             val loadedSet = fullGtfsDeferred?.await() ?: gtfsRepo.ensureLoadedSet()
@@ -411,14 +510,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Re-resolve trip groups now that GTFS is loaded so exact arrival->departure layovers are computed
             refreshTicketsAndGroups()
             refreshDisruptions(force = false)
-            pendingFavoriteRouteIds?.let { (origId, destId) ->
-                pendingFavoriteRouteIds = null
-                openFavoriteRouteByIds(origId, destId)
-            }
+            applyPendingWidgetNavigation(g, consume = true)
             pendingAltSearch?.let { (origName, destName, depMs) ->
                 pendingAltSearch = null
                 prefillAlternativeConnection(origName, destName, depMs)
             }
+            launch { runStartupGtfsPolicyCheck() }
         }
     }
 
@@ -513,29 +610,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             CmeliakTicketWidget.refreshAll(getApplication())
             AppShortcutsManager.refresh(getApplication(), loadedTickets, displayedQuickRoutes())
         }
-    }
-
-    private fun detectMergeSuggestion(standalone: List<StoredTicket>): MergeSuggestion? {
-        if (standalone.size < 2) return null
-        val sorted = standalone
-            .filter { it.origin.isNotBlank() && it.destination.isNotBlank() && it.departureEpochMillis > 0L }
-            .sortedBy { it.departureEpochMillis }
-        for (i in 0 until sorted.lastIndex) {
-            val a = sorted[i]
-            val b = sorted[i + 1]
-            val diffMs = b.departureEpochMillis - a.departureEpochMillis
-            if (diffMs !in 0L..(18L * 3600_000L)) continue
-            val aDest = normalizeSk(a.destination)
-            val bOrig = normalizeSk(b.origin)
-            if (aDest == bOrig || aDest.startsWith(bOrig) || bOrig.startsWith(aDest)) {
-                return MergeSuggestion(
-                    ticketIds = listOf(a.id, b.id),
-                    combinedRouteLabel = "${a.origin} → ${b.destination}",
-                    hubName = a.destination
-                )
-            }
-        }
-        return null
     }
 
     private fun computeTicketLayoverMinutes(
@@ -703,20 +777,112 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_search_history_cleared))
     }
 
-    fun openFavoriteRouteByIds(originId: String, destId: String) {
-        val g = graph
-        if (g == null) {
-            pendingFavoriteRouteIds = originId to destId
+    private fun applyPendingWidgetNavigation(targetGraph: GtfsGraph, consume: Boolean) {
+        val favReq = pendingFavoriteRoute
+        if (favReq != null) {
+            if (consume) pendingFavoriteRoute = null
+            val resolved = resolveWidgetFavoriteRoute(
+                graph = targetGraph,
+                originId = favReq.originId,
+                destId = favReq.destId,
+                originName = favReq.originName,
+                destName = favReq.destName
+            )
+            if (resolved != null) {
+                _uiState.update {
+                    it.copy(
+                        origin = resolved.first,
+                        destination = resolved.second,
+                        viaStop = null,
+                        searchByArrival = false,
+                        returnTripEnabled = false,
+                        selectedDate = LocalDate.now(),
+                        departureSec = LocalTime.now().toSecondOfDay()
+                    )
+                }
+                runSearch()
+            }
             return
         }
-        val o = g.stopIdToIndex[originId]?.let { g.stops.getOrNull(it) } ?: return
-        val d = g.stopIdToIndex[destId]?.let { g.stops.getOrNull(it) } ?: return
+        val depReq = pendingDepartureStation
+        if (depReq != null) {
+            if (consume) pendingDepartureStation = null
+            val resolved = resolveWidgetDepartureRoute(
+                graph = targetGraph,
+                stationId = depReq.first,
+                stationName = depReq.second,
+                favoriteRoutes = rawQuickRoutes,
+                currentOrigin = _uiState.value.origin,
+                currentDestination = _uiState.value.destination
+            )
+            if (resolved != null) {
+                _uiState.update {
+                    it.copy(
+                        origin = resolved.first,
+                        destination = resolved.second,
+                        viaStop = null,
+                        searchByArrival = false,
+                        returnTripEnabled = false,
+                        selectedDate = LocalDate.now(),
+                        departureSec = LocalTime.now().toSecondOfDay()
+                    )
+                }
+                runSearch()
+            }
+        }
+    }
+
+    fun openFavoriteRouteByIds(
+        originId: String,
+        destId: String,
+        originName: String = "",
+        destName: String = ""
+    ) {
+        pendingDepartureStation = null
+        val g = graph
+        if (g == null) {
+            pendingFavoriteRoute = PendingFavoriteRouteRequest(originId, destId, originName, destName)
+            return
+        }
+        val (o, d) = resolveWidgetFavoriteRoute(g, originId, destId, originName, destName) ?: return
         _uiState.update {
             it.copy(
                 origin = o,
                 destination = d,
                 viaStop = null,
-                searchByArrival = false
+                searchByArrival = false,
+                returnTripEnabled = false,
+                selectedDate = LocalDate.now(),
+                departureSec = LocalTime.now().toSecondOfDay()
+            )
+        }
+        runSearch()
+    }
+
+    fun openDepartureBoardStation(stationId: String, stationName: String) {
+        pendingFavoriteRoute = null
+        val g = graph
+        if (g == null) {
+            pendingDepartureStation = stationId to stationName
+            return
+        }
+        val (o, d) = resolveWidgetDepartureRoute(
+            graph = g,
+            stationId = stationId,
+            stationName = stationName,
+            favoriteRoutes = rawQuickRoutes,
+            currentOrigin = _uiState.value.origin,
+            currentDestination = _uiState.value.destination
+        ) ?: return
+        _uiState.update {
+            it.copy(
+                origin = o,
+                destination = d,
+                viaStop = null,
+                searchByArrival = false,
+                returnTripEnabled = false,
+                selectedDate = LocalDate.now(),
+                departureSec = LocalTime.now().toSecondOfDay()
             )
         }
         runSearch()
@@ -924,6 +1090,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val nowMs = System.currentTimeMillis()
         val liveSnap = ActiveTripService.activeTripSnapshot.value
         if (liveSnap != null) {
+            if (ActiveTripService.isRunning &&
+                ActiveTripService.startedWithoutLocationType &&
+                SmartDelayPrefs.isEnabled(app) &&
+                SmartDelayPrefs.hasFineLocation(app)
+            ) {
+                ActiveTripService.refreshGpsTracking(app)
+            }
             val updatedSnap = liveSnap.copy(
                 canAdjustDelay = LiveTripTimeline.shouldShowDelayControls(
                     firstTrainStartEpochMs = liveSnap.firstTrainStartEpochMs,
@@ -971,8 +1144,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         } else {
-            ActiveTripStateStore.clear(app)
-            clearPinnedTripUiState()
+            val savedSpec = ActiveTripStateStore.load(app)
+            if (savedSpec != null && ActiveTripService.isPersistedTripRestorable(savedSpec, nowMs)) {
+                val restored = ActiveTripService.restoreIfPersisted(
+                    context = app,
+                    fromBackgroundBroadcast = false,
+                    nowMs = nowMs
+                )
+                if (restored) {
+                    val restoredSnap = ActiveTripService.buildSnapshot(savedSpec, nowMs, app)
+                    _uiState.update {
+                        it.copy(
+                            pinnedTripLabel = restoredSnap.label,
+                            nowBarDelayMinutes = restoredSnap.delayMinutes,
+                            nowBarDelayTrainLabel = restoredSnap.delayTrainLabel,
+                            canAdjustNowBarDelay = restoredSnap.canAdjustDelay,
+                            activeTripSnapshot = restoredSnap
+                        )
+                    }
+                } else {
+                    clearPinnedTripUiState()
+                }
+            } else {
+                ActiveTripStateStore.clear(app)
+                clearPinnedTripUiState()
+            }
         }
     }
 
@@ -1430,7 +1626,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         showPerLegAlarmButtons = AppUiStyle.isShowPerLegAlarmButtons(app),
                         showStationNavigationButtons = AppUiStyle.isShowStationNavigationButtons(app),
                         showAlightingConnections = AppUiStyle.isShowAlightingConnections(app),
-                        blockAutoGtfsUpdateOnMobileData = gtfsRepo.isBlockAutoUpdateOnMobileData(),
+                        gtfsAutoCheckPolicy = gtfsRepo.getAutoCheckPolicy(),
                         personalStatsEnabled = restoredPersonalOn,
                         personalStatsEvents = restoredPersonalEvents
                     )
@@ -1588,6 +1784,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _uiState.update {
                     it.copy(
                         isUpdatingGtfs = false,
+                        skGtfsUpdateAvailable = false,
                         feedInfoText = res.timetableSet.formatFeedInfoText(app, updatedJustNow = true),
                         czechFeedInfoText = res.timetableSet.formatCzechFeedInfoText(app, gtfsRepo.isCzechRailEnabled()),
                         quickRoutes = displayedQuickRoutes()
@@ -1669,13 +1866,73 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setBlockAutoGtfsUpdateOnMobileData(enabled: Boolean) {
+    fun setGtfsAutoCheckPolicy(policy: GtfsAutoCheckPolicy) {
         val app = getApplication<Application>()
-        gtfsRepo.setBlockAutoUpdateOnMobileData(enabled)
-        _uiState.update { it.copy(blockAutoGtfsUpdateOnMobileData = enabled) }
-        _snackbarEvents.tryEmit(
-            app.getString(if (enabled) R.string.vm_gtfs_mobile_blocked else R.string.vm_gtfs_mobile_allowed)
-        )
+        gtfsRepo.setAutoCheckPolicy(policy)
+        _uiState.update { it.copy(gtfsAutoCheckPolicy = policy) }
+        val labelRes = when (policy) {
+            GtfsAutoCheckPolicy.OFF -> R.string.settings_gtfs_policy_off
+            GtfsAutoCheckPolicy.CHECK_WIFI_ONLY -> R.string.settings_gtfs_policy_check_wifi
+            GtfsAutoCheckPolicy.CHECK_ANY_NETWORK -> R.string.settings_gtfs_policy_check_any
+            GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY -> R.string.settings_gtfs_policy_auto_wifi
+            GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK -> R.string.settings_gtfs_policy_auto_any
+        }
+        _snackbarEvents.tryEmit(app.getString(R.string.vm_gtfs_policy_saved, app.getString(labelRes)))
+        if (policy.checksForUpdates) {
+            viewModelScope.launch { runStartupGtfsPolicyCheck() }
+        }
+    }
+
+    private suspend fun runStartupGtfsPolicyCheck() {
+        val app = getApplication<Application>()
+        when (val outcome = gtfsRepo.runAutoCheckOrUpdate()) {
+            GtfsAutoCheckOutcome.None -> Unit
+            is GtfsAutoCheckOutcome.UpdatesAvailable -> {
+                val res = outcome.result
+                _uiState.update {
+                    it.copy(
+                        skGtfsUpdateAvailable = res.skUpdateAvailable,
+                        czGtfsUpdateAvailable = res.czUpdateAvailable
+                    )
+                }
+                val msgRes = when {
+                    res.skUpdateAvailable && res.czUpdateAvailable -> R.string.vm_gtfs_update_available_both
+                    res.czUpdateAvailable -> R.string.vm_gtfs_update_available_cz
+                    else -> R.string.vm_gtfs_update_available_sk
+                }
+                _snackbarEvents.tryEmit(app.getString(msgRes))
+            }
+            is GtfsAutoCheckOutcome.AutoUpdated -> {
+                timetableSet = outcome.timetableSet
+                ticketRepo.freezeTicketsWithTimetableSet(outcome.timetableSet)
+                val activeGraph = outcome.timetableSet.forDate(LocalDate.now()).graph
+                val savedFavs = withContext(Dispatchers.IO) { favoritesStore.load(activeGraph) }
+                rawQuickRoutes = savedFavs
+                val savedRecentStops = withContext(Dispatchers.IO) { stationHistoryStore.load(activeGraph) }
+                val czEnabled = gtfsRepo.isCzechRailEnabled()
+                _uiState.update {
+                    it.copy(
+                        skGtfsUpdateAvailable = if (outcome.skUpdated) false else it.skGtfsUpdateAvailable,
+                        czGtfsUpdateAvailable = if (outcome.czUpdated) false else it.czGtfsUpdateAvailable,
+                        feedInfoText = outcome.timetableSet.formatFeedInfoText(app, updatedJustNow = outcome.skUpdated),
+                        czechFeedInfoText = outcome.timetableSet.formatCzechFeedInfoText(app, czEnabled),
+                        quickRoutes = displayedQuickRoutes(),
+                        recentStops = savedRecentStops
+                    )
+                }
+                refreshTicketsAndGroups()
+                CmeliakTicketWidget.refreshAll(app)
+                if (_uiState.value.origin != null && _uiState.value.destination != null) {
+                    runSearch()
+                }
+                val msgRes = when {
+                    outcome.skUpdated && outcome.czUpdated -> R.string.vm_gtfs_auto_updated_both
+                    outcome.czUpdated -> R.string.vm_gtfs_auto_updated_cz
+                    else -> R.string.vm_gtfs_auto_updated_sk
+                }
+                _snackbarEvents.tryEmit(app.getString(msgRes))
+            }
+        }
     }
 
     private suspend fun applyCzechRailUpdateResult(result: Result<sk.cmeliak.app.gtfs.GtfsUpdateResult>) {
@@ -1692,6 +1949,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     czechRailEnabled = czEnabled,
                     isUpdatingCzechGtfs = false,
+                    czGtfsUpdateAvailable = false,
                     feedInfoText = res.timetableSet.formatFeedInfoText(app, updatedJustNow = false),
                     czechFeedInfoText = res.timetableSet.formatCzechFeedInfoText(app, czEnabled),
                     quickRoutes = displayedQuickRoutes(),

@@ -33,6 +33,25 @@ data class GtfsUpdateResult(
     val stagedAsUpcoming: Boolean
 )
 
+data class GtfsAvailabilityCheckResult(
+    val skUpdateAvailable: Boolean,
+    val czUpdateAvailable: Boolean,
+    val skExpired: Boolean,
+    val czExpired: Boolean,
+    val checkedNetwork: Boolean
+)
+
+sealed interface GtfsAutoCheckOutcome {
+    data object None : GtfsAutoCheckOutcome
+    data class UpdatesAvailable(val result: GtfsAvailabilityCheckResult) : GtfsAutoCheckOutcome
+    data class AutoUpdated(
+        val timetableSet: GtfsTimetableSet,
+        val skUpdated: Boolean,
+        val czUpdated: Boolean,
+        val stagedAsUpcoming: Boolean
+    ) : GtfsAutoCheckOutcome
+}
+
 enum class GtfsUpdateOrigin {
     AUTO,
     MANUAL
@@ -73,6 +92,8 @@ class GtfsRepository(
     private val upcomingCzGtfsFile: File
         get() = File(appContext.filesDir, "gtfs_cz_upcoming.zip")
 
+    fun isSlovakRailEnabled(): Boolean = prefs.getBoolean(KEY_SK_RAIL_ENABLED, true)
+
     fun isCzechRailEnabled(): Boolean = prefs.getBoolean(KEY_CZ_RAIL_ENABLED, false)
 
     fun setCzechRailEnabledPref(enabled: Boolean) {
@@ -85,12 +106,19 @@ class GtfsRepository(
         Companion.setBlockAutoUpdateOnMobileData(appContext, enabled)
     }
 
+    fun getAutoCheckPolicy(): GtfsAutoCheckPolicy = Companion.getAutoCheckPolicy(appContext)
+
+    fun setAutoCheckPolicy(policy: GtfsAutoCheckPolicy) {
+        Companion.setAutoCheckPolicy(appContext, policy)
+    }
+
     fun isMeteredOrMobileNetwork(): Boolean = Companion.isMeteredOrMobileNetwork(appContext)
 
     fun hasDownloadedCzechRail(): Boolean =
         currentCzGtfsFile.exists() && currentCzGtfsFile.length() > 50_000L
 
     private fun shouldPromoteOnDateChange(set: GtfsTimetableSet, today: LocalDate): Boolean {
+        if (cachedLoadedDate != today && set.active.graph.isExpiredBefore(today)) return true
         val upcoming = set.upcoming ?: return false
         if (cachedLoadedDate == today) return false
         val switchDate = set.upcomingSwitchDate
@@ -147,11 +175,12 @@ class GtfsRepository(
     ): Result<GtfsUpdateResult> =
         withContext(Dispatchers.IO) {
             runCatching {
-                if (shouldBlockUpdateForNetwork(origin, isBlockAutoUpdateOnMobileData(), isMeteredOrMobileNetwork())) {
+                if (shouldBlockUpdateForNetwork(origin, getAutoCheckPolicy(), isMeteredOrMobileNetwork())) {
                     error(appContext.getString(R.string.gtfs_error_mobile_blocked))
                 }
                 val resolvedUrl = resolveLatestZsrGtfsUrl() ?: FALLBACK_DATA_SLOVENSKO_ZIP_URL
                 val bytes = downloadBytes(resolvedUrl, SecurityValidators::isTrustedGtfsDownloadUrl, "ŽSR (data.slovensko.sk)")
+                val remoteSig = probeRemoteSignature(resolvedUrl, SecurityValidators::isTrustedGtfsDownloadUrl).orEmpty()
 
                 if (bytes.size < 50_000 || bytes[0] != 0x50.toByte() || bytes[1] != 0x4B.toByte()) {
                     error(appContext.getString(R.string.gtfs_error_invalid_zip))
@@ -239,6 +268,11 @@ class GtfsRepository(
 
                         cachedSet = nextSet
                         cachedLoadedDate = today
+                        prefs.edit()
+                            .putString(KEY_LAST_SK_REMOTE_URL, resolvedUrl)
+                            .putString(KEY_LAST_SK_REMOTE_SIGNATURE, remoteSig)
+                            .putLong(KEY_LAST_CHECK_EPOCH_MS, System.currentTimeMillis())
+                            .apply()
                         GtfsUpdateResult(
                             timetableSet = nextSet,
                             downloadedGraph = parsed,
@@ -261,7 +295,7 @@ class GtfsRepository(
     ): Result<GtfsUpdateResult> =
         withContext(Dispatchers.IO) {
             runCatching {
-                if (shouldBlockUpdateForNetwork(origin, isBlockAutoUpdateOnMobileData(), isMeteredOrMobileNetwork())) {
+                if (shouldBlockUpdateForNetwork(origin, getAutoCheckPolicy(), isMeteredOrMobileNetwork())) {
                     error(appContext.getString(R.string.gtfs_error_mobile_blocked))
                 }
                 val tempOutZip = File.createTempFile("gtfs_cz_sz_", ".zip", appContext.cacheDir)
@@ -271,6 +305,7 @@ class GtfsRepository(
                     if (!downloadedPrimary) {
                         return@runCatching updateCzechRailFromTangero(today = today, origin = origin).getOrThrow()
                     }
+                    val remoteSig = probeRemoteSignature(CMELIAK_CZ_GTFS_URL, SecurityValidators::isTrustedCzechGtfsDownloadUrl).orEmpty()
                     val parsed = tempOutZip.inputStream().use { GtfsLoader.loadFromZipStream(it) }
                     if (parsed.stops.size < 500 || parsed.trips.size < 1000) {
                         error(appContext.getString(R.string.gtfs_error_cz_incomplete))
@@ -285,19 +320,152 @@ class GtfsRepository(
                         }
                     }.getOrNull()
 
-                    commitCzechRailArchive(
+                    val result = commitCzechRailArchive(
                         tempZip = tempOutZip,
                         parsed = parsed,
                         upcomingZip = tempUpcomingZip.takeIf { upcomingParsed != null },
                         upcomingParsed = upcomingParsed,
                         today = today
                     )
+                    prefs.edit()
+                        .putString(KEY_LAST_CZ_REMOTE_SIGNATURE, remoteSig)
+                        .putLong(KEY_LAST_CHECK_EPOCH_MS, System.currentTimeMillis())
+                        .apply()
+                    result
                 } finally {
                     runCatching { tempOutZip.delete() }
                     runCatching { tempUpcomingZip.delete() }
                 }
             }
         }
+
+    suspend fun checkTimetableFreshness(
+        today: LocalDate = LocalDate.now(),
+        nowMs: Long = System.currentTimeMillis(),
+        force: Boolean = false
+    ): GtfsAvailabilityCheckResult = withContext(Dispatchers.IO) {
+        val policy = getAutoCheckPolicy()
+        val isMetered = isMeteredOrMobileNetwork()
+        val currentSet = cachedSet ?: loadTimetableSet(today)
+        val skHeader = currentSet.skActiveHeader ?: currentSet.active.graph.toEffectiveFeedHeader()
+        val czHeader = currentSet.czActiveHeader
+        val skExpired = skHeader.isExpiredBefore(today)
+        val czEnabled = isCzechRailEnabled() && hasDownloadedCzechRail()
+        val czExpired = czEnabled && czHeader?.isExpiredBefore(today) == true
+        val lastCheckMs = prefs.getLong(KEY_LAST_CHECK_EPOCH_MS, 0L)
+
+        if (!force && !policy.shouldCheckNow(
+                isMeteredOrMobile = isMetered,
+                lastCheckEpochMs = lastCheckMs,
+                nowMs = nowMs,
+                isActiveExpired = skExpired || czExpired
+            )
+        ) {
+            return@withContext GtfsAvailabilityCheckResult(
+                skUpdateAvailable = false,
+                czUpdateAvailable = false,
+                skExpired = skExpired,
+                czExpired = czExpired,
+                checkedNetwork = false
+            )
+        }
+
+        var checkedAny = false
+        var skUpdateAvailable = skExpired
+        var czUpdateAvailable = czExpired
+        val editor = prefs.edit()
+
+        val resolvedSkUrl = resolveLatestZsrGtfsUrl()
+        if (resolvedSkUrl != null) {
+            checkedAny = true
+            val savedSkUrl = prefs.getString(KEY_LAST_SK_REMOTE_URL, "").orEmpty()
+            val savedSkSig = prefs.getString(KEY_LAST_SK_REMOTE_SIGNATURE, "").orEmpty()
+            val remoteSig = probeRemoteSignature(resolvedSkUrl, SecurityValidators::isTrustedGtfsDownloadUrl)
+            if (savedSkUrl.isNotBlank() && resolvedSkUrl != savedSkUrl) {
+                skUpdateAvailable = true
+            } else if (savedSkUrl.isBlank() && resolvedSkUrl != FALLBACK_DATA_SLOVENSKO_ZIP_URL) {
+                // App is running bundled feed; if catalog now points to a newer distribution ID, flag update.
+                skUpdateAvailable = true
+            } else if (savedSkSig.isNotBlank() && remoteSig != null && remoteSig != savedSkSig) {
+                skUpdateAvailable = true
+            } else if (savedSkUrl.isBlank() && savedSkSig.isBlank() && remoteSig != null && !skExpired) {
+                editor.putString(KEY_LAST_SK_REMOTE_URL, resolvedSkUrl)
+                editor.putString(KEY_LAST_SK_REMOTE_SIGNATURE, remoteSig)
+            }
+        }
+
+        if (czEnabled) {
+            val czSig = probeRemoteSignature(CMELIAK_CZ_GTFS_URL, SecurityValidators::isTrustedCzechGtfsDownloadUrl)
+            if (czSig != null) {
+                checkedAny = true
+                val savedCzSig = prefs.getString(KEY_LAST_CZ_REMOTE_SIGNATURE, "").orEmpty()
+                if (savedCzSig.isBlank() && !czExpired) {
+                    editor.putString(KEY_LAST_CZ_REMOTE_SIGNATURE, czSig)
+                } else if (savedCzSig.isNotBlank() && czSig != savedCzSig) {
+                    czUpdateAvailable = true
+                }
+            }
+        }
+
+        if (checkedAny) {
+            editor.putLong(KEY_LAST_CHECK_EPOCH_MS, nowMs)
+            editor.apply()
+        }
+
+        GtfsAvailabilityCheckResult(
+            skUpdateAvailable = skUpdateAvailable,
+            czUpdateAvailable = czUpdateAvailable,
+            skExpired = skExpired,
+            czExpired = czExpired,
+            checkedNetwork = checkedAny
+        )
+    }
+
+    suspend fun runAutoCheckOrUpdate(
+        today: LocalDate = LocalDate.now(),
+        nowMs: Long = System.currentTimeMillis()
+    ): GtfsAutoCheckOutcome = withContext(Dispatchers.IO) {
+        val policy = getAutoCheckPolicy()
+        if (!policy.checksForUpdates) return@withContext GtfsAutoCheckOutcome.None
+        val check = checkTimetableFreshness(today = today, nowMs = nowMs)
+        if (!check.checkedNetwork || (!check.skUpdateAvailable && !check.czUpdateAvailable)) {
+            return@withContext GtfsAutoCheckOutcome.None
+        }
+        if (!policy.permitsAutoDownloadOnNetwork(isMeteredOrMobileNetwork())) {
+            return@withContext GtfsAutoCheckOutcome.UpdatesAvailable(check)
+        }
+        var skUpdated = false
+        var czUpdated = false
+        var stagedAny = false
+        var latestSet: GtfsTimetableSet? = null
+
+        if (check.skUpdateAvailable) {
+            updateFromZsrOfficial(today = today, origin = GtfsUpdateOrigin.AUTO).onSuccess { res ->
+                skUpdated = true
+                stagedAny = stagedAny || res.stagedAsUpcoming
+                latestSet = res.timetableSet
+            }
+        }
+        if (check.czUpdateAvailable && isCzechRailEnabled()) {
+            updateCzechRail(today = today, origin = GtfsUpdateOrigin.AUTO).onSuccess { res ->
+                czUpdated = true
+                stagedAny = stagedAny || res.stagedAsUpcoming
+                latestSet = res.timetableSet
+            }
+        }
+
+        val finalSet = latestSet
+        if (finalSet != null && (skUpdated || czUpdated)) {
+            GtfsAutoCheckOutcome.AutoUpdated(
+                timetableSet = finalSet,
+                skUpdated = skUpdated,
+                czUpdated = czUpdated,
+                stagedAsUpcoming = stagedAny
+            )
+        } else {
+            GtfsAutoCheckOutcome.UpdatesAvailable(check)
+        }
+    }
 
     /**
      * Fallback downloader for the regional dataset from tangero/jizdni-rady-czech-republic:
@@ -310,7 +478,7 @@ class GtfsRepository(
     ): Result<GtfsUpdateResult> =
         withContext(Dispatchers.IO) {
             runCatching {
-                if (shouldBlockUpdateForNetwork(origin, isBlockAutoUpdateOnMobileData(), isMeteredOrMobileNetwork())) {
+                if (shouldBlockUpdateForNetwork(origin, getAutoCheckPolicy(), isMeteredOrMobileNetwork())) {
                     error(appContext.getString(R.string.gtfs_error_mobile_blocked))
                 }
                 val feedVersion = resolveLatestCzechCommitDate() ?: today.toYmd().toString()
@@ -565,6 +733,31 @@ class GtfsRepository(
         null
     }.getOrNull()
 
+    private fun probeRemoteSignature(
+        urlStr: String,
+        urlValidator: (String?) -> Boolean
+    ): String? = runCatching {
+        if (!urlValidator(urlStr)) return@runCatching null
+        val conn = BoundedIo.openValidatedHttpsConnection(
+            initialUrl = urlStr,
+            connectTimeoutMs = 8_000,
+            readTimeoutMs = 8_000,
+            urlValidator = urlValidator
+        ) { c, _ ->
+            c.requestMethod = "HEAD"
+            c.setRequestProperty("User-Agent", "Cmeliak-Android/1.0")
+        }
+        try {
+            if (conn.responseCode !in 200..299) return@runCatching null
+            val etag = conn.getHeaderField("ETag")?.trim().orEmpty()
+            val lastMod = conn.getHeaderField("Last-Modified")?.trim().orEmpty()
+            val length = conn.getHeaderField("Content-Length")?.trim().orEmpty()
+            listOf(etag, lastMod, length).joinToString("|").takeIf { etag.isNotEmpty() || lastMod.isNotEmpty() || length.isNotEmpty() }
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
+
     private fun downloadBytes(
         urlStr: String,
         urlValidator: (String?) -> Boolean,
@@ -665,9 +858,14 @@ class GtfsRepository(
         // Deduplicate downloaded GTFS against app-bundled assets/gtfs.zip,
         // freezing archived ticket snapshots first whenever replacing a different feed.
         if (currentGtfsFile.exists() && currentGtfsFile.length() > 50_000L && bundledHeader != null) {
-            val downloadedHeader = runCatching {
+            val rawDownloadedHeader = runCatching {
                 currentGtfsFile.inputStream().use(::readFeedHeaderFromZipStream)
             }.getOrNull()
+            val downloadedHeader = if (rawDownloadedHeader?.endDate != null) {
+                rawDownloadedHeader
+            } else {
+                tryParseZipFile(currentGtfsFile)?.toEffectiveFeedHeader() ?: rawDownloadedHeader
+            }
             if (downloadedHeader != null &&
                 GtfsDualSlotPlanner.decideDownloadedVsBundled(downloadedHeader, bundledHeader, today) ==
                 BundledComparisonDecision.USE_BUNDLED_AND_DELETE_DOWNLOADED
@@ -680,6 +878,18 @@ class GtfsRepository(
         }
 
         var skActive = tryParseZipFile(currentGtfsFile) ?: loadBundled()
+        if (currentGtfsFile.exists() &&
+            skActive.isExpiredBefore(today) &&
+            bundledHeader != null &&
+            !bundledHeader.isExpiredBefore(today) &&
+            !bundledHeader.isFutureOnly(today)
+        ) {
+            if (hasUnfrozenTickets()) {
+                onBeforeGraphEvicted(skActive)
+            }
+            runCatching { currentGtfsFile.delete() }
+            skActive = loadBundled()
+        }
         var skUpcoming = tryParseZipFile(upcomingGtfsFile)
         if (upcomingGtfsFile.exists() && skUpcoming == null) {
             runCatching { upcomingGtfsFile.delete() }
@@ -823,18 +1033,48 @@ class GtfsRepository(
 
     companion object {
         private const val PREFS_NAME = "cmeliak_gtfs_prefs"
+        private const val KEY_SK_RAIL_ENABLED = "sk_rail_enabled"
         private const val KEY_CZ_RAIL_ENABLED = "cz_rail_enabled"
         private const val KEY_BLOCK_AUTO_UPDATE_ON_MOBILE_DATA = "block_auto_update_on_mobile_data"
+        private const val KEY_GTFS_AUTO_CHECK_POLICY = "gtfs_auto_check_policy"
+        private const val KEY_LAST_CHECK_EPOCH_MS = "gtfs_last_check_epoch_ms"
+        private const val KEY_LAST_SK_REMOTE_URL = "gtfs_last_sk_remote_url"
+        private const val KEY_LAST_SK_REMOTE_SIGNATURE = "gtfs_last_sk_remote_signature"
+        private const val KEY_LAST_CZ_REMOTE_SIGNATURE = "gtfs_last_cz_remote_signature"
 
-        fun isBlockAutoUpdateOnMobileData(context: Context): Boolean =
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_BLOCK_AUTO_UPDATE_ON_MOBILE_DATA, true)
+        fun getAutoCheckPolicy(context: Context): GtfsAutoCheckPolicy {
+            val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (sp.contains(KEY_GTFS_AUTO_CHECK_POLICY)) {
+                return GtfsAutoCheckPolicy.fromId(sp.getString(KEY_GTFS_AUTO_CHECK_POLICY, null))
+            }
+            if (sp.contains(KEY_BLOCK_AUTO_UPDATE_ON_MOBILE_DATA)) {
+                val blockMobile = sp.getBoolean(KEY_BLOCK_AUTO_UPDATE_ON_MOBILE_DATA, true)
+                return GtfsAutoCheckPolicy.fromLegacyBlockMobile(blockMobile)
+            }
+            return GtfsAutoCheckPolicy.DEFAULT
+        }
 
-        fun setBlockAutoUpdateOnMobileData(context: Context, enabled: Boolean) {
+        fun setAutoCheckPolicy(context: Context, policy: GtfsAutoCheckPolicy) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
-                .putBoolean(KEY_BLOCK_AUTO_UPDATE_ON_MOBILE_DATA, enabled)
+                .putString(KEY_GTFS_AUTO_CHECK_POLICY, policy.id)
+                .putBoolean(KEY_BLOCK_AUTO_UPDATE_ON_MOBILE_DATA, !policy.allowsAutoDownloadOnMobileData)
                 .apply()
+        }
+
+        fun isBlockAutoUpdateOnMobileData(context: Context): Boolean =
+            !getAutoCheckPolicy(context).allowsAutoDownloadOnMobileData
+
+        fun setBlockAutoUpdateOnMobileData(context: Context, enabled: Boolean) {
+            val current = getAutoCheckPolicy(context)
+            val next = when {
+                enabled && current == GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK -> GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY
+                enabled && current == GtfsAutoCheckPolicy.CHECK_ANY_NETWORK -> GtfsAutoCheckPolicy.CHECK_WIFI_ONLY
+                !enabled && current == GtfsAutoCheckPolicy.AUTO_UPDATE_WIFI_ONLY -> GtfsAutoCheckPolicy.AUTO_UPDATE_ANY_NETWORK
+                !enabled && current == GtfsAutoCheckPolicy.CHECK_WIFI_ONLY -> GtfsAutoCheckPolicy.CHECK_ANY_NETWORK
+                else -> current
+            }
+            setAutoCheckPolicy(context, next)
         }
 
         fun isMeteredOrMobileNetwork(context: Context): Boolean {
@@ -853,6 +1093,12 @@ class GtfsRepository(
             blockAutoOnMobileData: Boolean,
             isMeteredOrMobile: Boolean
         ): Boolean = origin == GtfsUpdateOrigin.AUTO && blockAutoOnMobileData && isMeteredOrMobile
+
+        fun shouldBlockUpdateForNetwork(
+            origin: GtfsUpdateOrigin,
+            policy: GtfsAutoCheckPolicy,
+            isMeteredOrMobile: Boolean
+        ): Boolean = origin == GtfsUpdateOrigin.AUTO && !policy.permitsAutoDownloadOnNetwork(isMeteredOrMobile)
 
         private const val DATA_SLOVENSKO_SPARQL = "https://data.slovensko.sk/api/sparql"
         private const val ZSR_DATASET_URI = "https://data.gov.sk/set/ebeeedf1-aca2-451a-bdc0-35d536714888"

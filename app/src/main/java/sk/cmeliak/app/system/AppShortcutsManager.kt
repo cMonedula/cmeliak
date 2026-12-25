@@ -28,6 +28,8 @@ object AppShortcutsManager {
     const val ACTION_OPEN_FAVORITE_ROUTE = "sk.cmeliak.app.OPEN_FAVORITE_ROUTE"
     const val EXTRA_ORIGIN_ID = "extra_origin_id"
     const val EXTRA_DEST_ID = "extra_dest_id"
+    const val EXTRA_ORIGIN_NAME = "extra_origin_name"
+    const val EXTRA_DEST_NAME = "extra_dest_name"
 
     fun buildShortcutSpecs(
         tickets: List<StoredTicket>,

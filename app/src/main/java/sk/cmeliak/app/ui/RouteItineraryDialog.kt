@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Paint
+import android.graphics.RectF
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -140,8 +141,110 @@ data class ItineraryStopPoint(
     val isBoardStop: Boolean,
     val isAlightStop: Boolean,
     val isBorderPoint: Boolean = false,
-    val isForeignContinuation: Boolean = false
+    val isForeignContinuation: Boolean = false,
+    val isSlovakStop: Boolean? = null
 )
+
+internal fun classifyItineraryStopSlovak(stop: ItineraryStopPoint): Boolean? {
+    stop.isSlovakStop?.let { return it }
+    if (stop.isForeignContinuation) return false
+    if (StationNameMatcher.inferForeignCountry(stop.name, Carrier.ZSSK) != null) return false
+    if (stop.lat != 0.0 && stop.lon != 0.0 && SlovakiaBasemap.isOutsideSlovakia(stop.lat, stop.lon)) return false
+    if (StationNameMatcher.isSlovakBorderStationName(stop.name)) return true
+    return null
+}
+
+internal fun shouldInsertBorderCrossingBefore(stops: List<ItineraryStopPoint>, index: Int): Boolean {
+    if (index !in 1..stops.lastIndex) return false
+    val prev = stops[index - 1]
+    val curr = stops[index]
+    if (prev.isBorderPoint || curr.isBorderPoint) return false
+    val prevSk = classifyItineraryStopSlovak(prev) ?: return false
+    val currSk = classifyItineraryStopSlovak(curr) ?: return false
+    return prevSk != currSk
+}
+
+internal data class RouteMapViewport(
+    val minLat: Double,
+    val maxLat: Double,
+    val minLon: Double,
+    val maxLon: Double
+)
+
+private val STOP_CLOCK_HH_MM_REGEX = Regex("""^(\d{1,2}):(\d{2})""")
+
+private fun parseStopClockMinutes(timeStr: String): Int? {
+    val m = STOP_CLOCK_HH_MM_REGEX.find(timeStr.trim()) ?: return null
+    val h = m.groupValues[1].toIntOrNull() ?: return null
+    val min = m.groupValues[2].toIntOrNull() ?: return null
+    if (h !in 0..47 || min !in 0..59) return null
+    return h * 60 + min
+}
+
+internal fun filterImplausibleStopCoordinates(stops: List<ItineraryStopPoint>): List<ItineraryStopPoint> {
+    val valid = stops.filter { it.lat != 0.0 && it.lon != 0.0 }
+    if (valid.size <= 1) return valid
+
+    fun isPlausibleStep(a: ItineraryStopPoint, b: ItineraryStopPoint): Boolean {
+        val distKm = haversineMeters(a.lat, a.lon, b.lat, b.lon) / 1000.0
+        val tA = parseStopClockMinutes(a.departureTime.ifBlank { a.arrivalTime })
+        val tB = parseStopClockMinutes(b.arrivalTime.ifBlank { b.departureTime })
+        val maxKm = if (tA != null && tB != null) {
+            var dtMin = tB - tA
+            if (dtMin < -60) dtMin += 1440
+            if (dtMin in 1..720) maxOf(45.0, (dtMin / 60.0) * 240.0) else 180.0
+        } else {
+            180.0
+        }
+        return distKm <= maxKm
+    }
+
+    val startIdx = if (
+        valid.size >= 3 &&
+        !isPlausibleStep(valid[0], valid[1]) &&
+        isPlausibleStep(valid[1], valid[2])
+    ) {
+        1
+    } else {
+        0
+    }
+
+    val accepted = ArrayList<ItineraryStopPoint>(valid.size - startIdx)
+    accepted.add(valid[startIdx])
+    for (i in (startIdx + 1) until valid.size) {
+        val cand = valid[i]
+        if (isPlausibleStep(accepted.last(), cand)) {
+            accepted.add(cand)
+        }
+    }
+    return accepted
+}
+
+internal fun computeRouteMapViewport(
+    allPoints: List<ItineraryStopPoint>,
+    showFullSlovakia: Boolean,
+    mapFocusMode: MapFocusMode = MapFocusMode.SK_ONLY
+): RouteMapViewport {
+    if (showFullSlovakia || allPoints.isEmpty()) {
+        val ov = mapFocusMode.overviewBounds()
+        return RouteMapViewport(ov.minLat, ov.maxLat, ov.minLon, ov.maxLon)
+    }
+    val activePts = allPoints.filter { it.isActiveSegment }.ifEmpty { allPoints }
+    val rawMinLat = activePts.minOf { it.lat }
+    val rawMaxLat = activePts.maxOf { it.lat }
+    val rawMinLon = activePts.minOf { it.lon }
+    val rawMaxLon = activePts.maxOf { it.lon }
+    val isSinglePoint = activePts.size == 1 ||
+        (rawMaxLat - rawMinLat < 1e-5 && rawMaxLon - rawMinLon < 1e-5)
+    val padLat = if (isSinglePoint) 0.65 else ((rawMaxLat - rawMinLat) * 0.45).coerceAtLeast(0.28)
+    val padLon = if (isSinglePoint) 1.05 else ((rawMaxLon - rawMinLon) * 0.45).coerceAtLeast(0.45)
+    return RouteMapViewport(
+        minLat = rawMinLat - padLat,
+        maxLat = rawMaxLat + padLat,
+        minLon = rawMinLon - padLon,
+        maxLon = rawMaxLon + padLon
+    )
+}
 
 data class ItineraryLegModel(
     val trainCode: String,
@@ -404,13 +507,34 @@ object ItineraryBuilder {
                         lon = st.stop.lon,
                         isActiveSegment = i in boardIdx..alightIdx,
                         isBoardStop = i == boardIdx,
-                        isAlightStop = i == alightIdx
+                        isAlightStop = i == alightIdx,
+                        isSlovakStop = StationNameMatcher.isSlovakStop(st.stop)
                     )
                 }
             } else {
                 listOf(
-                    ItineraryStopPoint(leg.fromStop.name, "", formatGtfsTime(leg.depSec), leg.fromStop.lat, leg.fromStop.lon, true, true, false),
-                    ItineraryStopPoint(leg.toStop.name, formatGtfsTime(leg.arrSec), "", leg.toStop.lat, leg.toStop.lon, true, false, true)
+                    ItineraryStopPoint(
+                        leg.fromStop.name,
+                        "",
+                        formatGtfsTime(leg.depSec),
+                        leg.fromStop.lat,
+                        leg.fromStop.lon,
+                        true,
+                        true,
+                        false,
+                        isSlovakStop = StationNameMatcher.isSlovakStop(leg.fromStop)
+                    ),
+                    ItineraryStopPoint(
+                        leg.toStop.name,
+                        formatGtfsTime(leg.arrSec),
+                        "",
+                        leg.toStop.lat,
+                        leg.toStop.lon,
+                        true,
+                        false,
+                        true,
+                        isSlovakStop = StationNameMatcher.isSlovakStop(leg.toStop)
+                    )
                 )
             }
 
@@ -611,11 +735,19 @@ object ItineraryBuilder {
         graph: GtfsGraph?
     ): Boolean {
         return snapshot.legs.any { leg ->
-            leg.stops.withIndex().any { (idx, pt) ->
+            val duplicateTerminalSkStop = if (graph != null && leg.stops.size >= 2) {
+                val prev = leg.stops[leg.stops.lastIndex - 1]
+                val last = leg.stops.last()
+                val prevStop = graph.findBestStop(prev.name)?.takeIf(StationNameMatcher::isSlovakStop)
+                val lastStop = graph.findBestStop(last.name)?.takeIf(StationNameMatcher::isSlovakStop)
+                prevStop != null && lastStop != null && prevStop.index == lastStop.index
+            } else false
+            duplicateTerminalSkStop || leg.stops.withIndex().any { (idx, pt) ->
                 (pt.isBorderPoint && !isValidFrozenBorderPoint(leg.stops, idx, graph)) ||
                     (pt.isForeignContinuation &&
                         graph != null &&
-                        graph.findBestStop(pt.name)?.let(StationNameMatcher::isSlovakStop) == true)
+                        (graph.findBestStop(pt.name)?.let(StationNameMatcher::isSlovakStop) == true ||
+                            StationNameMatcher.isLikelySlovakStationName(pt.name, graph)))
             }
         }
     }
@@ -643,7 +775,9 @@ object ItineraryBuilder {
                     val fallbackCoordStop = if (pt.lat == 0.0 && pt.lon == 0.0 && graph != null) {
                         resolvedSkStop ?: graph.findBestStop(pt.name)
                     } else null
-                    val fixedForeign = pt.isForeignContinuation && resolvedSkStop == null
+                    val fixedForeign = pt.isForeignContinuation &&
+                        resolvedSkStop == null &&
+                        !StationNameMatcher.isLikelySlovakStationName(pt.name, graph)
                     val fixedBorder = pt.isBorderPoint && isValidFrozenBorderPoint(leg.stops, idx, graph)
                     val fixedLat = if (pt.lat == 0.0 && fallbackCoordStop != null) fallbackCoordStop.lat else pt.lat
                     val fixedLon = if (pt.lon == 0.0 && fallbackCoordStop != null) fallbackCoordStop.lon else pt.lon
@@ -657,7 +791,9 @@ object ItineraryBuilder {
                         isBoardStop = pt.isBoardStop,
                         isAlightStop = pt.isAlightStop,
                         isBorderPoint = fixedBorder,
-                        isForeignContinuation = fixedForeign
+                        isForeignContinuation = fixedForeign,
+                        isSlovakStop = if (fixedForeign) false else fallbackCoordStop?.let(StationNameMatcher::isSlovakStop)
+                            ?: graph?.findBestStop(pt.name)?.let(StationNameMatcher::isSlovakStop)
                     )
                 },
                 transferWaitMinutesAfter = null,
@@ -680,13 +816,23 @@ object ItineraryBuilder {
             listOf(Triple(ticket.trainsSummary.ifBlank { trainFallback }, ticket.origin to ticket.destination, ticket.travelClass))
         }
 
+        val ticketDate = TicketArchiveSnapshotBuilder.ticketTravelDate(ticket)
         rawLegs.forEach { (trainLabel, pair, extraInfo) ->
             val (fromName, toName) = pair
-            val matchedTrip = graph?.matchTicketLegToTrip(trainLabel, fromName, toName)
+            val matchedTrip = graph?.matchTicketLegToTrip(trainLabel, fromName, toName, ticketDate)
             val fullStops = matchedTrip?.let { graph.getFullStopsForTrip(it.index) }.orEmpty()
 
-            val boardIdx = StationNameMatcher.findStopIndexOnTrip(fullStops, fromName, preferLast = false)
-            val alightIdx = StationNameMatcher.findStopIndexOnTrip(fullStops, toName, preferLast = true)
+            val origStopInGraph = graph?.findBestStop(fromName)
+            val destStopInGraph = graph?.findBestStop(toName)
+
+            var boardIdx = StationNameMatcher.findStopIndexOnTrip(fullStops, fromName, preferLast = false)
+            if (boardIdx < 0 && origStopInGraph != null) {
+                boardIdx = fullStops.indexOfFirst { it.stop.index == origStopInGraph.index }
+            }
+            var alightIdx = StationNameMatcher.findStopIndexOnTrip(fullStops, toName, preferLast = true)
+            if (alightIdx < 0 && destStopInGraph != null) {
+                alightIdx = fullStops.indexOfLast { it.stop.index == destStopInGraph.index }
+            }
             val detectedCarrier = if (matchedTrip != null) {
                 Carrier.detect(
                     matchedTrip.route,
@@ -705,10 +851,20 @@ object ItineraryBuilder {
             val arrStr = timesFromInfo?.groupValues?.getOrNull(2)?.takeIf { it.isNotBlank() }
                 ?: SlovakDateFormat.extractTimePart(ticket.validToDisplay).takeIf { ticket.legs.size <= 1 }.orEmpty()
             val readableInfo = formatReadableLegInfo(extraInfo, ticket.travelClass, context)
-            val origStopInGraph = graph?.findBestStop(fromName)
-            val destStopInGraph = graph?.findBestStop(toName)
-            val fromIsDomesticSk = origStopInGraph != null && StationNameMatcher.isSlovakStop(origStopInGraph)
-            val toIsDomesticSk = destStopInGraph != null && StationNameMatcher.isSlovakStop(destStopInGraph)
+            val fromIsDomesticSk = when {
+                origStopInGraph != null -> StationNameMatcher.isSlovakStop(origStopInGraph)
+                ticket.carrierId == Carrier.ZSSK.id &&
+                    StationNameMatcher.inferForeignCountry(fromName, Carrier.ZSSK) == null &&
+                    (StationNameMatcher.isLikelySlovakStationName(fromName, graph) || KM_REGEX.containsMatchIn(extraInfo)) -> true
+                else -> false
+            }
+            val toIsDomesticSk = when {
+                destStopInGraph != null -> StationNameMatcher.isSlovakStop(destStopInGraph)
+                ticket.carrierId == Carrier.ZSSK.id &&
+                    StationNameMatcher.inferForeignCountry(toName, Carrier.ZSSK) == null &&
+                    (StationNameMatcher.isLikelySlovakStationName(toName, graph) || KM_REGEX.containsMatchIn(extraInfo)) -> true
+                else -> false
+            }
 
             when {
                 fullStops.isNotEmpty() && boardIdx >= 0 && alightIdx > boardIdx -> {
@@ -728,7 +884,8 @@ object ItineraryBuilder {
                             isAlightStop = i == alightIdx,
                             isBorderPoint = activeCrossesBorder &&
                                 i in (boardIdx + 1) until alightIdx &&
-                                StationNameMatcher.isSlovakBorderStation(st.stop)
+                                StationNameMatcher.isSlovakBorderStation(st.stop),
+                            isSlovakStop = StationNameMatcher.isSlovakStop(st.stop)
                         )
                     }
                     val depSec = fullStops[boardIdx].departureSec
@@ -775,7 +932,8 @@ object ItineraryBuilder {
                                 lon = st.stop.lon,
                                 isActiveSegment = i >= boardIdx,
                                 isBoardStop = i == boardIdx,
-                                isAlightStop = i == fullStops.lastIndex
+                                isAlightStop = i == fullStops.lastIndex,
+                                isSlovakStop = StationNameMatcher.isSlovakStop(st.stop)
                             )
                         }
                         val depSec = fullStops[boardIdx].departureSec
@@ -891,7 +1049,8 @@ object ItineraryBuilder {
                             isActiveSegment = true,
                             isBoardStop = true,
                             isAlightStop = false,
-                            isForeignContinuation = !fromIsDomesticSk
+                            isForeignContinuation = !fromIsDomesticSk,
+                            isSlovakStop = origStopInGraph?.let(StationNameMatcher::isSlovakStop) ?: fromIsDomesticSk
                         )
                     )
                     fullStops.forEach { st ->
@@ -905,7 +1064,8 @@ object ItineraryBuilder {
                                 isActiveSegment = true,
                                 isBoardStop = false,
                                 isAlightStop = false,
-                                isBorderPoint = crossesBorder && StationNameMatcher.isSlovakBorderStation(st.stop)
+                                isBorderPoint = crossesBorder && StationNameMatcher.isSlovakBorderStation(st.stop),
+                                isSlovakStop = StationNameMatcher.isSlovakStop(st.stop)
                             )
                         )
                     }
@@ -919,7 +1079,8 @@ object ItineraryBuilder {
                             isActiveSegment = true,
                             isBoardStop = false,
                             isAlightStop = true,
-                            isForeignContinuation = !toIsDomesticSk
+                            isForeignContinuation = !toIsDomesticSk,
+                            isSlovakStop = destStopInGraph?.let(StationNameMatcher::isSlovakStop) ?: toIsDomesticSk
                         )
                     )
                     val durMin = if (depStr.contains(':') && arrStr.contains(':')) {
@@ -1023,7 +1184,8 @@ object ItineraryBuilder {
                                         isActiveSegment = true,
                                         isBoardStop = true,
                                         isAlightStop = false,
-                                        isForeignContinuation = origStop == null
+                                        isForeignContinuation = origStop == null,
+                                        isSlovakStop = origStop?.let(StationNameMatcher::isSlovakStop) ?: false
                                     ),
                                     ItineraryStopPoint(
                                         name = destStop?.name ?: toName,
@@ -1034,7 +1196,8 @@ object ItineraryBuilder {
                                         isActiveSegment = true,
                                         isBoardStop = false,
                                         isAlightStop = true,
-                                        isForeignContinuation = destStop == null
+                                        isForeignContinuation = destStop == null,
+                                        isSlovakStop = destStop?.let(StationNameMatcher::isSlovakStop) ?: false
                                     )
                                 )
                             } else emptyList()
@@ -1090,6 +1253,43 @@ object ItineraryBuilder {
             explicitBorderIdx ?: lastSkIdx?.takeIf { tripHasForeignStop && it < fullStops.lastIndex }
         } else null
 
+        if (destStopInGraph != null && fullStops.lastOrNull()?.stop?.index == destStopInGraph.index) {
+            val stopPoints = fullStops.mapIndexed { i, st ->
+                ItineraryStopPoint(
+                    name = st.stop.name,
+                    arrivalTime = formatGtfsTime(st.arrivalSec),
+                    departureTime = formatGtfsTime(st.departureSec),
+                    lat = st.stop.lat,
+                    lon = st.stop.lon,
+                    isActiveSegment = i >= boardIdx,
+                    isBoardStop = i == boardIdx,
+                    isAlightStop = i == fullStops.lastIndex,
+                    isBorderPoint = (borderIdx != null && i == borderIdx && i != boardIdx && i != fullStops.lastIndex),
+                    isSlovakStop = StationNameMatcher.isSlovakStop(st.stop)
+                )
+            }
+            val depSec = fullStops[boardIdx].departureSec
+            val lastArrSec = fullStops.last().arrivalSec
+            val durMin = ((lastArrSec - depSec) / 60).takeIf { it > 0 }
+            val lastStop = fullStops.last().stop
+            return ItineraryLegModel(
+                trainCode = trainCode,
+                trainName = trainName,
+                agencyName = agencyName,
+                fromName = fullStops[boardIdx].stop.name,
+                toName = lastStop.name,
+                depTime = formatGtfsTime(depSec),
+                arrTime = formatGtfsTime(lastArrSec),
+                durationMinutes = durMin,
+                subtitleInfo = subtitleInfo,
+                finalTerminal = lastStop.name,
+                allStops = stopPoints,
+                transferWaitMinutesAfter = null,
+                carrier = carrier,
+                wheelchairAccessible = wheelchairAccessible
+            )
+        }
+
         val resolvedToName = destStopInGraph?.name ?: toName
         val stopPoints = ArrayList<ItineraryStopPoint>(fullStops.size + 1)
         fullStops.forEachIndexed { i, st ->
@@ -1103,7 +1303,8 @@ object ItineraryBuilder {
                     isActiveSegment = i >= boardIdx,
                     isBoardStop = i == boardIdx,
                     isAlightStop = false,
-                    isBorderPoint = (borderIdx != null && i == borderIdx && i != boardIdx)
+                    isBorderPoint = (borderIdx != null && i == borderIdx && i != boardIdx),
+                    isSlovakStop = StationNameMatcher.isSlovakStop(st.stop)
                 )
             )
         }
@@ -1117,7 +1318,8 @@ object ItineraryBuilder {
                 isActiveSegment = true,
                 isBoardStop = false,
                 isAlightStop = true,
-                isForeignContinuation = isForeignDestination
+                isForeignContinuation = isForeignDestination,
+                isSlovakStop = destStopInGraph?.let(StationNameMatcher::isSlovakStop) ?: !isForeignDestination
             )
         )
         val depSec = fullStops[boardIdx].departureSec
@@ -1179,7 +1381,8 @@ object ItineraryBuilder {
                 isActiveSegment = true,
                 isBoardStop = true,
                 isAlightStop = false,
-                isForeignContinuation = isForeignOrigin
+                isForeignContinuation = isForeignOrigin,
+                isSlovakStop = origStopInGraph?.let(StationNameMatcher::isSlovakStop) ?: !isForeignOrigin
             )
         )
         fullStops.forEachIndexed { i, st ->
@@ -1193,7 +1396,8 @@ object ItineraryBuilder {
                     isActiveSegment = i <= alightIdx,
                     isBoardStop = false,
                     isAlightStop = i == alightIdx,
-                    isBorderPoint = (borderIdx != null && i == borderIdx && i != alightIdx)
+                    isBorderPoint = (borderIdx != null && i == borderIdx && i != alightIdx),
+                    isSlovakStop = StationNameMatcher.isSlovakStop(st.stop)
                 )
             )
         }
@@ -1296,13 +1500,13 @@ object ItineraryBuilder {
             ).joinToString(" • ")
             val stopPoints = if (isOutgoing) {
                 listOf(
-                    ItineraryStopPoint(knownStop.name, "", depStr, knownStop.lat, knownStop.lon, true, true, false, isBorderPoint = true),
-                    ItineraryStopPoint(toName, arrStr, "", 0.0, 0.0, true, false, true, isForeignContinuation = true)
+                    ItineraryStopPoint(knownStop.name, "", depStr, knownStop.lat, knownStop.lon, true, true, false, isBorderPoint = true, isSlovakStop = true),
+                    ItineraryStopPoint(toName, arrStr, "", 0.0, 0.0, true, false, true, isForeignContinuation = true, isSlovakStop = false)
                 )
             } else {
                 listOf(
-                    ItineraryStopPoint(fromName, "", depStr, 0.0, 0.0, true, true, false, isForeignContinuation = true),
-                    ItineraryStopPoint(knownStop.name, arrStr, "", knownStop.lat, knownStop.lon, true, false, true, isBorderPoint = true)
+                    ItineraryStopPoint(fromName, "", depStr, 0.0, 0.0, true, true, false, isForeignContinuation = true, isSlovakStop = false),
+                    ItineraryStopPoint(knownStop.name, arrStr, "", knownStop.lat, knownStop.lon, true, false, true, isBorderPoint = true, isSlovakStop = true)
                 )
             }
             return ItineraryLegModel(
@@ -1409,7 +1613,8 @@ object ItineraryBuilder {
                     isActiveSegment = true,
                     isBoardStop = false,
                     isAlightStop = true,
-                    isForeignContinuation = true
+                    isForeignContinuation = true,
+                    isSlovakStop = false
                 )
             )
         } else {
@@ -1423,7 +1628,8 @@ object ItineraryBuilder {
                     isActiveSegment = true,
                     isBoardStop = true,
                     isAlightStop = false,
-                    isForeignContinuation = true
+                    isForeignContinuation = true,
+                    isSlovakStop = false
                 )
             )
             flatDomesticStops.forEachIndexed { i, pt ->
@@ -1775,6 +1981,7 @@ fun RouteItineraryDialog(
     graph: GtfsGraph? = null,
     activeDelayMinutes: Int = 0,
     disruptions: List<TrainDisruption> = emptyList(),
+    mapFocusMode: MapFocusMode = SlovakiaBasemap.activeMapFocusMode(LocalContext.current),
     onOpenTicket: (() -> Unit)? = null,
     onPinToNowBar: (() -> Unit)? = null,
     onEditRoute: (() -> Unit)? = null,
@@ -1906,6 +2113,7 @@ fun RouteItineraryDialog(
                 FullScheduleScreen(
                     model = model,
                     disruptions = disruptions,
+                    mapFocusMode = mapFocusMode,
                     onBack = { showFullSchedule = false }
                 )
             }
@@ -3748,6 +3956,7 @@ private fun OverviewLegCard(
 private fun FullScheduleScreen(
     model: ItineraryModel,
     disruptions: List<TrainDisruption> = emptyList(),
+    mapFocusMode: MapFocusMode = SlovakiaBasemap.activeMapFocusMode(LocalContext.current),
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -3791,7 +4000,7 @@ private fun FullScheduleScreen(
     }
 
     val activeRouteStops = remember(model) {
-        model.legs.flatMap { it.allStops }.filter { it.isActiveSegment && it.lat != 0.0 && it.lon != 0.0 }
+        model.legs.flatMap { filterImplausibleStopCoordinates(it.allStops) }.filter { it.isActiveSegment }
     }
     val nearestInfo = remember(liveLocation, activeRouteStops) {
         val loc = liveLocation ?: return@remember null
@@ -3803,16 +4012,20 @@ private fun FullScheduleScreen(
         Triple(nearest.name, distM, speedKmh)
     }
 
+    val knownMapPoints = remember(model.legs) {
+        model.legs.flatMap { filterImplausibleStopCoordinates(it.allStops) }
+    }
     val scheduleList: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, listPadding ->
         LazyColumn(
             modifier = listModifier,
             contentPadding = listPadding
         ) {
             // Offline Vector GPS Route Map with Slovakia 8-region basemap + optional on-demand GPS dot
-            item {
+            if (knownMapPoints.isNotEmpty()) item {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     OfflineRouteMapCanvas(
                         legs = model.legs,
+                        mapFocusMode = mapFocusMode,
                         liveLat = liveLocation?.latitude,
                         liveLon = liveLocation?.longitude,
                         modifier = Modifier
@@ -4278,6 +4491,80 @@ private fun FullTrainTimelineCard(
                     else -> primaryColor
                 }
 
+                if (shouldInsertBorderCrossingBefore(leg.allStops, i)) {
+                    val lineTint = when {
+                        prevAffected -> affectedAccent
+                        prevActive && prevForeign -> primaryColor.copy(alpha = 0.45f)
+                        prevActive -> primaryColor
+                        else -> mutedColor
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .width(26.dp)
+                                .fillMaxHeight(),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(2.5.dp)
+                                    .weight(1f)
+                                    .background(lineTint)
+                            )
+                            Icon(
+                                Icons.Default.Public,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(
+                                    alpha = if (prevActive) 0.85f else 0.55f
+                                ),
+                                modifier = Modifier
+                                    .padding(vertical = 2.dp)
+                                    .size(14.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(2.5.dp)
+                                    .weight(1f)
+                                    .background(lineTint)
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(
+                                    alpha = if (prevActive) 0.72f else 0.42f
+                                )
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.itin_border_crossing_separator),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                            HorizontalDivider(
+                                modifier = Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4495,6 +4782,7 @@ private fun FullTrainTimelineCard(
 
 private data class MapRailOverlayData(
     val rail: RailTrackGraph?,
+    val fadedBgBands: List<FadedRailBand> = emptyList(),
     val legFullPaths: List<List<Pair<Double, Double>>>,
     val legActivePaths: List<List<Pair<Double, Double>>>
 )
@@ -4503,42 +4791,48 @@ private data class MapRailOverlayData(
 private fun OfflineRouteMapCanvas(
     legs: List<ItineraryLegModel>,
     modifier: Modifier = Modifier,
+    mapFocusMode: MapFocusMode = SlovakiaBasemap.activeMapFocusMode(LocalContext.current),
     liveLat: Double? = null,
     liveLon: Double? = null
 ) {
     val context = LocalContext.current
-    val regions = remember { SlovakiaBasemap.loadRegions(context) }
-    val neighborCountries = remember { SlovakiaBasemap.loadNeighborCountries(context) }
-    var showFullSlovakia by remember { mutableStateOf(false) }
+    val basemap = remember(mapFocusMode) { SlovakiaBasemap.loadBasemapForMode(context, mapFocusMode) }
+    val regions = basemap.primaryRegions
+    val neighborCountries = basemap.neighborCountries
+    var showFullOverview by remember { mutableStateOf(false) }
 
-    val allPoints = remember(legs) {
-        legs.flatMap { it.allStops }.filter { it.lat != 0.0 && it.lon != 0.0 }
+    val sanitizedLegStops = remember(legs) {
+        legs.map { filterImplausibleStopCoordinates(it.allStops) }
     }
-    val initialRailData = remember(legs) {
+    val allPoints = remember(sanitizedLegStops) {
+        sanitizedLegStops.flatten()
+    }
+    val initialRailData = remember(sanitizedLegStops) {
         MapRailOverlayData(
             rail = null,
-            legFullPaths = legs.map { leg ->
-                leg.allStops.filter { it.lat != 0.0 && it.lon != 0.0 }.map { it.lat to it.lon }
-            },
-            legActivePaths = legs.map { leg ->
-                leg.allStops.filter { it.lat != 0.0 && it.lon != 0.0 && it.isActiveSegment }.map { it.lat to it.lon }
-            }
+            legFullPaths = sanitizedLegStops.map { pts -> pts.map { it.lat to it.lon } },
+            legActivePaths = sanitizedLegStops.map { pts -> pts.filter { it.isActiveSegment }.map { it.lat to it.lon } }
         )
     }
-    val railData by produceState(initialValue = initialRailData, context, legs) {
+    val railData by produceState(initialValue = initialRailData, context, sanitizedLegStops, regions, mapFocusMode) {
         val loaded = withContext(Dispatchers.Default) {
-            val rail = RailTrackNetwork.load(context)
+            val rail = RailTrackNetwork.load(
+                context = context,
+                includeSlovakia = mapFocusMode.includeSlovakia,
+                includeCzechia = mapFocusMode.includeCzechia
+            )
             if (rail == null) {
                 initialRailData
             } else {
                 MapRailOverlayData(
                     rail = rail,
-                    legFullPaths = legs.map { leg ->
-                        val pts = leg.allStops.filter { it.lat != 0.0 && it.lon != 0.0 }.map { it.lat to it.lon }
+                    fadedBgBands = BackgroundRailFade.getCachedBands(rail, regions),
+                    legFullPaths = sanitizedLegStops.map { rawStops ->
+                        val pts = rawStops.map { it.lat to it.lon }
                         if (pts.size >= 2) rail.routeStopsFlattened(pts) else pts
                     },
-                    legActivePaths = legs.map { leg ->
-                        val pts = leg.allStops.filter { it.lat != 0.0 && it.lon != 0.0 && it.isActiveSegment }.map { it.lat to it.lon }
+                    legActivePaths = sanitizedLegStops.map { rawStops ->
+                        val pts = rawStops.filter { it.isActiveSegment }.map { it.lat to it.lon }
                         if (pts.size >= 2) rail.routeStopsFlattened(pts) else pts
                     }
                 )
@@ -4576,29 +4870,11 @@ private fun OfflineRouteMapCanvas(
         }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
-            // Bounding box: either whole Slovakia or focused around the active route with generous margin
-            val minLat: Double
-            val maxLat: Double
-            val minLon: Double
-            val maxLon: Double
-            if (showFullSlovakia || allPoints.size < 2) {
-                minLat = 47.65
-                maxLat = 49.68
-                minLon = 16.75
-                maxLon = 22.65
-            } else {
-                val activePts = allPoints.filter { it.isActiveSegment }.ifEmpty { allPoints }
-                val rawMinLat = activePts.minOf { it.lat }
-                val rawMaxLat = activePts.maxOf { it.lat }
-                val rawMinLon = activePts.minOf { it.lon }
-                val rawMaxLon = activePts.maxOf { it.lon }
-                val padLat = ((rawMaxLat - rawMinLat) * 0.45).coerceAtLeast(0.28)
-                val padLon = ((rawMaxLon - rawMinLon) * 0.45).coerceAtLeast(0.45)
-                minLat = rawMinLat - padLat
-                maxLat = rawMaxLat + padLat
-                minLon = rawMinLon - padLon
-                maxLon = rawMaxLon + padLon
-            }
+            val viewport = computeRouteMapViewport(allPoints, showFullOverview, mapFocusMode)
+            val minLat = viewport.minLat
+            val maxLat = viewport.maxLat
+            val minLon = viewport.minLon
+            val maxLon = viewport.maxLon
 
             val cosLat = cos(Math.toRadians((minLat + maxLat) * 0.5))
 
@@ -4666,42 +4942,50 @@ private fun OfflineRouteMapCanvas(
                 }
             }
 
-            // Subtle outer emphasis on Slovakia polygons
-            for (region in regions) {
-                for (ring in region.rings) {
+            // Subtle outer emphasis on primary country polygons (SK / CZ national border)
+            val outlineStroke = Stroke(width = 0.95.dp.toPx())
+            for (country in basemap.primaryCountryOutlines) {
+                for (ring in country.rings) {
                     val polyPath = Path()
                     ring.forEachIndexed { idx, (lon, lat) ->
                         val o = toOffset(lat, lon)
                         if (idx == 0) polyPath.moveTo(o.x, o.y) else polyPath.lineTo(o.x, o.y)
                     }
                     polyPath.close()
-                    drawPath(polyPath, countryBorder, style = Stroke(width = 0.7.dp.toPx()))
+                    drawPath(polyPath, countryBorder, style = outlineStroke)
                 }
             }
 
-            // 1b. Subtle background OSM railway network clipped to view bounds
-            val bgRails = railData.rail?.backgroundPolylines().orEmpty()
-            if (bgRails.isNotEmpty()) {
+            // 1b. Subtle background OSM railway network clipped to view bounds and faded outside Slovakia
+            val fadedBgBands = railData.fadedBgBands
+            if (fadedBgBands.isNotEmpty()) {
                 val railStroke = Stroke(width = 0.85.dp.toPx(), cap = StrokeCap.Round)
-                for (poly in bgRails) {
-                    var inView = false
-                    for (pt in poly) {
-                        if (pt.first in minLat..maxLat && pt.second in minLon..maxLon) {
-                            inView = true
-                            break
+                for (band in fadedBgBands) {
+                    val p = Path()
+                    var hasVisible = false
+                    for (poly in band.polylines) {
+                        if (poly.maxLat < minLat || poly.minLat > maxLat ||
+                            poly.maxLon < minLon || poly.minLon > maxLon
+                        ) {
+                            continue
+                        }
+                        hasVisible = true
+                        poly.points.forEachIndexed { idx, (lat, lon) ->
+                            val o = toOffset(lat, lon)
+                            if (idx == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y)
                         }
                     }
-                    if (!inView || poly.size < 2) continue
-                    val p = Path()
-                    poly.forEachIndexed { idx, (lat, lon) ->
-                        val o = toOffset(lat, lon)
-                        if (idx == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y)
+                    if (hasVisible) {
+                        drawPath(
+                            p,
+                            backgroundRailColor.copy(alpha = backgroundRailColor.alpha * band.alphaMultiplier),
+                            style = railStroke
+                        )
                     }
-                    drawPath(p, backgroundRailColor, style = railStroke)
                 }
             }
 
-            // 2. Reference major cities (Slovak + neighboring European hubs with screen-space decluttering)
+            // 2. Text paints & collision tracking
             val cityPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = cityTextArgb
                 textSize = 9.5.dp.toPx()
@@ -4723,59 +5007,30 @@ private fun OfflineRouteMapCanvas(
                 isFakeBoldText = true
             }
 
-            val highlightedStopOffsets = buildList {
-                for (leg in legs) {
-                    val pts = leg.allStops.filter { it.lat != 0.0 && it.lon != 0.0 }
-                    val activeGeoPts = pts.filter { it.isActiveSegment }
-                    val firstActiveGeo = activeGeoPts.firstOrNull()
-                    val lastActiveGeo = activeGeoPts.lastOrNull()
-                    pts.filter { p ->
-                        p.isBoardStop || p.isAlightStop || p.isBorderPoint ||
-                            p === firstActiveGeo || p === lastActiveGeo
-                    }.forEach { p ->
-                        add(toOffset(p.lat, p.lon))
-                    }
-                }
+            fun overlapArea(a: RectF, b: RectF): Float {
+                val ix = minOf(a.right, b.right) - maxOf(a.left, b.left)
+                if (ix <= 0f) return 0f
+                val iy = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+                if (iy <= 0f) return 0f
+                return ix * iy
             }
 
-            val placedCityOffsets = ArrayList<Offset>()
-            val minLabelDx = 46.dp.toPx()
-            val minLabelDy = 15.dp.toPx()
-
-            fun drawReferenceCities(
-                cities: List<CityMarker>,
-                dotColor: Color,
-                textPaint: Paint
-            ) {
-                for (city in cities) {
-                    val o = toOffset(city.lat, city.lon)
-                    if (o.x !in 8f..(size.width - 44f) || o.y !in 12f..(size.height - 8f)) continue
-                    val collidesWithStop = highlightedStopOffsets.any { stopPos ->
-                        kotlin.math.abs(o.x - stopPos.x) < minLabelDx &&
-                            kotlin.math.abs(o.y - stopPos.y) < minLabelDy
-                    }
-                    if (collidesWithStop) continue
-                    val collidesWithCity = placedCityOffsets.any { existing ->
-                        kotlin.math.abs(o.x - existing.x) < minLabelDx &&
-                            kotlin.math.abs(o.y - existing.y) < minLabelDy
-                    }
-                    if (collidesWithCity) continue
-                    drawCircle(dotColor, radius = 2.1.dp.toPx(), center = o)
-                    drawContext.canvas.nativeCanvas.drawText(city.name, o.x + 5.dp.toPx(), o.y + 3.dp.toPx(), textPaint)
-                    placedCityOffsets.add(o)
+            fun totalOverlapArea(rect: RectF, others: List<RectF>): Float {
+                var sum = 0f
+                for (oRect in others) {
+                    sum += overlapArea(rect, oRect)
                 }
-            }
-
-            drawReferenceCities(SlovakiaBasemap.majorCities, cityDotColor, cityPaint)
-            if (neighborCountries.isNotEmpty()) {
-                drawReferenceCities(SlovakiaBasemap.europeanCities, foreignCityDotColor, foreignCityPaint)
+                return sum
             }
 
             // 3. Draw train paths (full dashed train + bold active journey segment along OSM rails)
             val dashed = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
-            val labeledStops = HashSet<String>()
+            val occupiedRects = ArrayList<RectF>()
+            val dotPad = 7.dp.toPx()
+            data class StopLabelCandidate(val name: String, val offset: Offset, val priority: Int)
+            val stopLabelCandidates = LinkedHashMap<String, StopLabelCandidate>()
 
-            legs.forEachIndexed { legIdx, leg ->
+            sanitizedLegStops.forEachIndexed { legIdx, pts ->
                 val fullPts = railData.legFullPaths.getOrNull(legIdx).orEmpty()
                 if (fullPts.size >= 2) {
                     val fullPath = Path()
@@ -4796,8 +5051,7 @@ private fun OfflineRouteMapCanvas(
                     drawPath(activePath, activePathColor, style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round))
                 }
 
-                // Boarding, border & alighting nodes with crisp haloed labels
-                val pts = leg.allStops.filter { it.lat != 0.0 && it.lon != 0.0 }
+                // Boarding, border & alighting nodes
                 val activeGeoPts = pts.filter { it.isActiveSegment }
                 val firstActiveGeo = activeGeoPts.firstOrNull()
                 val lastActiveGeo = activeGeoPts.lastOrNull()
@@ -4806,15 +5060,128 @@ private fun OfflineRouteMapCanvas(
                         p === firstActiveGeo || p === lastActiveGeo
                 }.forEach { p ->
                     val o = toOffset(p.lat, p.lon)
+                    if (o.x !in -12f..(size.width + 12f) || o.y !in -12f..(size.height + 12f)) return@forEach
                     drawCircle(activePathColor, radius = 6.dp.toPx(), center = o)
                     drawCircle(markerCenterColor, radius = 2.6.dp.toPx(), center = o)
-                    if (labeledStops.add(p.name)) {
-                        val lx = (o.x + 8.dp.toPx()).coerceAtMost(size.width - 78.dp.toPx())
-                        val ly = (o.y - 6.dp.toPx()).coerceIn(14.dp.toPx(), size.height - 6.dp.toPx())
-                        drawContext.canvas.nativeCanvas.drawText(p.name, lx, ly, haloPaint)
-                        drawContext.canvas.nativeCanvas.drawText(p.name, lx, ly, stopPaint)
+                    occupiedRects.add(RectF(o.x - dotPad, o.y - dotPad, o.x + dotPad, o.y + dotPad))
+                    val priority = when {
+                        p.isBoardStop || p.isAlightStop -> 0
+                        p.isBorderPoint -> 1
+                        else -> 2
+                    }
+                    val existing = stopLabelCandidates[p.name]
+                    if (existing == null || priority < existing.priority) {
+                        stopLabelCandidates[p.name] = StopLabelCandidate(p.name, o, priority)
                     }
                 }
+            }
+
+            // 3b. Place unique stop labels using 4-corner collision avoidance
+            val stopFm = stopPaint.fontMetrics
+            val stopAscent = -stopFm.ascent
+            val stopDescent = stopFm.descent
+            val stopTextH = stopAscent + stopDescent
+            val marginX = 6.dp.toPx()
+            val marginTop = 6.dp.toPx()
+            val marginBottom = 6.dp.toPx()
+            val offsetXGap = 8.dp.toPx()
+            val offsetYGap = 6.dp.toPx()
+            val padRect = 2.dp.toPx()
+
+            val orderedStopLabels = stopLabelCandidates.values.sortedBy { it.priority }
+            for (cand in orderedStopLabels) {
+                val textW = stopPaint.measureText(cand.name)
+                val maxLeft = (size.width - marginX - textW).coerceAtLeast(marginX)
+                val maxTop = (size.height - marginBottom - stopTextH).coerceAtLeast(marginTop)
+                val rawPositions = arrayOf(
+                    // 1. right-above
+                    (cand.offset.x + offsetXGap) to (cand.offset.y - offsetYGap - stopTextH),
+                    // 2. right-below
+                    (cand.offset.x + offsetXGap) to (cand.offset.y + offsetYGap),
+                    // 3. left-above
+                    (cand.offset.x - offsetXGap - textW) to (cand.offset.y - offsetYGap - stopTextH),
+                    // 4. left-below
+                    (cand.offset.x - offsetXGap - textW) to (cand.offset.y + offsetYGap)
+                )
+                var bestRect: RectF? = null
+                var bestBaselineY = 0f
+                var bestOverlap = Float.POSITIVE_INFINITY
+                for ((rawLeft, rawTop) in rawPositions) {
+                    val left = rawLeft.coerceIn(marginX, maxLeft)
+                    val top = rawTop.coerceIn(marginTop, maxTop)
+                    val rect = RectF(left, top, left + textW, top + stopTextH)
+                    val ov = totalOverlapArea(rect, occupiedRects)
+                    if (ov < bestOverlap) {
+                        bestOverlap = ov
+                        bestRect = rect
+                        bestBaselineY = top + stopAscent
+                        if (ov == 0f) break
+                    }
+                }
+                val chosen = bestRect ?: continue
+                drawContext.canvas.nativeCanvas.drawText(cand.name, chosen.left, bestBaselineY, haloPaint)
+                drawContext.canvas.nativeCanvas.drawText(cand.name, chosen.left, bestBaselineY, stopPaint)
+                occupiedRects.add(
+                    RectF(
+                        chosen.left - padRect,
+                        chosen.top - padRect,
+                        chosen.right + padRect,
+                        chosen.bottom + padRect
+                    )
+                )
+            }
+
+            // 3c. Reference major cities drawn AFTER stop labels, skipping any overlap with occupied rects
+            fun drawReferenceCities(
+                cities: List<CityMarker>,
+                dotColor: Color,
+                textPaint: Paint
+            ) {
+                val fm = textPaint.fontMetrics
+                val ascent = -fm.ascent
+                val descent = fm.descent
+                val cityGap = 5.dp.toPx()
+                val dotRadius = 2.1.dp.toPx()
+                val cityPad = 2.dp.toPx()
+                for (city in cities) {
+                    val o = toOffset(city.lat, city.lon)
+                    val cityW = textPaint.measureText(city.name)
+                    val baselineY = o.y + 3.dp.toPx()
+                    val left = o.x - dotRadius
+                    val right = o.x + cityGap + cityW
+                    val top = minOf(o.y - dotRadius, baselineY - ascent)
+                    val bottom = maxOf(o.y + dotRadius, baselineY + descent)
+                    if (left < 6.dp.toPx() || right > size.width - 6.dp.toPx() ||
+                        top < 4.dp.toPx() || bottom > size.height - 4.dp.toPx()
+                    ) continue
+                    val cityRect = RectF(left, top, right, bottom)
+                    if (occupiedRects.any { RectF.intersects(cityRect, it) }) continue
+                    drawCircle(dotColor, radius = dotRadius, center = o)
+                    drawContext.canvas.nativeCanvas.drawText(city.name, o.x + cityGap, baselineY, textPaint)
+                    occupiedRects.add(
+                        RectF(
+                            left - cityPad,
+                            top - cityPad,
+                            right + cityPad,
+                            bottom + cityPad
+                        )
+                    )
+                }
+            }
+
+            val primaryCities = when (mapFocusMode) {
+                MapFocusMode.SK_ONLY -> SlovakiaBasemap.majorCities
+                MapFocusMode.CS_BOTH -> SlovakiaBasemap.majorCities + SlovakiaBasemap.majorCzechCities
+                MapFocusMode.CZ_ONLY -> SlovakiaBasemap.majorCzechCities
+            }
+            val foreignCities = when (mapFocusMode) {
+                MapFocusMode.SK_ONLY -> SlovakiaBasemap.europeanCities
+                MapFocusMode.CS_BOTH -> SlovakiaBasemap.nonCsEuropeanCities
+                MapFocusMode.CZ_ONLY -> SlovakiaBasemap.majorCities + SlovakiaBasemap.nonCsEuropeanCities
+            }
+            drawReferenceCities(primaryCities, cityDotColor, cityPaint)
+            if (neighborCountries.isNotEmpty()) {
+                drawReferenceCities(foreignCities, foreignCityDotColor, foreignCityPaint)
             }
 
             // 4. Optional live GPS position dot (on-demand only)
@@ -4826,12 +5193,11 @@ private fun OfflineRouteMapCanvas(
             }
         }
 
-        val attribution = when {
-            railData.rail != null && neighborCountries.isNotEmpty() -> "© OSM • Natural Earth"
-            railData.rail != null -> "© OSM"
-            neighborCountries.isNotEmpty() -> "© Natural Earth"
-            else -> null
-        }
+        val attribution = buildList {
+            if (railData.rail != null) add("© OSM")
+            if (neighborCountries.isNotEmpty()) add("Natural Earth")
+            if (mapFocusMode.includeCzechia) add("geoBoundaries")
+        }.joinToString(" • ").takeIf { it.isNotEmpty() }
         if (attribution != null) {
             Text(
                 text = attribution,
@@ -4843,7 +5209,12 @@ private fun OfflineRouteMapCanvas(
             )
         }
 
-        // 1-tap toggle between zoomed route and full Slovakia overview
+        // 1-tap toggle between zoomed route and full overview (SK / CZ & SK / CZ)
+        val overviewLabelRes = when (mapFocusMode) {
+            MapFocusMode.SK_ONLY -> R.string.itin_map_full_sk
+            MapFocusMode.CS_BOTH -> R.string.itin_map_full_cs
+            MapFocusMode.CZ_ONLY -> R.string.itin_map_full_cz
+        }
         Surface(
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
             shape = RoundedCornerShape(10.dp),
@@ -4852,7 +5223,7 @@ private fun OfflineRouteMapCanvas(
                 .align(Alignment.BottomEnd)
                 .padding(8.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .clickable { showFullSlovakia = !showFullSlovakia }
+                .clickable { showFullOverview = !showFullOverview }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -4860,14 +5231,14 @@ private fun OfflineRouteMapCanvas(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
             ) {
                 Icon(
-                    imageVector = if (showFullSlovakia) Icons.Default.ZoomIn else Icons.Default.Map,
+                    imageVector = if (showFullOverview) Icons.Default.ZoomIn else Icons.Default.Map,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
                     text = stringResource(
-                        if (showFullSlovakia) R.string.itin_map_route_detail else R.string.itin_map_full_sk
+                        if (showFullOverview) R.string.itin_map_route_detail else overviewLabelRes
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold

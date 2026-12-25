@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import kotlinx.coroutines.runBlocking
@@ -40,6 +41,7 @@ class CmeliakTicketWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_OPEN_NEXT_TICKET = "sk.cmeliak.app.OPEN_NEXT_TICKET"
+        const val ACTION_OPEN_SEARCH = "sk.cmeliak.app.WIDGET_OPEN_SEARCH"
         const val ACTION_START_NOW_BAR = "sk.cmeliak.app.WIDGET_START_NOW_BAR"
 
         internal fun startNowBarFromWidget(context: Context) {
@@ -101,6 +103,7 @@ class CmeliakTicketWidget : AppWidgetProvider() {
 
             val views = RemoteViews(context.packageName, R.layout.widget_cmeliak_ticket)
             val style = AppUiStyle.load(context)
+            val widgetConfig = WidgetConfigStore.load(context, appWidgetId)
             WidgetThemeApplier.apply(
                 context = context,
                 views = views,
@@ -109,6 +112,7 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                 pillIds = intArrayOf(
                     R.id.widget_countdown_pill,
                     R.id.widget_btn_code,
+                    R.id.widget_btn_code_large,
                     R.id.widget_btn_nowbar,
                     R.id.widget_btn_zssk,
                     R.id.widget_btn_search
@@ -124,20 +128,32 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                 accentTextIds = intArrayOf(
                     R.id.widget_btn_nowbar_label,
                     R.id.widget_btn_zssk_label,
-                    R.id.widget_btn_search
+                    R.id.widget_btn_search_label
                 ),
                 accentMutedTextIds = intArrayOf(
                     R.id.widget_route_meta
                 ),
                 iconTintIds = intArrayOf(
                     R.id.widget_btn_code_icon,
+                    R.id.widget_btn_code_large_icon,
                     R.id.widget_btn_nowbar_icon,
-                    R.id.widget_btn_zssk_icon
+                    R.id.widget_btn_zssk_icon,
+                    R.id.widget_btn_search_icon
                 )
             )
             if (style == AppUiStyle.ONE_UI) {
                 views.setInt(R.id.widget_countdown_pill, "setBackgroundResource", R.drawable.widget_countdown_pill_oneui)
                 views.setTextColor(R.id.widget_countdown_pill, Color.WHITE)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                (widgetConfig.opacityPercent <= 25 || widgetConfig.backgroundTheme != WidgetBackgroundTheme.SYSTEM)
+            ) {
+                val resolvedColors = WidgetAppearanceResolver.resolveColors(widgetConfig, uiStyle = style)
+                views.setColorInt(
+                    R.id.widget_countdown_pill,
+                    "setTextColor",
+                    resolvedColors.lightAccent,
+                    resolvedColors.darkAccent
+                )
             } else {
                 views.setTextColor(R.id.widget_countdown_pill, context.getColor(R.color.widget_accent))
             }
@@ -194,9 +210,14 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                     views.setViewVisibility(R.id.widget_ticket_extra, View.GONE)
                 }
 
+                val showBarcode = primaryTicket.hasBarcode
                 views.setViewVisibility(
                     R.id.widget_btn_code,
-                    if (primaryTicket.hasBarcode) View.VISIBLE else View.GONE
+                    if (showBarcode && !widgetConfig.largeCodeButton) View.VISIBLE else View.GONE
+                )
+                views.setViewVisibility(
+                    R.id.widget_btn_code_large,
+                    if (showBarcode && widgetConfig.largeCodeButton) View.VISIBLE else View.GONE
                 )
             } else {
                 views.setTextViewText(R.id.widget_dep_time, "--:--")
@@ -206,7 +227,17 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_route_meta, context.getString(R.string.widget_ticket_none_subtitle))
                 views.setViewVisibility(R.id.widget_ticket_extra, View.GONE)
                 views.setViewVisibility(R.id.widget_btn_code, View.GONE)
+                views.setViewVisibility(R.id.widget_btn_code_large, View.GONE)
             }
+
+            views.setViewVisibility(
+                R.id.widget_btn_zssk,
+                if (widgetConfig.hideCarrierButton) View.GONE else View.VISIBLE
+            )
+            val labelVis = if (widgetConfig.iconOnlyBottomButtons) View.GONE else View.VISIBLE
+            views.setViewVisibility(R.id.widget_btn_nowbar_label, labelVis)
+            views.setViewVisibility(R.id.widget_btn_zssk_label, labelVis)
+            views.setViewVisibility(R.id.widget_btn_search_label, labelVis)
 
             val openTicketPending = PendingIntent.getActivity(
                 context,
@@ -220,6 +251,7 @@ class CmeliakTicketWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(android.R.id.background, openTicketPending)
             views.setOnClickPendingIntent(R.id.widget_ticket_area, openTicketPending)
             views.setOnClickPendingIntent(R.id.widget_btn_code, openTicketPending)
+            views.setOnClickPendingIntent(R.id.widget_btn_code_large, openTicketPending)
 
             val startNowBarPending = PendingIntent.getBroadcast(
                 context,
@@ -243,6 +275,7 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                 context,
                 202,
                 Intent(context, MainActivity::class.java).apply {
+                    action = ACTION_OPEN_SEARCH
                     flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

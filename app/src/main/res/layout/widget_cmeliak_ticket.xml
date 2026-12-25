@@ -14,109 +14,137 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:orientation="vertical">
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
 
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/widget_dep_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:text="--:--"
+                    android:textColor="@color/widget_text_primary"
+                    android:textSize="26sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_arr_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:fontFeatureSettings="tnum"
+                    android:maxLines="1"
+                    android:textColor="@color/widget_text_secondary"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/widget_countdown_pill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/widget_pill_bg"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="4dp"
+                    android:text="@string/app_name"
+                    android:textColor="@color/widget_accent"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1" />
+
+                <FrameLayout
+                    android:id="@+id/widget_btn_code"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/widget_pill_bg"
+                    android:contentDescription="@string/widget_ticket_open_code_cd">
+
+                    <ImageView
+                        android:id="@+id/widget_btn_code_icon"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_widget_qr_code"
+                        android:tint="@color/widget_accent" />
+                </FrameLayout>
+            </LinearLayout>
 
             <TextView
-                android:id="@+id/widget_dep_time"
-                android:layout_width="wrap_content"
+                android:id="@+id/widget_route_title"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:fontFeatureSettings="tnum"
-                android:includeFontPadding="false"
-                android:maxLines="1"
-                android:text="--:--"
-                android:textColor="@color/widget_text_primary"
-                android:textSize="26sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_arr_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="5dp"
-                android:fontFeatureSettings="tnum"
-                android:maxLines="1"
-                android:textColor="@color/widget_text_secondary"
-                android:textSize="14sp"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/widget_countdown_pill"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/widget_pill_bg"
+                android:layout_marginTop="6dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:paddingHorizontal="9dp"
-                android:paddingVertical="4dp"
-                android:text="@string/app_name"
-                android:textColor="@color/widget_accent"
-                android:textSize="11sp"
+                android:text="@string/widget_ticket_none_title"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
+            <TextView
+                android:id="@+id/widget_route_meta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="@string/widget_ticket_none_subtitle"
+                android:textColor="@color/widget_accent_muted"
+                android:textSize="12.5sp" />
 
-            <FrameLayout
-                android:id="@+id/widget_btn_code"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/widget_pill_bg"
-                android:contentDescription="@string/widget_ticket_open_code_cd">
-
-                <ImageView
-                    android:id="@+id/widget_btn_code_icon"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_widget_qr_code"
-                    android:tint="@color/widget_accent" />
-            </FrameLayout>
+            <TextView
+                android:id="@+id/widget_ticket_extra"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="11.5sp"
+                android:visibility="gone" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/widget_route_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/widget_ticket_none_title"
-            android:textColor="@color/widget_text_primary"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+        <FrameLayout
+            android:id="@+id/widget_btn_code_large"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/widget_pill_bg"
+            android:contentDescription="@string/widget_ticket_open_code_cd"
+            android:visibility="gone">
 
-        <TextView
-            android:id="@+id/widget_route_meta"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:text="@string/widget_ticket_none_subtitle"
-            android:textColor="@color/widget_accent_muted"
-            android:textSize="12.5sp" />
-
-        <TextView
-            android:id="@+id/widget_ticket_extra"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="11.5sp"
-            android:visibility="gone" />
+            <ImageView
+                android:id="@+id/widget_btn_code_large_icon"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_widget_qr_code"
+                android:tint="@color/widget_accent" />
+        </FrameLayout>
     </LinearLayout>
 
     <LinearLayout
@@ -132,14 +160,15 @@
             android:layout_height="32dp"
             android:layout_weight="1"
             android:background="@drawable/widget_pill_bg"
+            android:contentDescription="@string/widget_btn_nowbar"
             android:gravity="center"
             android:orientation="horizontal"
             android:paddingHorizontal="8dp">
 
             <ImageView
                 android:id="@+id/widget_btn_nowbar_icon"
-                android:layout_width="14dp"
-                android:layout_height="14dp"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_widget_notifications"
                 android:tint="@color/widget_accent" />
@@ -164,14 +193,15 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:background="@drawable/widget_pill_bg"
+            android:contentDescription="@string/carrier_zssk_short"
             android:gravity="center"
             android:orientation="horizontal"
             android:paddingHorizontal="8dp">
 
             <ImageView
                 android:id="@+id/widget_btn_zssk_icon"
-                android:layout_width="14dp"
-                android:layout_height="14dp"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_widget_open_in_new"
                 android:tint="@color/widget_accent" />
@@ -189,20 +219,37 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <TextView
+        <LinearLayout
             android:id="@+id/widget_btn_search"
             android:layout_width="0dp"
             android:layout_height="32dp"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:background="@drawable/widget_pill_bg"
-            android:ellipsize="end"
+            android:contentDescription="@string/widget_btn_search"
             android:gravity="center"
-            android:maxLines="1"
-            android:paddingHorizontal="8dp"
-            android:text="@string/widget_btn_search"
-            android:textColor="@color/widget_accent"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp">
+
+            <ImageView
+                android:id="@+id/widget_btn_search_icon"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_widget_search"
+                android:tint="@color/widget_accent" />
+
+            <TextView
+                android:id="@+id/widget_btn_search_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/widget_btn_search"
+                android:textColor="@color/widget_accent"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

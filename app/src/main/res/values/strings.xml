@@ -86,7 +86,6 @@
     <string name="widget_ticket_none_title">No active ticket</string>
     <string name="widget_ticket_none_subtitle">Tap to add PDF or image</string>
     <string name="widget_btn_search">Trips</string>
-    <string name="widget_ticket_aztec_cd">Ticket Aztec code</string>
     <string name="widget_countdown_ticket_fallback">Ticket</string>
     <string name="widget_countdown_archive_fallback">Archive</string>
     <string name="widget_countdown_running">Running now</string>
@@ -107,12 +106,17 @@
     <string name="widget_config_theme_dark">Dark</string>
     <string name="widget_config_opacity">Background opacity</string>
     <string name="widget_config_opacity_hint" formatted="false">0% = pure blur • 100% = solid background matching theme</string>
+    <string name="widget_config_opacity_hint_material" formatted="false">0% = transparent background • 100% = solid background matching theme</string>
     <string name="widget_config_route_section">Widget route</string>
     <string name="widget_config_route_auto">Automatic (first favorite route)</string>
     <string name="widget_config_station_section">Widget station</string>
     <string name="widget_config_station_auto">Automatic (from favorite route)</string>
     <string name="widget_config_station_label">Station</string>
     <string name="widget_config_favorites_quick">From favorites</string>
+    <string name="widget_config_ticket_buttons_section">Buttons and layout</string>
+    <string name="widget_config_hide_carrier">Hide carrier button (ZSSK)</string>
+    <string name="widget_config_large_code">Larger barcode button</string>
+    <string name="widget_config_icon_only_buttons">Icon-only bottom buttons</string>
 
     <!-- App Icons -->
     <string name="icon_cat_cmeliak">Čmeliak 770 / 771</string>
@@ -135,7 +139,6 @@
 
     <!-- Navigation & Carrier Launcher -->
     <string name="carrier_open_failed">Could not open %1$s.</string>
-    <string name="nav_station_default">Railway station</string>
     <string name="nav_station_fallback_name">station</string>
     <string name="nav_no_coordinates">Station coordinates are not available.</string>
     <string name="nav_chooser_title">Navigate to station %1$s</string>
@@ -520,8 +523,13 @@
     <string name="vm_gtfs_failed">Timetable update failed: %1$s</string>
     <string name="vm_check_connection">check connection</string>
     <string name="vm_cz_disabled">Czech timetable turned off and removed from device.</string>
-    <string name="vm_gtfs_mobile_blocked">Automatic timetable updates on mobile data turned off.</string>
-    <string name="vm_gtfs_mobile_allowed">Automatic timetable updates on mobile data allowed.</string>
+    <string name="vm_gtfs_policy_saved">Timetable check set to: %1$s</string>
+    <string name="vm_gtfs_update_available_sk">A newer ŽSR timetable is available. Update it in Settings.</string>
+    <string name="vm_gtfs_update_available_cz">A newer Czech timetable is available. Update it in Settings.</string>
+    <string name="vm_gtfs_update_available_both">Newer ŽSR and Czech timetables are available. Update them in Settings.</string>
+    <string name="vm_gtfs_auto_updated_sk">ŽSR timetable was updated automatically.</string>
+    <string name="vm_gtfs_auto_updated_cz">Czech timetable was updated automatically.</string>
+    <string name="vm_gtfs_auto_updated_both">ŽSR and Czech timetables were updated automatically.</string>
     <string name="vm_cz_staged">New Czech timetable (%1$s – %2$s) staged in storage; current stays active.</string>
     <string name="vm_cz_downloaded">Czech rail timetable downloaded (%1$s, valid until %2$s).</string>
     <string name="vm_cz_failed">Czech timetable download failed: %1$s</string>
@@ -629,9 +637,6 @@
     <string name="common_cancel">Cancel</string>
     <string name="common_update">Update</string>
     <string name="common_delete">Delete</string>
-    <string name="common_stop">Stop</string>
-    <string name="common_export">Export</string>
-    <string name="common_restore">Restore</string>
     <string name="unit_min">min</string>
     <string name="gps_dialog_title">Precise location (GPS) required</string>
     <string name="gps_dialog_intro">Automatic GPS delay checking at stations requires access to precise location:</string>
@@ -684,7 +689,6 @@
     <string name="settings_zssk_autoprefill_label">Preselect passenger and travel class automatically</string>
     <string name="settings_zssk_age_button">Age: %1$s</string>
     <string name="settings_zssk_discount_button">Discount: %1$s</string>
-    <string name="settings_data_sources_header">Data and sources</string>
     <string name="settings_disruptions_title">Disruption sources (RSS / JSON)</string>
     <plurals name="settings_disruptions_sub">
         <item quantity="one">ZSSK, ČD, other carriers and custom hook (%1$d active)</item>
@@ -699,20 +703,28 @@
     <string name="settings_gtfs_cz_off_fallback">Off • turning on downloads Czech rail timetable</string>
     <string name="settings_gtfs_cz_update_title">Update Czech timetable</string>
     <string name="settings_gtfs_cz_update_sub">Check and download current or upcoming CZ timetable</string>
-    <string name="settings_gtfs_cz_downloading_btn">Downloading Czech timetable…</string>
-    <string name="settings_gtfs_no_mobile_title">Do not update timetables on mobile data</string>
-    <string name="settings_gtfs_no_mobile_sub">Timetables will not auto-update on mobile data; the manual Update button always works</string>
+    <string name="settings_gtfs_policy_title">Timetable freshness check</string>
+    <string name="settings_gtfs_policy_off">Do not check</string>
+    <string name="settings_gtfs_policy_off_desc">Does not check on Wi-Fi or mobile data; timetables update only manually.</string>
+    <string name="settings_gtfs_policy_check_wifi">Check on Wi-Fi only</string>
+    <string name="settings_gtfs_policy_check_wifi_desc">Checks for newer timetables on Wi-Fi and notifies you without downloading; stays idle on mobile data.</string>
+    <string name="settings_gtfs_policy_check_any">Check on Wi-Fi and mobile data</string>
+    <string name="settings_gtfs_policy_check_any_desc">Checks for newer timetables on Wi-Fi and mobile data and notifies you without downloading.</string>
+    <string name="settings_gtfs_policy_auto_wifi">Auto-update on Wi-Fi</string>
+    <string name="settings_gtfs_policy_auto_wifi_desc">Automatically downloads newer or expired timetables on Wi-Fi; on mobile data only checks and notifies you without downloading.</string>
+    <string name="settings_gtfs_policy_auto_any">Auto-update on Wi-Fi and mobile data</string>
+    <string name="settings_gtfs_policy_auto_any_desc">Automatically checks and downloads newer or expired timetables on both Wi-Fi and mobile data.</string>
+    <string name="settings_gtfs_policy_scale_left">Off</string>
+    <string name="settings_gtfs_policy_scale_right">Auto + data</string>
+    <string name="settings_gtfs_policy_manual_hint">The manual Update button always works regardless of the selected mode.</string>
+    <string name="settings_gtfs_update_available_badge">New version</string>
     <string name="settings_backup_export_title">Export backup (JSON)</string>
     <string name="settings_backup_export_sub">Unencrypted JSON with tickets, Aztec codes and settings (without ZSSK password)</string>
     <string name="settings_backup_import_title">Restore from backup (JSON)</string>
-    <string name="settings_backup_section_title">Backup and data transfer (JSON)</string>
-    <string name="settings_backup_section_desc">Exports an unencrypted JSON file with tickets (including personal data and valid Aztec codes), merged routes, saved routes and settings. Your ZSSK password is never exported, so store backups in a safe place.</string>
     <string name="settings_clear_eshop_cache_title">Clear e-shop cache</string>
     <string name="settings_clear_eshop_cache_sub">Removes temporary browser files without signing out</string>
     <string name="settings_clear_eshop_cache_sub_material">Removes temporary browser files without signing out of ZSSK.</string>
-    <string name="settings_nowbar_header" translatable="false">One UI 9 Now Bar &amp; Live Updates</string>
     <string name="settings_promoted_status_title">Live notifications status</string>
-    <string name="cd_open_promoted_settings">Open live notification settings</string>
     <string name="settings_battery_opt_title">Battery optimization (background)</string>
     <string name="settings_battery_opt_unrestricted">Unrestricted • notifications can run in the background</string>
     <string name="settings_battery_opt_restricted">Battery restricted • system may put notifications to sleep</string>
@@ -765,12 +777,12 @@
     <string name="settings_personal_stats_sub">Private statistics for you only (arrival delays, alight alarms, departure alerts). Stored only on your device and never shared.</string>
     <string name="settings_open_wrapped_title">Open Čmeliak Wrapped</string>
     <string name="settings_open_wrapped_sub">Trip summary for timetable %1$s – %2$s</string>
-    <string name="settings_open_wrapped_period_btn">Open Čmeliak Wrapped (%1$s)</string>
     <string name="settings_licenses_header">Data sources and licenses</string>
     <string name="settings_license_gtfs_sk_title">SR Rail Timetable (GTFS)</string>
-    <string name="settings_license_gtfs_sk_sub">Železnice Slovenskej republiky (data.gov.sk) • CC BY license</string>
+    <string name="settings_about_version_sub">Version %1$s</string>
+    <string name="settings_license_gtfs_sk_sub">Železnice Slovenskej republiky (data.gov.sk) • CC BY 4.0 license</string>
     <string name="settings_license_map_title">Railway network and map</string>
-    <string name="settings_license_map_sub" translatable="false">OpenStreetMap (ODbL) • Natural Earth (Public Domain)</string>
+    <string name="settings_license_map_sub" translatable="false">OpenStreetMap (ODbL) • Natural Earth (Public Domain) • geoBoundaries (CC BY 4.0)</string>
     <string name="settings_license_gtfs_cz_title">Optional Czech timetable (CZ)</string>
     <string name="settings_license_gtfs_cz_sub" translatable="false">Správa železnic (CIS JŘ) • OpenStreetMap (ODbL)</string>
     <string name="settings_license_weather_title">Destination weather forecast</string>
@@ -1350,12 +1362,15 @@
     <string name="itin_full_schedule_title">Route schedule</string>
     <string name="itin_wheelchair_accessible">Wheelchair accessible</string>
     <string name="itin_border_point_tag">SK border point</string>
+    <string name="itin_border_crossing_separator">Border crossing</string>
     <string name="itin_beyond_border_tag">Abroad</string>
     <string name="itin_nad_tag">Bus</string>
     <string name="itin_train_final_dest">Train final destination</string>
     <string name="itin_gps_map_unavailable">GPS route unavailable</string>
     <string name="itin_map_route_detail">Route detail</string>
     <string name="itin_map_full_sk">All Slovakia</string>
+    <string name="itin_map_full_cs">CZ &amp; SK</string>
+    <string name="itin_map_full_cz">All Czechia</string>
 
     <string name="itin_transfer_named">Transfer (%1$s)</string>
     <string name="itin_transfer_plain">Transfer</string>

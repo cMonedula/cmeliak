@@ -66,6 +66,7 @@ internal enum class RailStatsScope(@StringRes val labelRes: Int) {
 fun RailStatsSheet(
     tickets: List<StoredTicket>,
     graph: GtfsGraph?,
+    mapFocusMode: MapFocusMode = SlovakiaBasemap.activeMapFocusMode(LocalContext.current),
     onOpenWrapped: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
@@ -312,6 +313,7 @@ fun RailStatsSheet(
 
             AllTimeSlovakiaMap(
                 polylines = stats.routePolylines,
+                mapFocusMode = mapFocusMode,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(210.dp)
@@ -353,28 +355,42 @@ private fun StatMetricCard(
     }
 }
 
+private data class AllTimeRailOverlayData(
+    val fadedBgBands: List<FadedRailBand>,
+    val routedPolylines: List<List<Pair<Double, Double>>>
+)
+
 @Composable
 internal fun AllTimeSlovakiaMap(
     polylines: List<List<Pair<Double, Double>>>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    mapFocusMode: MapFocusMode = SlovakiaBasemap.activeMapFocusMode(LocalContext.current)
 ) {
     val context = LocalContext.current
-    val regions = remember { SlovakiaBasemap.loadRegions(context) }
-    val neighborCountries = remember { SlovakiaBasemap.loadNeighborCountries(context) }
-    val railOverlay by produceState<Pair<RailTrackGraph?, List<List<Pair<Double, Double>>>>>(
-        initialValue = null to polylines,
+    val basemap = remember(mapFocusMode) { SlovakiaBasemap.loadBasemapForMode(context, mapFocusMode) }
+    val railOverlay by produceState(
+        initialValue = AllTimeRailOverlayData(emptyList(), polylines),
         context,
-        polylines
+        polylines,
+        basemap,
+        mapFocusMode
     ) {
         value = withContext(Dispatchers.Default) {
-            val rail = RailTrackNetwork.load(context)
+            val rail = RailTrackNetwork.load(
+                context = context,
+                includeSlovakia = mapFocusMode.includeSlovakia,
+                includeCzechia = mapFocusMode.includeCzechia
+            )
             if (rail == null) {
-                null to polylines
+                AllTimeRailOverlayData(emptyList(), polylines)
             } else {
                 val routed = polylines.map { pts ->
                     if (pts.size >= 2) rail.routeStopsFlattened(pts) else pts
                 }
-                rail to routed
+                AllTimeRailOverlayData(
+                    fadedBgBands = BackgroundRailFade.getCachedBands(rail, basemap.primaryRegions),
+                    routedPolylines = routed
+                )
             }
         }
     }
@@ -383,14 +399,16 @@ internal fun AllTimeSlovakiaMap(
     val neighborBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val landFill = MaterialTheme.colorScheme.surfaceContainerHigh
     val border = MaterialTheme.colorScheme.outlineVariant
+    val countryBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
     val bgRailColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
     val trackColor = MaterialTheme.colorScheme.primary
     val dotCenter = MaterialTheme.colorScheme.onPrimary
 
     Canvas(modifier = modifier.background(seaBg)) {
-        val routedPts = railOverlay.second.flatten()
+        val baseBounds = mapFocusMode.overviewBounds()
+        val routedPts = railOverlay.routedPolylines.flatten()
         val hasCrossBorderPts = routedPts.any { (lat, lon) ->
-            lat != 0.0 && lon != 0.0 && SlovakiaBasemap.isOutsideSlovakia(lat, lon)
+            lat != 0.0 && lon != 0.0 && mapFocusMode.isOutsideFocusArea(lat, lon)
         }
         val minLat: Double
         val maxLat: Double
@@ -398,15 +416,15 @@ internal fun AllTimeSlovakiaMap(
         val maxLon: Double
         if (hasCrossBorderPts) {
             val validPts = routedPts.filter { it.first != 0.0 && it.second != 0.0 }
-            minLat = minOf(47.65, validPts.minOf { it.first } - 0.35).coerceAtLeast(45.8)
-            maxLat = maxOf(49.68, validPts.maxOf { it.first } + 0.35).coerceAtMost(53.8)
-            minLon = minOf(16.75, validPts.minOf { it.second } - 0.45).coerceAtLeast(10.5)
-            maxLon = maxOf(22.65, validPts.maxOf { it.second } + 0.45).coerceAtMost(24.8)
+            minLat = minOf(baseBounds.minLat, validPts.minOf { it.first } - 0.35).coerceAtLeast(45.8)
+            maxLat = maxOf(baseBounds.maxLat, validPts.maxOf { it.first } + 0.35).coerceAtMost(53.8)
+            minLon = minOf(baseBounds.minLon, validPts.minOf { it.second } - 0.45).coerceAtLeast(10.5)
+            maxLon = maxOf(baseBounds.maxLon, validPts.maxOf { it.second } + 0.45).coerceAtMost(24.8)
         } else {
-            minLat = 47.65
-            maxLat = 49.68
-            minLon = 16.75
-            maxLon = 22.65
+            minLat = baseBounds.minLat
+            maxLat = baseBounds.maxLat
+            minLon = baseBounds.minLon
+            maxLon = baseBounds.maxLon
         }
         val cosLat = cos(Math.toRadians((minLat + maxLat) * 0.5))
         val padPx = 12.dp.toPx()
@@ -424,7 +442,7 @@ internal fun AllTimeSlovakiaMap(
         )
 
         val neighborStroke = Stroke(width = 0.85.dp.toPx())
-        for (country in neighborCountries) {
+        for (country in basemap.neighborCountries) {
             for (ring in country.rings) {
                 var rMinLon = Double.POSITIVE_INFINITY
                 var rMaxLon = Double.NEGATIVE_INFINITY
@@ -450,7 +468,8 @@ internal fun AllTimeSlovakiaMap(
             }
         }
 
-        for (region in regions) {
+        val regionStroke = Stroke(width = 1.dp.toPx())
+        for (region in basemap.primaryRegions) {
             for (ring in region.rings) {
                 val p = Path()
                 ring.forEachIndexed { idx, (lon, lat) ->
@@ -459,25 +478,43 @@ internal fun AllTimeSlovakiaMap(
                 }
                 p.close()
                 drawPath(p, landFill)
-                drawPath(p, border, style = Stroke(width = 1.dp.toPx()))
+                drawPath(p, border, style = regionStroke)
             }
         }
 
-        val bgRails = railOverlay.first?.backgroundPolylines().orEmpty()
-        if (bgRails.isNotEmpty()) {
-            val railStroke = Stroke(width = 0.8.dp.toPx(), cap = StrokeCap.Round)
-            for (poly in bgRails) {
-                if (poly.size < 2) continue
+        val countryOutlineStroke = Stroke(width = 0.95.dp.toPx())
+        for (country in basemap.primaryCountryOutlines) {
+            for (ring in country.rings) {
                 val p = Path()
-                poly.forEachIndexed { idx, (lat, lon) ->
+                ring.forEachIndexed { idx, (lon, lat) ->
                     val o = toOffset(lat, lon)
                     if (idx == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y)
                 }
-                drawPath(p, bgRailColor, style = railStroke)
+                p.close()
+                drawPath(p, countryBorder, style = countryOutlineStroke)
             }
         }
 
-        for (line in railOverlay.second) {
+        val fadedBgBands = railOverlay.fadedBgBands
+        if (fadedBgBands.isNotEmpty()) {
+            val railStroke = Stroke(width = 0.8.dp.toPx(), cap = StrokeCap.Round)
+            for (band in fadedBgBands) {
+                val p = Path()
+                for (poly in band.polylines) {
+                    poly.points.forEachIndexed { idx, (lat, lon) ->
+                        val o = toOffset(lat, lon)
+                        if (idx == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y)
+                    }
+                }
+                drawPath(
+                    p,
+                    bgRailColor.copy(alpha = bgRailColor.alpha * band.alphaMultiplier),
+                    style = railStroke
+                )
+            }
+        }
+
+        for (line in railOverlay.routedPolylines) {
             if (line.size < 2) continue
             val p = Path()
             line.forEachIndexed { i, (lat, lon) ->

@@ -659,4 +659,192 @@ class CrossBorderRouteResolutionTest {
         assertEquals(listOf("R 933", "Os 7311", "Os 7313"), healedModel.legs.map { it.trainCode })
         assertEquals(listOf(23, 65, null), healedModel.legs.map { it.transferWaitMinutesAfter })
     }
+
+    @Test
+    fun r832LeviceToTruncatedOrNbspBratislavaMatchesMainStationWithoutForeignTag() {
+        val graph = loadRealGtfsOrNull()
+        assumeTrue("gtfs.zip asset must exist", graph != null)
+
+        val zone = ZoneId.of("Europe/Bratislava")
+        val depMs = LocalDate.of(2026, 12, 25).atTime(8, 12).atZone(zone).toInstant().toEpochMilli()
+        val arrMs = LocalDate.of(2026, 12, 25).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val variants = listOf(
+            "Bratislava hl.",
+            "Bratislava\u00A0hl.",
+            "Bratislava hl.\u00A0",
+            "Bratislava hl.s",
+            "Bratislava\u202Fhl."
+        )
+
+        for (destName in variants) {
+            val ticket = StoredTicket(
+                id = "r832-$destName",
+                title = "Levice → $destName",
+                matrixSize = 29,
+                matrixBitsBase64 = "",
+                addedAtMillis = depMs,
+                origin = "Levice",
+                destination = destName,
+                validFromDisplay = "25. 12. 2026 08:12",
+                validToDisplay = "25. 12. 2026 12:00",
+                departureEpochMillis = depMs,
+                arrivalEpochMillis = arrMs,
+                trainsSummary = "R 832",
+                travelClass = "2.tr.",
+                legs = listOf(ParsedTicketLeg("Levice", destName, "R 832", "Km: 132 NO-R-2.tr.")),
+                carrierId = Carrier.ZSSK.id
+            )
+
+            val legs = ItineraryBuilder.resolveLiveLegsForTicket(ticket, graph)
+            assertEquals("Expected 1 leg for '$destName'", 1, legs.size)
+            val leg = legs.first()
+            assertEquals("Bratislava hl.st.", leg.toName)
+            assertEquals("10:08", leg.arrTime)
+            assertEquals("Bratislava hl.st.", leg.finalTerminal)
+            assertTrue("No stop should be foreign for '$destName'", leg.allStops.none { it.isForeignContinuation })
+            assertEquals(1, leg.allStops.count { it.name == "Bratislava hl.st." })
+            assertTrue(leg.allStops.last().isAlightStop)
+        }
+    }
+
+    @Test
+    fun matchTicketLegToTripPrefersActiveVariantForTravelDate() {
+        val stops = listOf(
+            Stop(0, "5610010", "Levice", normalizeSk("Levice"), 48.21, 18.60),
+            Stop(1, "5614616", "Bratislava-N.Mesto", normalizeSk("Bratislava-N.Mesto"), 48.16, 17.13),
+            Stop(2, "5613206", "Bratislava hl.st.", normalizeSk("Bratislava hl.st."), 48.16, 17.11)
+        )
+        val route = sk.cmeliak.app.gtfs.RouteInfo("r832", "0", "ZSSK", "R 832", "URPÍN", "R", "E05A00", "FFFFFF")
+        val tOld = sk.cmeliak.app.gtfs.TripInfo(0, "t_old", route, "S_OLD", "Bratislava-N.Mesto", "832")
+        val tNew = sk.cmeliak.app.gtfs.TripInfo(1, "t_new", route, "S_NEW", "Bratislava hl.st.", "832")
+        val graph = GtfsGraph(
+            feedVersion = "test-variants",
+            feedStartDate = "20260901",
+            feedEndDate = "20261212",
+            stops = stops,
+            stopIdToIndex = stops.associate { it.id to it.index },
+            trips = listOf(tOld, tNew),
+            tripStops = listOf(
+                listOf(
+                    sk.cmeliak.app.gtfs.StopTimeEntry(0, 8 * 3600 + 12 * 60, 8 * 3600 + 12 * 60, 1),
+                    sk.cmeliak.app.gtfs.StopTimeEntry(1, 10 * 3600 + 11 * 60, 10 * 3600 + 11 * 60, 2)
+                ),
+                listOf(
+                    sk.cmeliak.app.gtfs.StopTimeEntry(0, 8 * 3600 + 12 * 60, 8 * 3600 + 12 * 60, 1),
+                    sk.cmeliak.app.gtfs.StopTimeEntry(2, 10 * 3600 + 8 * 60, 10 * 3600 + 8 * 60, 2)
+                )
+            ),
+            calendars = mapOf(
+                "S_OLD" to sk.cmeliak.app.gtfs.ServiceCalendar("S_OLD", 0b1111111, 20260901, 20261121),
+                "S_NEW" to sk.cmeliak.app.gtfs.ServiceCalendar("S_NEW", 0b1111111, 20261122, 20261212)
+            ),
+            addedDates = emptyMap(),
+            removedDates = emptyMap(),
+            footpaths = List(stops.size) { emptyList() },
+            loadDurationMs = 1L
+        )
+
+        val octMatch = graph.matchTicketLegToTrip("R 832", "Levice", "Bratislava hl.", LocalDate.of(2026, 10, 15))
+        val decMatch = graph.matchTicketLegToTrip("R 832", "Levice", "Bratislava hl.", LocalDate.of(2026, 12, 5))
+        assertEquals("t_old", octMatch?.id)
+        assertEquals("t_new", decMatch?.id)
+    }
+
+    @Test
+    fun domesticZsskTicketUnknownStopNeverGetsForeignTagOrTariffEndTime() {
+        val graph = loadRealGtfsOrNull()
+        assumeTrue("gtfs.zip asset must exist", graph != null)
+
+        val zone = ZoneId.of("Europe/Bratislava")
+        val depMs = LocalDate.of(2026, 12, 25).atTime(8, 12).atZone(zone).toInstant().toEpochMilli()
+        val arrMs = LocalDate.of(2026, 12, 25).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val ticket = StoredTicket(
+            id = "r832-unknown-ba",
+            title = "Levice → Bratislava-Nová Stanica",
+            matrixSize = 29,
+            matrixBitsBase64 = "",
+            addedAtMillis = depMs,
+            origin = "Levice",
+            destination = "Bratislava-Nová Stanica",
+            validFromDisplay = "25. 12. 2026 08:12",
+            validToDisplay = "25. 12. 2026 12:00",
+            departureEpochMillis = depMs,
+            arrivalEpochMillis = arrMs,
+            trainsSummary = "R 832",
+            travelClass = "2.tr.",
+            legs = listOf(ParsedTicketLeg("Levice", "Bratislava-Nová Stanica", "R 832", "Km: 132 NO-R-2.tr.")),
+            carrierId = Carrier.ZSSK.id
+        )
+
+        val legs = ItineraryBuilder.resolveLiveLegsForTicket(ticket, graph)
+        assertEquals(1, legs.size)
+        val leg = legs.first()
+        assertTrue(leg.allStops.none { it.isForeignContinuation })
+        assertEquals("", leg.arrTime)
+    }
+
+    @Test
+    fun healsFrozenSnapshotWithDuplicateBratislavaForeignStopAnd1200() {
+        val graph = loadRealGtfsOrNull()
+        assumeTrue("gtfs.zip asset must exist", graph != null)
+
+        val zone = ZoneId.of("Europe/Bratislava")
+        val depMs = LocalDate.of(2026, 12, 25).atTime(8, 12).atZone(zone).toInstant().toEpochMilli()
+        val arrMs = LocalDate.of(2026, 12, 25).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val brokenFrozen = FrozenTicketRouteSnapshot(
+            feedVersion = graph!!.feedVersion,
+            frozenAtMillis = depMs,
+            estimatedKm = 132,
+            legs = listOf(
+                FrozenTicketLeg(
+                    trainCode = "R 832",
+                    trainName = "URPÍN",
+                    agencyName = "ZSSK",
+                    fromName = "Levice",
+                    toName = "Bratislava hl.",
+                    depTime = "08:12",
+                    arrTime = "12:00",
+                    durationMinutes = 228,
+                    subtitleInfo = "132 km • 2. trieda",
+                    finalTerminal = "Bratislava hl.",
+                    stops = listOf(
+                        FrozenStopPoint("Levice", "08:10", "08:12", 48.21, 18.60, true, true, false),
+                        FrozenStopPoint("Bratislava-Vinohrady", "10:01", "10:03", 48.18, 17.13, true, false, false),
+                        FrozenStopPoint("Bratislava hl.st.", "10:08", "10:08", 48.16, 17.11, true, false, false),
+                        FrozenStopPoint("Bratislava hl.", "12:00", "", 0.0, 0.0, true, false, true, isForeignContinuation = true)
+                    ),
+                    carrierId = Carrier.ZSSK.id
+                )
+            )
+        )
+        val ticket = StoredTicket(
+            id = "r832-broken-frozen",
+            title = "Levice → Bratislava hl.",
+            matrixSize = 29,
+            matrixBitsBase64 = "",
+            addedAtMillis = depMs,
+            origin = "Levice",
+            destination = "Bratislava hl.",
+            validFromDisplay = "25. 12. 2026 08:12",
+            validToDisplay = "25. 12. 2026 12:00",
+            departureEpochMillis = depMs,
+            arrivalEpochMillis = arrMs,
+            trainsSummary = "R 832",
+            travelClass = "2.tr.",
+            legs = listOf(ParsedTicketLeg("Levice", "Bratislava hl.", "R 832", "Km: 132 NO-R-2.tr.")),
+            frozenRoute = brokenFrozen,
+            carrierId = Carrier.ZSSK.id
+        )
+
+        assertTrue(ItineraryBuilder.hasInvalidDomesticBorderFlags(brokenFrozen, graph))
+        assertTrue(TicketArchiveSnapshotBuilder.shouldFreezeWithGraph(ticket, graph, nowMs = depMs))
+
+        val healed = ItineraryBuilder.fromTickets(listOf(ticket), graph, nowMs = depMs)
+        assertEquals(1, healed.legs.size)
+        val leg = healed.legs.first()
+        assertEquals("Bratislava hl.st.", leg.toName)
+        assertEquals("10:08", leg.arrTime)
+        assertTrue(leg.allStops.none { it.isForeignContinuation })
+        assertEquals(1, leg.allStops.count { it.name == "Bratislava hl.st." })
+    }
 }

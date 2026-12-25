@@ -1,6 +1,7 @@
 package sk.cmeliak.app.system
 
 import android.content.Context
+import sk.cmeliak.app.ui.theme.AppUiStyle
 import kotlin.math.abs
 
 enum class WidgetBackgroundTheme(val key: String) {
@@ -26,7 +27,10 @@ data class WidgetInstanceConfig(
     val backgroundTheme: WidgetBackgroundTheme = WidgetBackgroundTheme.SYSTEM,
     val customOriginStopName: String = "",
     val customDestStopName: String = "",
-    val customStationName: String = ""
+    val customStationName: String = "",
+    val hideCarrierButton: Boolean = false,
+    val largeCodeButton: Boolean = false,
+    val iconOnlyBottomButtons: Boolean = false
 )
 
 data class ResolvedWidgetColors(
@@ -49,6 +53,8 @@ object WidgetAppearanceResolver {
 
     private const val LIGHT_BG_RGB = 0xFCFCFF
     private const val DARK_BG_RGB = 0x0D0F14
+    private const val DARK_BG_TRUE_BLACK_RGB = 0x000000
+    private const val MATERIAL_DARK_BG_RGB = 0x1B1E24
 
     private val LIGHT_TEXT_PRIMARY = 0xFF12161C.toInt()
     private val LIGHT_TEXT_SECONDARY = 0xFF384252.toInt()
@@ -68,19 +74,22 @@ object WidgetAppearanceResolver {
         return OPACITY_STEPS.minByOrNull { abs(it - clamped) } ?: 50
     }
 
-    /**
-     * Maps user-facing 0..100 % opacity to alpha in 1..254 for Samsung One UI Home blur:
-     * alpha 0 disables wallpaper blur, while 254 preserves native rounded corners.
-     */
-    fun opacityPercentToSamsungAlpha(opacityPercent: Int): Int =
+    fun opacityPercentToAlpha(opacityPercent: Int, samsungBlur: Boolean): Int =
         when (snapOpacityPercent(opacityPercent)) {
-            0 -> 1
+            0 -> if (samsungBlur) 1 else 0
             25 -> 64
             50 -> 128
             75 -> 191
-            100 -> 254
+            100 -> 255
             else -> 128
         }
+
+    /**
+     * Maps user-facing 0..100 % opacity to alpha for Samsung One UI Home:
+     * alpha 0 disables wallpaper blur (so 0 % uses 1), while 100 % is fully solid (255).
+     */
+    fun opacityPercentToSamsungAlpha(opacityPercent: Int): Int =
+        opacityPercentToAlpha(opacityPercent, samsungBlur = true)
 
     fun resolvePillStyle(config: WidgetInstanceConfig): WidgetPillStyle =
         when (snapOpacityPercent(config.opacityPercent)) {
@@ -97,20 +106,38 @@ object WidgetAppearanceResolver {
             }
         }
 
-    fun resolveColors(config: WidgetInstanceConfig): ResolvedWidgetColors {
+    fun resolveColors(
+        config: WidgetInstanceConfig,
+        uiStyle: AppUiStyle = AppUiStyle.ONE_UI,
+        lightSurfaceRgb: Int? = null,
+        darkSurfaceRgb: Int? = null
+    ): ResolvedWidgetColors {
         val snapped = snapOpacityPercent(config.opacityPercent)
-        val alpha = opacityPercentToSamsungAlpha(snapped)
-        val lightBg = (alpha shl 24) or LIGHT_BG_RGB
-        val darkBg = (alpha shl 24) or DARK_BG_RGB
+        val samsungBlur = uiStyle == AppUiStyle.ONE_UI && snapped < 100
+        val alpha = opacityPercentToAlpha(snapped, samsungBlur = samsungBlur)
+        val lightRgb = (lightSurfaceRgb ?: LIGHT_BG_RGB) and 0xFFFFFF
+        val darkRgb = when {
+            darkSurfaceRgb != null -> darkSurfaceRgb and 0xFFFFFF
+            uiStyle == AppUiStyle.MATERIAL_AMOLED -> DARK_BG_TRUE_BLACK_RGB
+            uiStyle == AppUiStyle.ONE_UI && snapped == 100 -> DARK_BG_TRUE_BLACK_RGB
+            uiStyle == AppUiStyle.MATERIAL_YOU -> MATERIAL_DARK_BG_RGB
+            else -> DARK_BG_RGB
+        }
+        val lightBg = (alpha shl 24) or lightRgb
+        val darkBg = (alpha shl 24) or darkRgb
 
-        // Pure blur (0 %): always behave like Dark Mode for legibility over arbitrary wallpaper.
+        // Pure blur or transparent (0 %): always behave like Dark Mode for legibility over arbitrary wallpaper.
         if (snapped == 0) {
             return ResolvedWidgetColors(
-                lightBgArgb = when (config.backgroundTheme) {
+                lightBgArgb = if (!samsungBlur) {
+                    0x00000000
+                } else when (config.backgroundTheme) {
                     WidgetBackgroundTheme.DARK -> darkBg
                     else -> lightBg
                 },
-                darkBgArgb = when (config.backgroundTheme) {
+                darkBgArgb = if (!samsungBlur) {
+                    0x00000000
+                } else when (config.backgroundTheme) {
                     WidgetBackgroundTheme.LIGHT -> lightBg
                     else -> darkBg
                 },
@@ -189,6 +216,9 @@ object WidgetConfigStore {
     private fun keyOrigin(id: Int) = "origin_$id"
     private fun keyDest(id: Int) = "dest_$id"
     private fun keyStation(id: Int) = "station_$id"
+    private fun keyHideCarrier(id: Int) = "hide_carrier_$id"
+    private fun keyLargeCode(id: Int) = "large_code_$id"
+    private fun keyIconOnlyButtons(id: Int) = "icon_only_btns_$id"
 
     fun load(context: Context, appWidgetId: Int): WidgetInstanceConfig {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -199,7 +229,10 @@ object WidgetConfigStore {
             backgroundTheme = theme,
             customOriginStopName = prefs.getString(keyOrigin(appWidgetId), "").orEmpty().trim(),
             customDestStopName = prefs.getString(keyDest(appWidgetId), "").orEmpty().trim(),
-            customStationName = prefs.getString(keyStation(appWidgetId), "").orEmpty().trim()
+            customStationName = prefs.getString(keyStation(appWidgetId), "").orEmpty().trim(),
+            hideCarrierButton = prefs.getBoolean(keyHideCarrier(appWidgetId), false),
+            largeCodeButton = prefs.getBoolean(keyLargeCode(appWidgetId), false),
+            iconOnlyBottomButtons = prefs.getBoolean(keyIconOnlyButtons(appWidgetId), false)
         )
     }
 
@@ -211,6 +244,9 @@ object WidgetConfigStore {
             .putString(keyOrigin(appWidgetId), config.customOriginStopName.trim())
             .putString(keyDest(appWidgetId), config.customDestStopName.trim())
             .putString(keyStation(appWidgetId), config.customStationName.trim())
+            .putBoolean(keyHideCarrier(appWidgetId), config.hideCarrierButton)
+            .putBoolean(keyLargeCode(appWidgetId), config.largeCodeButton)
+            .putBoolean(keyIconOnlyButtons(appWidgetId), config.iconOnlyBottomButtons)
             .apply()
     }
 
@@ -224,6 +260,9 @@ object WidgetConfigStore {
             editor.remove(keyOrigin(id))
             editor.remove(keyDest(id))
             editor.remove(keyStation(id))
+            editor.remove(keyHideCarrier(id))
+            editor.remove(keyLargeCode(id))
+            editor.remove(keyIconOnlyButtons(id))
         }
         editor.apply()
     }
