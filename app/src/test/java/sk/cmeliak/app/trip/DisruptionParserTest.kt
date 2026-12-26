@@ -360,4 +360,52 @@ class DisruptionParserTest {
         assertNotNull(orderOverlay)
         assertEquals(StopSegmentDisruptionKind.COACH_ORDER, orderOverlay!!.primaryKind)
     }
+
+    @Test
+    fun countryFilterSupportsCzechOnlySlovakOnlyAndCombinedModes() {
+        val now = 1_800_000_000_000L
+        val skDomestic = DisruptionParser.parseRss(
+            """
+            <rss version="2.0"><channel><item>
+              <guid>sk-dom</guid>
+              <title>Os 7320</title>
+              <description>Mimoriadnosť v úseku Zvolen - Banská Bystrica.</description>
+            </item></channel></rss>
+            """.trimIndent(),
+            DisruptionSourceSlot.ZSSK
+        ).first().copy(publishedEpochMs = now)
+
+        val skCrossBorder = DisruptionParser.parseRss(
+            """
+            <rss version="2.0"><channel><item>
+              <guid>sk-cross</guid>
+              <title>EC 220</title>
+              <description>Mimoriadnosť v úseku Žilina - Olomouc hl.n.</description>
+            </item></channel></rss>
+            """.trimIndent(),
+            DisruptionSourceSlot.ZSSK
+        ).first().copy(publishedEpochMs = now)
+
+        val cdDomestic = DisruptionParser.parsePayload(
+            """
+            <rss version="2.0"><channel><item>
+              <guid>cz-dom</guid>
+              <title>Výluka Praha - Kolín</title>
+              <description>Úsek: Praha hl.n. - Kolín zavedena NAD.</description>
+            </item></channel></rss>
+            """.trimIndent(),
+            DisruptionSourceSlot.CD
+        ).first().copy(publishedEpochMs = now)
+
+        val all = listOf(skDomestic, skCrossBorder, cdDomestic)
+
+        val skOnly = DisruptionMatcher.filterByCountries(all, includeSlovakia = true, includeCzechia = false, graph = null)
+        assertEquals(setOf("zssk:sk-dom", "zssk:sk-cross"), skOnly.map { it.id }.toSet())
+
+        val czOnly = DisruptionMatcher.filterByCountries(all, includeSlovakia = false, includeCzechia = true, graph = null)
+        assertEquals(setOf("zssk:sk-cross", "cd:cz-dom"), czOnly.map { it.id }.toSet())
+
+        val both = DisruptionMatcher.filterByCountries(all, includeSlovakia = true, includeCzechia = true, graph = null)
+        assertEquals(3, both.size)
+    }
 }

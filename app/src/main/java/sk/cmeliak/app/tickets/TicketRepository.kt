@@ -546,6 +546,39 @@ class TicketRepository(private val appContext: Context) {
         writeIndex(updated)
     }
 
+    /**
+     * Saves a manually recorded historic journey ticket, deduplicating by matching
+     * document number (or same origin/destination/date/train summary for barcode-free records).
+     * Returns `true` if a new record was added, `false` if an existing record was updated.
+     */
+    suspend fun saveHistoricJourneyRecord(ticket: StoredTicket): Boolean = withContext(Dispatchers.IO) {
+        synchronized(ioLock) {
+            val current = readIndex().toMutableList()
+            val existingIdx = current.indexOfFirst { ex ->
+                (ticket.documentNumber.isNotBlank() && ex.documentNumber == ticket.documentNumber) ||
+                    (ex.frozenRoute?.feedVersion == HistoricTrainJsonParser.CUSTOM_FEED_VERSION &&
+                        ex.origin.equals(ticket.origin, ignoreCase = true) &&
+                        ex.destination.equals(ticket.destination, ignoreCase = true) &&
+                        ex.trainsSummary.equals(ticket.trainsSummary, ignoreCase = true) &&
+                        ex.validFromDisplay == ticket.validFromDisplay)
+            }
+            if (existingIdx >= 0) {
+                val existing = current[existingIdx]
+                current[existingIdx] = ticket.copy(
+                    id = existing.id,
+                    addedAtMillis = existing.addedAtMillis,
+                    seatNote = ticket.seatNote.ifBlank { existing.seatNote }
+                )
+                writeIndex(current)
+                false
+            } else {
+                current.add(0, ticket)
+                writeIndex(current)
+                true
+            }
+        }
+    }
+
     suspend fun deleteTicket(ticket: StoredTicket) = withContext(Dispatchers.IO) {
         val updated = readIndex().filterNot { it.id == ticket.id }
         writeIndex(updated)

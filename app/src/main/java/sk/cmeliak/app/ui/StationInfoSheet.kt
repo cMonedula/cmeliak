@@ -146,7 +146,7 @@ fun StationInfoSheet(
                         if (isOneUi) {
                             OneUiPillButton(
                                 text = depLabel,
-                                icon = Icons.Default.DepartureBoard,
+                                icon = TrainDepartureBoardIcon,
                                 compact = true,
                                 onClick = {
                                     onDismiss()
@@ -161,7 +161,7 @@ fun StationInfoSheet(
                                 },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
-                                Icon(Icons.Default.DepartureBoard, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(TrainDepartureBoardIcon, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(depLabel)
                             }

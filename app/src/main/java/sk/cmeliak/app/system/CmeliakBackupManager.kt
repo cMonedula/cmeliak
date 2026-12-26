@@ -9,6 +9,7 @@ import org.json.JSONObject
 import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsAutoCheckPolicy
 import sk.cmeliak.app.gtfs.GtfsRepository
+import sk.cmeliak.app.gtfs.HistoricCarrierScope
 import sk.cmeliak.app.gtfs.ZsskDiscountProfile
 import sk.cmeliak.app.security.BoundedIo
 import sk.cmeliak.app.tickets.RailCardRepository
@@ -77,6 +78,8 @@ object CmeliakBackupManager {
                 put("showAlightingConnections", AppUiStyle.isShowAlightingConnections(context))
                 put("blockAutoGtfsUpdateOnMobileData", GtfsRepository.isBlockAutoUpdateOnMobileData(context))
                 put("gtfsAutoCheckPolicy", GtfsRepository.getAutoCheckPolicy(context).id)
+                put("slovakRailEnabled", GtfsRepository.isSlovakRailEnabled(context))
+                put("historicCarrierScope", GtfsRepository.getHistoricCarrierScope(context).name)
                 put("personalStatsEnabled", PersonalStatsStore.isEnabled(context))
             }
 
@@ -211,6 +214,20 @@ object CmeliakBackupManager {
                         context,
                         settingsObj.optBoolean("blockAutoGtfsUpdateOnMobileData", true)
                     )
+                }
+                if (settingsObj.has("historicCarrierScope")) {
+                    GtfsRepository.setHistoricCarrierScope(
+                        context,
+                        HistoricCarrierScope.fromPref(settingsObj.optString("historicCarrierScope"))
+                    )
+                }
+                if (settingsObj.has("slovakRailEnabled")) {
+                    val wantSk = settingsObj.optBoolean("slovakRailEnabled", true)
+                    val canDisableSk = (GtfsRepository.isCzechRailEnabled(context) &&
+                        GtfsRepository.hasDownloadedCzechRail(context)) ||
+                        (GtfsRepository.isHistoricRailEnabled(context) &&
+                            GtfsRepository.hasDownloadedHistoricRail(context))
+                    GtfsRepository.setSlovakRailEnabled(context, wantSk || !canDisableSk)
                 }
                 if (settingsObj.has("personalStatsEnabled")) {
                     PersonalStatsStore.setEnabled(

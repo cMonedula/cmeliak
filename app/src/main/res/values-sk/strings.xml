@@ -266,6 +266,7 @@
     <string name="gtfs_info_dual">Aktuálny GVD do %1$s • Nový od %2$s do %3$s</string>
     <string name="gtfs_info_updated">GVD do %1$s (aktualizované)</string>
     <string name="gtfs_info_loaded">GVD do %1$s (%2$d ms)</string>
+    <string name="gtfs_sk_disabled">Vypnuté • zapnutím sa obnoví slovenský grafikon ŽSR</string>
     <string name="gtfs_cz_disabled">Vypnuté • zapnutím sa stiahne český železničný grafikon</string>
     <string name="gtfs_cz_waiting">Zapnuté • čaká na stiahnutie</string>
     <string name="gtfs_cz_dual">Aktuálny ČR do %1$s • Nový od %2$s do %3$s</string>
@@ -277,6 +278,7 @@
     <string name="gtfs_error_cz_incomplete">Stiahnutý český železničný grafikon je neúplný.</string>
     <string name="gtfs_error_untrusted_url">Nedôveryhodná adresa na stiahnutie grafikonu (%1$s).</string>
     <string name="gtfs_error_http">Server %1$s vrátil HTTP %2$d</string>
+    <string name="gtfs_error_need_cz_before_disable_sk">Pred vypnutím slovenského grafikonu najprv zapni a stiahni český grafikon.</string>
     <string name="gtfs_error_cz_untrusted_url">Nedôveryhodná adresa na stiahnutie českého grafikonu.</string>
     <string name="gtfs_error_github_http">Server GitHub vrátil HTTP %1$d pre %2$s</string>
 
@@ -369,6 +371,7 @@
     <string name="banner_zvolen_castle_812">Motorák 812 pod Zvolenským zámkom</string>
     <string name="banner_okuliarnik_753_rural_branch">Okuliarnik 753 na vidieckej trati</string>
     <string name="banner_vectron_white_city_station">Biely Vectron na mestskej stanici</string>
+    <string name="banner_okuliarnik_757_night_dispatch">Okuliarnik 757 pri nočnej výprave</string>
 
     <!-- ActiveTripService & Notifications -->
     <string name="notif_channel_live_name">Aktuálna jazda vlakom (Now Bar)</string>
@@ -529,6 +532,8 @@
     <string name="vm_gtfs_updated">Grafikon ŽSR aktualizovaný (platný do %1$s).</string>
     <string name="vm_gtfs_failed">Aktualizácia GVD zlyhala: %1$s</string>
     <string name="vm_check_connection">skontroluj pripojenie</string>
+    <string name="vm_sk_enabled">Slovenský grafikon bol zapnutý.</string>
+    <string name="vm_sk_disabled">Slovenský grafikon bol vypnutý. Aplikácia beží iba na českom grafikone.</string>
     <string name="vm_cz_disabled">Český grafikon bol vypnutý a odstránený zo zariadenia.</string>
     <string name="vm_gtfs_policy_saved">Kontrola grafikonu nastavená na: %1$s</string>
     <string name="vm_gtfs_update_available_sk">Je dostupný novší grafikon ŽSR. Aktualizuj ho v Nastaveniach.</string>
@@ -675,6 +680,10 @@
     <string name="settings_interface_heading">Rozhranie</string>
     <string name="settings_header_zssk_title">Tlačidlo ZSSK v hlavičke</string>
     <string name="settings_header_zssk_sub">Rýchly preklik do aplikácie Ideme vlakom v hornej lište</string>
+    <string name="settings_header_cd_title">Tlačidlo ČD v hornej lište</string>
+    <string name="settings_header_cd_sub">Rýchly preklik do aplikácie Můj vlak v hornej lište</string>
+    <string name="settings_gtfs_sk_update_title">Aktualizovať slovenský grafikon</string>
+    <string name="settings_gtfs_sk_update_sub">Skontrolovať a stiahnuť aktuálny alebo nový GVD ŽSR</string>
     <string name="settings_eshop_tab_title">Karta E-shop</string>
     <string name="settings_eshop_tab_sub">Vstavaný ZSSK e-shop v dolnej lište</string>
     <string name="settings_leg_alarms_title">Tlačidlá budíkov na kartách úsekov</string>
@@ -787,9 +796,15 @@
     <string name="settings_licenses_header">Zdroje dát a licencie</string>
     <string name="settings_license_gtfs_sk_title">Grafikon vlakov SR (GTFS)</string>
     <string name="settings_about_version_sub">Verzia %1$s</string>
+    <string name="settings_license_app_title">Licencia a autorské práva</string>
+    <string name="settings_license_app_sub">Apache-2.0 (povinný kredit cez NOTICE) • Zuzana Miadoková (cMonedula) • autorská grafika ARR</string>
+    <string name="settings_dedication_header">Poďakovanie</string>
+    <string name="settings_dedication_body">Za touto aplikáciou stojí láska k železnici a jej ľuďom, ktorí aj napriek nepriazni štátu držia Slovensko v pohybe. Ďakujem rušňovodičom a rušňovodičkám, výpravcom a výpravkyniam, vlakvedúcim, majstrom a majsterkám, technikom a techničkám aj všetkým ďalším na trati, v depách a na staniciach, vďaka ktorým má Čmeliak dôvod existovať.</string>
     <string name="settings_license_gtfs_sk_sub">Železnice Slovenskej republiky (data.gov.sk) • licencia CC BY 4.0</string>
     <string name="settings_license_map_title">Železničná sieť a mapa</string>
     <string name="settings_license_gtfs_cz_title">Voliteľný český grafikon (ČR)</string>
+    <string name="settings_license_gtfs_historic_title">Voliteľný historický grafikon (SK + ČR)</string>
+    <string name="settings_license_gtfs_historic_sub">Železničné múzeum SR (ŽSR / ŽMSR), spolky a CIS JŘ • katalóg CC BY 4.0</string>
     <string name="settings_license_weather_title">Predpoveď počasia v cieli</string>
     <string name="settings_license_weather_sub">Open-Meteo • licencia CC BY 4.0</string>
     <string name="settings_license_closures_title">Mimoriadnosti a plánované výluky</string>
@@ -817,6 +832,7 @@
     <string name="settings_cat_data_title">Grafikony, výluky a záloha</string>
     <string name="settings_cat_data_feeds_sk_cz">ŽSR + ČR</string>
     <string name="settings_cat_data_feeds_sk">ŽSR</string>
+    <string name="settings_cat_data_cz_only">ČR</string>
     <string name="settings_timetables_header">Cestovné poriadky</string>
     <string name="settings_disruptions_calendar_header">Výluky a kalendár</string>
     <string name="settings_backup_header">Záloha</string>
@@ -1132,6 +1148,9 @@
         <item quantity="other">Aktuálne načítaných %1$d hlásení</item>
     </plurals>
     <string name="disruption_settings_sk_only">Len Slovensko (spoje cez SK)</string>
+    <string name="disruption_settings_cz_only">Len Česko (spoje cez ČR)</string>
+    <string name="disruption_settings_region_sk">Slovensko</string>
+    <string name="disruption_settings_region_cz">Česko</string>
     <string name="disruption_settings_minor_closures">Práce na jednej koľaji bez NAD</string>
     <string name="disruption_settings_minor_closures_desc">Zobraziť aj bežné výluky koľají zo ŽSR bez náhradnej dopravy</string>
     <string name="disruption_settings_custom_desc">Nezávislý hook pre vlastný RSS/JSON backend</string>
@@ -1147,6 +1166,8 @@
     <string name="disruption_feed_title">Mimoriadnosti na trati</string>
     <string name="disruption_feed_no_sources">Žiadny aktívny zdroj mimoriadností</string>
     <string name="disruption_feed_scope_sk">len SK</string>
+    <string name="disruption_feed_scope_cz">len ČR</string>
+    <string name="disruption_feed_scope_cs">SK a ČR</string>
     <string name="disruption_feed_scope_all">všetky krajiny</string>
     <string name="disruption_feed_sources_summary">Zdroje: %1$s • %2$s</string>
     <string name="disruption_feed_refresh_cd">Obnoviť feed</string>
@@ -1271,6 +1292,7 @@
     <string name="stats_top_station">Najčastejšia stanica</string>
     <string name="stats_top_train">Najčastejší vlak</string>
     <string name="stats_map_title">Mapa tvojich trás</string>
+    <string name="stats_map_zoom_routes">Moje trasy</string>
 
     <!-- Wave 4B: Route Itinerary & Alarm Config -->
     <string name="itin_class_ordinal">%1$s. trieda</string>
@@ -1596,4 +1618,80 @@
     <string name="wrapped_exporter_delay_record_suffix">" (rekord +%1$d min)"</string>
     <string name="ticket_no_barcode_title">Záznam mimoriadneho vlaku</string>
     <string name="ticket_no_barcode_subtitle">Bez elektronického kódu • určené pre trasu, mapu a štatistiky</string>
+    <string name="header_historic_button">ŽMSR</string>
+    <string name="gtfs_historic_disabled">Vypnuté • zapnutím sa stiahne doplnkový historický grafikon</string>
+    <string name="gtfs_historic_waiting">Zapnuté • čaká na stiahnutie</string>
+    <string name="gtfs_historic_scope_both">SK + ČR</string>
+    <string name="gtfs_historic_scope_sk">SK</string>
+    <string name="gtfs_historic_scope_cz">ČR</string>
+    <string name="gtfs_historic_loaded">Historický (%1$s) do %2$s • %3$d spojov • %4$d akcií</string>
+    <string name="gtfs_error_historic_invalid_zip">Stiahnutý historický grafikon nie je platný ZIP archív.</string>
+    <string name="gtfs_error_historic_empty">Stiahnutý historický grafikon neobsahuje žiadne spoje ani akcie.</string>
+    <string name="settings_gtfs_historic_title">Historický grafikon (SK + ČR)</string>
+    <string name="settings_gtfs_historic_short">Historický</string>
+    <string name="settings_gtfs_historic_downloading">Sťahujem historický grafikon…</string>
+    <string name="settings_gtfs_historic_update_title">Aktualizovať historický grafikon</string>
+    <string name="settings_gtfs_historic_update_sub">Stiahne zlúčený slovenský katalóg a extrahovaných českých historických dopravcov z GitHubu</string>
+    <string name="settings_gtfs_historic_scope_title">Filter podľa krajiny dopravcu</string>
+    <string name="settings_gtfs_historic_scope_sk">Len Slovensko</string>
+    <string name="settings_gtfs_historic_scope_cz">Len Česko</string>
+    <string name="vm_historic_downloading">Sťahujem historický grafikon…</string>
+    <string name="vm_historic_updated">Historický grafikon aktualizovaný (%1$d spojov, %2$d akcií).</string>
+    <string name="vm_historic_disabled">Historický grafikon bol vypnutý a odstránený.</string>
+    <string name="vm_historic_download_failed">Stiahnutie historického grafikonu zlyhalo: %1$s</string>
+    <string name="vm_historic_record_saved">Záznam cesty uložený: %1$s</string>
+    <string name="vm_historic_record_updated">Záznam cesty aktualizovaný: %1$s</string>
+    <string name="search_historic_any_station">Všetky stanice (celý historický grafikon)</string>
+    <string name="search_historic_mode_include">Zahrnúť historické</string>
+    <string name="search_historic_mode_only">Len historické</string>
+    <string name="search_historic_mode_exclude">Vynechať historické</string>
+    <string name="adv_section_historic">Historické vlaky</string>
+    <string name="search_historic_none_on_day_title">V tento deň nejde žiadny zodpovedajúci historický vlak</string>
+    <string name="search_historic_none_on_day_sub">Najbližší zodpovedajúci historický vlak ide %1$s.</string>
+    <string name="search_historic_jump_btn">Skočiť na najbližší historický vlak (%1$s)</string>
+    <string name="search_historic_jump_btn_time">Skočiť na najbližší historický vlak (%1$s, %2$s)</string>
+    <string name="search_historic_not_found_title">Žiadny zodpovedajúci historický vlak neexistuje</string>
+    <string name="search_historic_not_found_sub">V celom načítanom historickom grafikone sa nenašiel vlak spĺňajúci tieto podmienky. Skús vymazať stanice alebo upraviť filter SK/ČR v nastaveniach.</string>
+    <string name="search_historic_clear_stations">Vymazať stanice</string>
+    <string name="search_historic_planned_title">Nadchádzajúce historické akcie bez časov (%1$d)</string>
+    <string name="search_historic_planned_sub">Ťukni pre prehľad plánovaných jázd a podujatí čakajúcich na cestovný poriadok</string>
+    <string name="search_historic_times_pending">Časy zatiaľ nezverejnené</string>
+    <string name="search_historic_open_club">Web organizátora</string>
+    <string name="search_action_save_historic_record">Uložiť záznam cesty</string>
+    <string name="gtfs_sk_disabled_cached">Vypnuté • uložená aktualizácia v pamäti (%1$s)</string>
+    <string name="gtfs_cz_disabled_cached">Vypnuté • uložené v pamäti (%1$s)</string>
+    <string name="gtfs_historic_disabled_cached">Vypnuté • uložené v pamäti (%1$s)</string>
+    <string name="settings_gtfs_sk_delete_title">Vymazať stiahnutú aktualizáciu SK</string>
+    <string name="settings_gtfs_sk_delete_sub">Uvoľní %1$s (vstavaný grafikon v aplikácii ostane)</string>
+    <string name="settings_gtfs_cz_delete_title">Vymazať český grafikon z pamäte</string>
+    <string name="settings_gtfs_historic_delete_title">Vymazať historický grafikon z pamäte</string>
+    <string name="settings_gtfs_delete_cached_sub">Uvoľní %1$s • pri ďalšom zapnutí sa stiahne znova</string>
+    <string name="settings_gtfs_delete_dialog_title">Vymazať grafikon z pamäte?</string>
+    <string name="settings_gtfs_delete_dialog_body">Odstráni stiahnuté dáta (%1$s) z úložiska telefónu.</string>
+    <string name="vm_cz_enabled_cached">Český grafikon zapnutý z pamäte</string>
+    <string name="vm_cz_disabled_kept">Český grafikon vypnutý (zostáva v pamäti)</string>
+    <string name="vm_historic_enabled_cached">Historický grafikon zapnutý z pamäte</string>
+    <string name="vm_historic_disabled_kept">Historický grafikon vypnutý (zostáva v pamäti)</string>
+    <string name="vm_sk_cache_deleted">Stiahnutá aktualizácia slovenského grafikonu bola vymazaná</string>
+    <string name="vm_cz_cache_deleted">Český grafikon bol vymazaný z pamäte</string>
+    <string name="vm_historic_cache_deleted">Historický grafikon bol vymazaný z pamäte</string>
+    <string name="vm_gtfs_update_available_historic">Je dostupná aktualizácia historického grafikonu</string>
+    <string name="vm_gtfs_auto_updated_historic">Historický grafikon bol automaticky aktualizovaný</string>
+    <string name="historic_fare_cat_adult">Dospelý</string>
+    <string name="historic_fare_cat_child">Dieťa</string>
+    <string name="historic_fare_cat_student">Študent</string>
+    <string name="historic_fare_cat_senior">Senior / dôchodca</string>
+    <string name="historic_fare_cat_ztp">ŤZP</string>
+    <string name="historic_fare_cat_reduced">Zľavnený</string>
+    <string name="historic_fare_cat_family">Rodinný</string>
+    <string name="historic_fare_cat_free">Bezplatne</string>
+    <string name="historic_fare_cat_custom">Špeciálna tarifa</string>
+    <string name="historic_fare_section_title">Cestovné historického vlaku</string>
+    <string name="historic_fare_free">Bezplatne</string>
+    <string name="historic_fare_return_suffix">spiatočný %1$s</string>
+    <string name="historic_fare_no_standard_discounts">Bežné zľavy dopravcov (napr. ZSSK 100 % / študent / senior) sa u tohto spolku neuplatňujú.</string>
+    <string name="historic_fare_profile_not_offered">Vybratá zľava (%1$s) u tohto spolku neplatí, zobrazuje sa tarifa %2$s.</string>
+    <string name="historic_fare_chip_with_km">%1$s • cca %2$d km</string>
+    <string name="historic_fare_chip_fallback_with_km">%1$s (%2$s) • cca %3$d km</string>
+    <string name="historic_fare_planned_prefix">Cestovné: %1$s</string>
 </resources>

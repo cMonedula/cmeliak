@@ -1,0 +1,56 @@
+{
+  "format": "cmeliak-historic-catalog",
+  "schemaVersion": 1,
+  "country": "SK",
+  "year": 2027,
+  "source": "Železnica 2027 – Výstavy historických železničných vozidiel a jazdy nostalgických vlakov na Slovensku (ŽSR / Železničné múzeum SR)",
+  "updatedAt": "2026-12-25",
+  "entries": [
+    {
+      "id": "sk-2027-01-02-novorocne-jazdy-trojca",
+      "title": "Novoročné jazdy historickou električkou EMU 89.009 Trojča",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2027-01-02",
+        "2027-01-03"
+      ],
+      "route": [
+        "Poprad-Tatry"
+      ],
+      "roundTrip": true,
+      "rollingStock": "EMU 89.009 Trojča",
+      "traction": "electric",
+      "organizer": "Tatranská elektrická železnica",
+      "url": "https://www.tatranskaelektricka.sk",
+      "phone": "",
+      "note": "Novoročné jazdy historickou električkou na tratiach TEŽ so sprievodným programom.",
+      "trips": []
+    },
+    {
+      "id": "sk-2027-01-06-trojkralova-elektricka",
+      "title": "Trojkráľová električka",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "trez",
+      "country": "SK",
+      "dates": [
+        "2027-01-06"
+      ],
+      "route": [
+        "Trenčianska Teplá",
+        "Trenčianske Teplice"
+      ],
+      "roundTrip": true,
+      "rollingStock": "",
+      "traction": "electric",
+      "organizer": "Trenčianska elektrická železnica",
+      "url": "https://www.trez.sk",
+      "phone": "",
+      "note": "Otvorenie sezóny príležitostných jázd TREŽ 2027.",
+      "trips": []
+    }
+  ]
+}

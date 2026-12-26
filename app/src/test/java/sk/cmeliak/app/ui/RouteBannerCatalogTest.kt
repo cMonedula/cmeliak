@@ -45,9 +45,9 @@ class RouteBannerCatalogTest {
     )
 
     @Test
-    fun `catalog contains 37 unique banners covering all three main seasons`() {
+    fun `catalog contains 38 unique banners covering all three main seasons`() {
         val entries = RouteBannerCatalog.entries
-        assertEquals(37, entries.size)
+        assertEquals(38, entries.size)
         assertEquals(entries.size, entries.map { it.id }.distinct().size)
         assertEquals(entries.size, entries.map { it.drawableRes }.distinct().size)
         val seasons = entries.map { it.season }.toSet()
@@ -85,7 +85,7 @@ class RouteBannerCatalogTest {
     }
 
     @Test
-    fun `37-banner bank selects seasonal matches while rotating distinct routes`() {
+    fun `38-banner bank selects seasonal matches while rotating distinct routes`() {
         val winterPicks = (1..20).map { i ->
             RouteBannerCatalog.selectBanner(
                 sampleModel(
@@ -246,6 +246,18 @@ class RouteBannerCatalogTest {
             )
             assertEquals(BannerServiceClass.DIESEL_LOCO, pick.serviceClass)
         }
+
+        val nightDieselPick = RouteBannerCatalog.selectBanner(
+            sampleModel(
+                routeTitle = "Zvolen os. st. -> Banská Bystrica",
+                date = LocalDate.of(2026, 10, 15),
+                trainCode = "R 839",
+                depTime = "22:30",
+                arrivalHour = 23,
+                durationMinutes = 35
+            )
+        )
+        assertEquals("okuliarnik_757_night_dispatch", nightDieselPick.id)
     }
 
     @Test
@@ -291,5 +303,80 @@ class RouteBannerCatalogTest {
             pick.serviceClass == BannerServiceClass.EXPRESS_CORRIDOR ||
                 pick.serviceClass == BannerServiceClass.ELECTRIC_MAINLINE
         )
+    }
+
+    @Test
+    fun `historic and regular banner pools are strictly separated`() {
+        val expectedHistoricIds = setOf(
+            "bardotky_winter",
+            "gorge_frost",
+            "zehlicka_210_yard",
+            "historic_zehlicka_city",
+            "okuliarnik_753_stone_bridge",
+            "okuliarnik_753_rural_branch"
+        )
+        assertEquals(expectedHistoricIds, RouteBannerCatalog.historicEntries.map { it.id }.toSet())
+        assertEquals(32, RouteBannerCatalog.regularEntries.size)
+        assertTrue(RouteBannerCatalog.regularEntries.none { it.isHistoric })
+        assertTrue(RouteBannerCatalog.historicEntries.all { it.isHistoric })
+
+        // Regular trips across all months, hours, and categories never pick historic banners
+        val regularTrains = listOf("Os 6208", "R 837", "Ex 605", "EN 443")
+        val hours = listOf("05:40", "11:15", "17:45", "22:30")
+        for (train in regularTrains) {
+            for (month in 1..12) {
+                for (dep in hours) {
+                    val pick = RouteBannerCatalog.selectBanner(
+                        sampleModel(
+                            routeTitle = "Zvolen os. st. -> Bratislava hl. st.",
+                            date = LocalDate.of(2026, month, 12),
+                            trainCode = train,
+                            depTime = dep
+                        )
+                    )
+                    assertFalse(
+                        "Regular trip $train (m=$month, dep=$dep) must not pick historic banner ${pick.id}",
+                        pick.isHistoric
+                    )
+                }
+            }
+        }
+
+        // Historic winter trip selects only from winter historic diesel banners
+        val winterHistoric = RouteBannerCatalog.selectBanner(
+            sampleModel(
+                routeTitle = "Vrútky -> Kraľovany",
+                date = LocalDate.of(2027, 1, 10),
+                trainCode = "MOs 30200",
+                depTime = "10:00",
+                carrier = Carrier.HISTORIC
+            )
+        )
+        assertTrue(winterHistoric.isHistoric)
+        assertTrue(winterHistoric.id in setOf("bardotky_winter", "gorge_frost"))
+
+        // Electric historic trip (TREŽ / Kométa) selects electric historic banners
+        val trezHistoric = RouteBannerCatalog.selectBanner(
+            sampleModel(
+                routeTitle = "Trenčianska Teplá -> Trenčianske Teplice",
+                date = LocalDate.of(2027, 7, 12),
+                trainCode = "Os 1",
+                depTime = "11:00",
+                carrier = Carrier.TREZ
+            )
+        )
+        assertTrue(trezHistoric.isHistoric)
+        assertTrue(trezHistoric.id in setOf("historic_zehlicka_city", "zehlicka_210_yard"))
+
+        // Regular KŽC PID S34 stays in regular banner pool
+        val kzcRegular = sampleModel(
+            routeTitle = "Praha Masarykovo nádraží -> Praha-Čakovice",
+            date = LocalDate.of(2026, 7, 12),
+            trainCode = "S34",
+            depTime = "11:00",
+            carrier = Carrier.KZC
+        )
+        assertFalse(RouteBannerCatalog.isHistoricItinerary(kzcRegular))
+        assertFalse(RouteBannerCatalog.selectBanner(kzcRegular).isHistoric)
     }
 }

@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -638,13 +639,13 @@ object ItineraryBuilder {
                     } else {
                         frozen
                     }
-                    allLegModels.addAll(legsFromFrozenSnapshot(effectiveFrozen, graph))
+                    allLegModels.addAll(legsFromFrozenSnapshot(effectiveFrozen, graph, ticketCarrierId = ticket.carrierId))
                 } else {
                     val live = resolveLiveLegsForTicket(ticket, graph, context)
                     if (live.any { it.allStops.size >= 2 }) {
                         allLegModels.addAll(live)
                     } else {
-                        allLegModels.addAll(legsFromFrozenSnapshot(frozen, graph))
+                        allLegModels.addAll(legsFromFrozenSnapshot(frozen, graph, ticketCarrierId = ticket.carrierId))
                     }
                 }
             } else {
@@ -752,15 +753,45 @@ object ItineraryBuilder {
         }
     }
 
+    internal fun resolveLegCarrierForTicket(
+        detectedCarrier: Carrier,
+        ticketCarrierId: String?
+    ): Carrier {
+        val ticketCarrier = ticketCarrierId
+            ?.takeIf { it.isNotBlank() }
+            ?.let(Carrier::fromId)
+            ?: return detectedCarrier
+        return if (ticketCarrier != Carrier.ZSSK && detectedCarrier == Carrier.ZSSK) {
+            ticketCarrier
+        } else {
+            detectedCarrier
+        }
+    }
+
+    private fun resolveLegAgencyName(
+        matchedAgencyName: String?,
+        resolvedCarrier: Carrier
+    ): String {
+        val raw = matchedAgencyName?.takeIf { it.isNotBlank() } ?: return resolvedCarrier.shortLabel
+        return if (resolvedCarrier != Carrier.ZSSK && raw.equals("ZSSK", ignoreCase = true)) {
+            resolvedCarrier.shortLabel
+        } else {
+            raw
+        }
+    }
+
     internal fun legsFromFrozenSnapshot(
         snapshot: FrozenTicketRouteSnapshot,
-        graph: GtfsGraph? = null
+        graph: GtfsGraph? = null,
+        ticketCarrierId: String? = null
     ): List<ItineraryLegModel> {
         return snapshot.legs.map { leg ->
+            val resolvedCarrier = resolveLegCarrierForTicket(Carrier.fromId(leg.carrierId), ticketCarrierId)
+            val resolvedAgencyName = resolveLegAgencyName(leg.agencyName, resolvedCarrier)
             ItineraryLegModel(
                 trainCode = leg.trainCode,
                 trainName = leg.trainName,
-                agencyName = leg.agencyName,
+                agencyName = resolvedAgencyName,
                 fromName = leg.fromName,
                 toName = leg.toName,
                 depTime = leg.depTime,
@@ -797,7 +828,7 @@ object ItineraryBuilder {
                     )
                 },
                 transferWaitMinutesAfter = null,
-                carrier = Carrier.fromId(leg.carrierId),
+                carrier = resolvedCarrier,
                 wheelchairAccessible = leg.wheelchairAccessible
             )
         }
@@ -833,7 +864,7 @@ object ItineraryBuilder {
             if (alightIdx < 0 && destStopInGraph != null) {
                 alightIdx = fullStops.indexOfLast { it.stop.index == destStopInGraph.index }
             }
-            val detectedCarrier = if (matchedTrip != null) {
+            val rawDetectedCarrier = if (matchedTrip != null) {
                 Carrier.detect(
                     matchedTrip.route,
                     matchedTrip.route.shortName.ifBlank { trainLabel },
@@ -844,6 +875,7 @@ object ItineraryBuilder {
             } else {
                 Carrier.detect(route = null, trainCode = trainLabel)
             }
+            val detectedCarrier = resolveLegCarrierForTicket(rawDetectedCarrier, ticket.carrierId)
 
             val timesFromInfo = Regex("""(\d{1,2}:\d{2})(?:\s*(?:→|->|-)\s*(\d{1,2}:\d{2}))?""").find(extraInfo)
             val depStr = timesFromInfo?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
@@ -895,7 +927,7 @@ object ItineraryBuilder {
                         ItineraryLegModel(
                             trainCode = matchedTrip?.route?.shortName?.ifBlank { trainLabel } ?: trainLabel,
                             trainName = matchedTrip?.route?.longName.orEmpty(),
-                            agencyName = matchedTrip?.route?.agencyName ?: detectedCarrier.shortLabel,
+                            agencyName = resolveLegAgencyName(matchedTrip?.route?.agencyName, detectedCarrier),
                             fromName = fullStops[boardIdx].stop.name,
                             toName = fullStops[alightIdx].stop.name,
                             depTime = formatGtfsTime(depSec),
@@ -943,7 +975,7 @@ object ItineraryBuilder {
                             ItineraryLegModel(
                                 trainCode = matchedTrip?.route?.shortName?.ifBlank { trainLabel } ?: trainLabel,
                                 trainName = matchedTrip?.route?.longName.orEmpty(),
-                                agencyName = matchedTrip?.route?.agencyName ?: detectedCarrier.shortLabel,
+                                agencyName = resolveLegAgencyName(matchedTrip?.route?.agencyName, detectedCarrier),
                                 fromName = fullStops[boardIdx].stop.name,
                                 toName = terminalStop.stop.name,
                                 depTime = formatGtfsTime(depSec),
@@ -1003,7 +1035,7 @@ object ItineraryBuilder {
                                     arrStr = safeArrStr,
                                     trainCode = matchedTrip?.route?.shortName?.ifBlank { trainLabel } ?: trainLabel,
                                     trainName = matchedTrip?.route?.longName.orEmpty(),
-                                    agencyName = matchedTrip?.route?.agencyName ?: detectedCarrier.shortLabel,
+                                    agencyName = resolveLegAgencyName(matchedTrip?.route?.agencyName, detectedCarrier),
                                     subtitleInfo = readableInfo,
                                     carrier = detectedCarrier,
                                     wheelchairAccessible = matchedTrip?.wheelchairAccessible == true,
@@ -1024,7 +1056,7 @@ object ItineraryBuilder {
                             depStr = depStr,
                             trainCode = matchedTrip?.route?.shortName?.ifBlank { trainLabel } ?: trainLabel,
                             trainName = matchedTrip?.route?.longName.orEmpty(),
-                            agencyName = matchedTrip?.route?.agencyName ?: detectedCarrier.shortLabel,
+                            agencyName = resolveLegAgencyName(matchedTrip?.route?.agencyName, detectedCarrier),
                             subtitleInfo = readableInfo,
                             carrier = detectedCarrier,
                             wheelchairAccessible = matchedTrip?.wheelchairAccessible == true,
@@ -1090,7 +1122,7 @@ object ItineraryBuilder {
                         ItineraryLegModel(
                             trainCode = matchedTrip?.route?.shortName?.ifBlank { trainLabel } ?: trainLabel,
                             trainName = matchedTrip?.route?.longName.orEmpty(),
-                            agencyName = matchedTrip?.route?.agencyName ?: detectedCarrier.shortLabel,
+                            agencyName = resolveLegAgencyName(matchedTrip?.route?.agencyName, detectedCarrier),
                             fromName = fromName,
                             toName = toName,
                             depTime = depStr,
@@ -4841,13 +4873,26 @@ private fun OfflineRouteMapCanvas(
         value = loaded
     }
 
+    val isLightMap = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val seaBg = MaterialTheme.colorScheme.surfaceContainerLowest
     val neighborLandFill = MaterialTheme.colorScheme.surfaceContainer
-    val neighborBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+    val neighborBorder = if (isLightMap) {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.32f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+    }
     val landFill = MaterialTheme.colorScheme.surfaceContainerHigh
-    val regionBorder = MaterialTheme.colorScheme.outlineVariant
+    val regionBorder = if (isLightMap) {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
     val countryBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
-    val backgroundRailColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val backgroundRailColor = if (isLightMap) {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    }
     val inactivePathColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
     val activePathColor = MaterialTheme.colorScheme.primary
     val markerCenterColor = MaterialTheme.colorScheme.onPrimary
@@ -4857,6 +4902,8 @@ private fun OfflineRouteMapCanvas(
     val foreignCityTextArgb = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f).toArgb()
     val stopTextArgb = MaterialTheme.colorScheme.onSurface.toArgb()
     val haloArgb = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f).toArgb()
+
+    var toggleButtonHeightPx by remember { mutableIntStateOf(0) }
 
     Box(modifier = modifier.background(seaBg)) {
         if (allPoints.size < 2 && regions.isEmpty()) {
@@ -4876,19 +4923,24 @@ private fun OfflineRouteMapCanvas(
             val minLon = viewport.minLon
             val maxLon = viewport.maxLon
 
-            val cosLat = cos(Math.toRadians((minLat + maxLat) * 0.5))
-
-            val padPx = 14.dp.toPx()
-            val availW = (size.width - padPx * 2).coerceAtLeast(1f)
-            val availH = (size.height - padPx * 2).coerceAtLeast(1f)
-
-            val geoW = (maxLon - minLon) * cosLat
-            val geoH = (maxLat - minLat)
-            val scale = min(availW / geoW.toFloat(), availH / geoH.toFloat())
-            val mapPixelW = geoW.toFloat() * scale
-            val mapPixelH = geoH.toFloat() * scale
-            val offsetX = (size.width - mapPixelW) / 2f
-            val offsetY = (size.height - mapPixelH) / 2f
+            val bottomOverlayInsetPx = if (toggleButtonHeightPx > 0) {
+                toggleButtonHeightPx.toFloat() + 8.dp.toPx()
+            } else {
+                36.dp.toPx()
+            }
+            val projection = computeMapCanvasProjection(
+                viewport = viewport,
+                canvasWidthPx = size.width,
+                canvasHeightPx = size.height,
+                horizontalPadPx = 10.dp.toPx(),
+                topPadPx = 8.dp.toPx(),
+                bottomPadPx = 8.dp.toPx(),
+                bottomOverlayInsetPx = bottomOverlayInsetPx
+            )
+            val cosLat = projection.cosLat
+            val scale = projection.scale
+            val offsetX = projection.offsetX
+            val offsetY = projection.offsetY
 
             fun toOffset(lat: Double, lon: Double): Offset {
                 val x = offsetX + ((lon - minLon) * cosLat).toFloat() * scale
@@ -5222,6 +5274,7 @@ private fun OfflineRouteMapCanvas(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(8.dp)
+                .onSizeChanged { toggleButtonHeightPx = it.height }
                 .clip(RoundedCornerShape(10.dp))
                 .clickable { showFullOverview = !showFullOverview }
         ) {

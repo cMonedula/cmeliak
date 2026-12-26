@@ -13,6 +13,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -22,7 +23,10 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import sk.cmeliak.app.R
 import sk.cmeliak.app.geo.RailTrackNetwork
@@ -32,6 +36,7 @@ import sk.cmeliak.app.system.CmeliakBackupManager
 import sk.cmeliak.app.system.CmeliakTicketWidget
 import sk.cmeliak.app.tickets.CompactRoutePreview
 import sk.cmeliak.app.tickets.ExtractedRailCardImport
+import sk.cmeliak.app.tickets.HistoricTrainJsonParser
 import sk.cmeliak.app.tickets.ImportedRailCardBatch
 import sk.cmeliak.app.tickets.MergeSuggestion
 import sk.cmeliak.app.tickets.PendingTicketImport
@@ -141,9 +146,9 @@ internal fun resolveWidgetFavoriteRoute(
     originName: String = "",
     destName: String = ""
 ): Pair<Stop, Stop>? {
-    val o = originId.takeIf { it.isNotBlank() }?.let { graph.stopIdToIndex[it] }?.let { graph.stops.getOrNull(it) }
+    val o = originId.takeIf { it.isNotBlank() }?.let { graph.findStopByIdFlexible(it) }
         ?: originName.takeIf { it.isNotBlank() }?.let { graph.findBestStop(it) }
-    val d = destId.takeIf { it.isNotBlank() }?.let { graph.stopIdToIndex[it] }?.let { graph.stops.getOrNull(it) }
+    val d = destId.takeIf { it.isNotBlank() }?.let { graph.findStopByIdFlexible(it) }
         ?: destName.takeIf { it.isNotBlank() }?.let { graph.findBestStop(it) }
     return if (o != null && d != null && o.index != d.index) o to d else null
 }
@@ -156,7 +161,7 @@ internal fun resolveWidgetDepartureRoute(
     currentOrigin: Stop?,
     currentDestination: Stop?
 ): Pair<Stop, Stop?>? {
-    val origin = stationId.takeIf { it.isNotBlank() }?.let { graph.stopIdToIndex[it] }?.let { graph.stops.getOrNull(it) }
+    val origin = stationId.takeIf { it.isNotBlank() }?.let { graph.findStopByIdFlexible(it) }
         ?: stationName.takeIf { it.isNotBlank() }?.let { graph.findBestStop(it) }
         ?: return null
     val dest = favoriteRoutes.firstOrNull { it.first.index == origin.index }?.second
@@ -202,6 +207,13 @@ data class MainUiState(
     val czechRailEnabled: Boolean = false,
     val isUpdatingCzechGtfs: Boolean = false,
     val czechFeedInfoText: String = "",
+    val historicRailEnabled: Boolean = false,
+    val hasDownloadedHistoricRail: Boolean = false,
+    val isUpdatingHistoricGtfs: Boolean = false,
+    val historicFeedInfoText: String = "",
+    val historicGtfsUpdateAvailable: Boolean = false,
+    val historicCarrierScope: HistoricCarrierScope = HistoricCarrierScope.BOTH,
+    val historicEvents: List<HistoricCatalogEvent> = emptyList(),
     val gtfsAutoCheckPolicy: GtfsAutoCheckPolicy = GtfsAutoCheckPolicy.DEFAULT,
     val skGtfsUpdateAvailable: Boolean = false,
     val czGtfsUpdateAvailable: Boolean = false,
@@ -259,10 +271,36 @@ data class MainUiState(
     val disruptions: List<TrainDisruption> = emptyList(),
     val activeAlarms: List<ScheduledTripAlarm> = emptyList(),
     val personalStatsEnabled: Boolean = false,
-    val personalStatsEvents: List<PersonalStatEvent> = emptyList()
+    val personalStatsEvents: List<PersonalStatEvent> = emptyList(),
+    val hasDownloadedSlovakRail: Boolean = false,
+    val slovakCachedSizeBytes: Long = 0L,
+    val hasDownloadedCzechRail: Boolean = false,
+    val czechCachedSizeBytes: Long = 0L,
+    val historicCachedSizeBytes: Long = 0L
 ) {
     val mapFocusMode: MapFocusMode
-        get() = MapFocusMode.fromEnabledFeeds(slovakRailEnabled, czechRailEnabled)
+        get() = MapFocusMode.fromEnabledFeeds(
+            slovakEnabled = slovakRailEnabled,
+            czechEnabled = czechRailEnabled,
+            historicEnabled = historicRailEnabled,
+            historicScope = historicCarrierScope
+        )
+
+    val isCzechOnlyMode: Boolean
+        get() = !slovakRailEnabled && czechRailEnabled
+
+    val isHistoricOnlyMode: Boolean
+        get() = !slovakRailEnabled && !czechRailEnabled && historicRailEnabled
+
+    val canToggleHistoricFilter: Boolean
+        get() = historicRailEnabled && hasDownloadedHistoricRail && !isHistoricOnlyMode
+
+    val effectiveHistoricOnlySearch: Boolean
+        get() = isHistoricOnlyMode ||
+            (historicRailEnabled && hasDownloadedHistoricRail && searchFilters.historicFilterMode == HistoricFilterMode.ONLY)
+
+    val effectiveShowWebShopTab: Boolean
+        get() = showWebShopTab && slovakRailEnabled
 }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -284,6 +322,66 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var rawQuickRoutes: List<Pair<Stop, Stop>> = emptyList()
     private var lastKnownCoords: Pair<Double, Double>? = null
     private var hasSyncedTicketsOnce = false
+    private val ticketRefreshMutex = Mutex()
+    private var searchJob: Job? = null
+
+    @Volatile
+    private var searchGeneration: Long = 0L
+
+    private data class GtfsFeedSnapshot(
+        val slovakEnabled: Boolean,
+        val hasDownloadedSlovak: Boolean,
+        val slovakCachedSizeBytes: Long,
+        val czechEnabled: Boolean,
+        val hasDownloadedCzech: Boolean,
+        val czechCachedSizeBytes: Long,
+        val historicEnabled: Boolean,
+        val hasDownloadedHistoric: Boolean,
+        val historicCachedSizeBytes: Long,
+        val historicCarrierScope: HistoricCarrierScope
+    )
+
+    private data class ToggleReloadBundle(
+        val favs: List<Pair<Stop, Stop>>,
+        val recent: List<Stop>,
+        val snap: GtfsFeedSnapshot,
+        val disruptionSettings: DisruptionSettings
+    )
+
+    private fun readGtfsFeedSnapshot(): GtfsFeedSnapshot = GtfsFeedSnapshot(
+        slovakEnabled = gtfsRepo.isSlovakRailEnabled(),
+        hasDownloadedSlovak = gtfsRepo.hasDownloadedSlovakRail(),
+        slovakCachedSizeBytes = gtfsRepo.slovakCachedSizeBytes(),
+        czechEnabled = gtfsRepo.isCzechRailEnabled(),
+        hasDownloadedCzech = gtfsRepo.hasDownloadedCzechRail(),
+        czechCachedSizeBytes = gtfsRepo.czechCachedSizeBytes(),
+        historicEnabled = gtfsRepo.isHistoricRailEnabled(),
+        hasDownloadedHistoric = gtfsRepo.hasDownloadedHistoricRail(),
+        historicCachedSizeBytes = gtfsRepo.historicCachedSizeBytes(),
+        historicCarrierScope = gtfsRepo.getHistoricCarrierScope()
+    )
+
+    private data class StartupPrefsSnapshot(
+        val autoPin: Boolean,
+        val smartDelay: Boolean,
+        val smartDelayAllowPowerSave: Boolean,
+        val smartDelayExactAlarms: Boolean,
+        val smartDelayExactPowerSave: Boolean,
+        val minConf: Int,
+        val minDelayMin: Int,
+        val discount: ZsskDiscountProfile,
+        val lockPublic: Boolean,
+        val showCarrierLink: Boolean,
+        val nowBarAccent: NowBarAccentMode,
+        val nowBarSwatch: Int,
+        val showHeaderZssk: Boolean,
+        val showWebShop: Boolean,
+        val showPerLegAlarm: Boolean,
+        val showStationNav: Boolean,
+        val showAlightingConn: Boolean,
+        val autoCheckPolicy: GtfsAutoCheckPolicy,
+        val personalStatsOn: Boolean
+    )
 
     @Volatile
     private var timetableSet: GtfsTimetableSet? = null
@@ -305,18 +403,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val _uiState = MutableStateFlow(
-        MainUiState(
-            slovakRailEnabled = gtfsRepo.isSlovakRailEnabled(),
-            czechRailEnabled = gtfsRepo.isCzechRailEnabled(),
-            gtfsAutoCheckPolicy = gtfsRepo.getAutoCheckPolicy(),
-            showHeaderZsskButton = AppUiStyle.isShowHeaderZsskButton(app),
-            showWebShopTab = AppUiStyle.isShowWebShopTab(app),
-            showPerLegAlarmButtons = AppUiStyle.isShowPerLegAlarmButtons(app),
-            showStationNavigationButtons = AppUiStyle.isShowStationNavigationButtons(app),
-            showAlightingConnections = AppUiStyle.isShowAlightingConnections(app)
-        )
-    )
+    private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -324,9 +411,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val twoStageCz = gtfsRepo.isCzechRailEnabled() && gtfsRepo.hasDownloadedCzechRail()
+            val initSnap = withContext(Dispatchers.IO) { readGtfsFeedSnapshot() }
+            val initSkEnabled = initSnap.slovakEnabled
+            val initCzEnabled = initSnap.czechEnabled
+            val initHasCz = initSnap.hasDownloadedCzech
+            val twoStageCz = initSkEnabled && initCzEnabled && initHasCz
             val skGtfsDeferred = if (twoStageCz) async(Dispatchers.IO) { gtfsRepo.ensureLoadedSkOnly() } else null
             val fullGtfsDeferred = if (!twoStageCz) async(Dispatchers.IO) { gtfsRepo.ensureLoadedSet() } else null
+            val startupPrefsDeferred = async(Dispatchers.IO) {
+                StartupPrefsSnapshot(
+                    autoPin = AutoNowBarScheduler.isEnabled(app),
+                    smartDelay = SmartDelayPrefs.isEnabled(app),
+                    smartDelayAllowPowerSave = SmartDelayPrefs.isAllowInPowerSave(app),
+                    smartDelayExactAlarms = SmartDelayPrefs.isExactAlarmsEnabled(app),
+                    smartDelayExactPowerSave = SmartDelayPrefs.isExactAlarmsInPowerSave(app),
+                    minConf = SmartDelayPrefs.getMinConfidencePercent(app),
+                    minDelayMin = SmartDelayPrefs.getMinDelayMinutes(app),
+                    discount = ZsskDiscountProfile.load(app),
+                    lockPublic = LiveNotificationPrefs.isLockscreenPublic(app),
+                    showCarrierLink = LiveNotificationPrefs.isShowCarrierLink(app),
+                    nowBarAccent = LiveNotificationPrefs.getAccentMode(app),
+                    nowBarSwatch = LiveNotificationPrefs.getCmeliakSwatchIndex(app),
+                    showHeaderZssk = AppUiStyle.isShowHeaderZsskButton(app),
+                    showWebShop = AppUiStyle.isShowWebShopTab(app),
+                    showPerLegAlarm = AppUiStyle.isShowPerLegAlarmButtons(app),
+                    showStationNav = AppUiStyle.isShowStationNavigationButtons(app),
+                    showAlightingConn = AppUiStyle.isShowAlightingConnections(app),
+                    autoCheckPolicy = gtfsRepo.getAutoCheckPolicy(),
+                    personalStatsOn = PersonalStatsStore.isEnabled(app)
+                )
+            }
             val accountDeferred = async(Dispatchers.IO) { credentialStore.loadStatus() }
             val ticketPrefsDeferred = async(Dispatchers.IO) { zsskTicketPrefsStore.load() }
             val disruptionSettingsDeferred = async(Dispatchers.IO) { disruptionRepo.loadSettings() }
@@ -347,52 +461,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val accountStatus = accountDeferred.await()
             val loadedTicketPrefs = ticketPrefsDeferred.await()
             val loadedDisruptionSettings = disruptionSettingsDeferred.await()
+            val startupPrefs = startupPrefsDeferred.await()
             alarmsJob.join()
-            val autoPin = AutoNowBarScheduler.isEnabled(app)
-            val smartDelay = SmartDelayPrefs.isEnabled(app)
-            val smartDelayAllowPowerSave = SmartDelayPrefs.isAllowInPowerSave(app)
-            val smartDelayExactAlarms = SmartDelayPrefs.isExactAlarmsEnabled(app)
-            val smartDelayExactPowerSave = SmartDelayPrefs.isExactAlarmsInPowerSave(app)
-            val minConf = SmartDelayPrefs.getMinConfidencePercent(app)
-            val minDelayMin = SmartDelayPrefs.getMinDelayMinutes(app)
-            val discount = ZsskDiscountProfile.load(app)
-            val lockPublic = LiveNotificationPrefs.isLockscreenPublic(app)
-            val showCarrierLink = LiveNotificationPrefs.isShowCarrierLink(app)
-            val nowBarAccent = LiveNotificationPrefs.getAccentMode(app)
-            val nowBarSwatch = LiveNotificationPrefs.getCmeliakSwatchIndex(app)
-            val showHeaderZssk = AppUiStyle.isShowHeaderZsskButton(app)
-            val showWebShop = AppUiStyle.isShowWebShopTab(app)
-            val showPerLegAlarm = AppUiStyle.isShowPerLegAlarmButtons(app)
-            val showStationNav = AppUiStyle.isShowStationNavigationButtons(app)
-            val showAlightingConn = AppUiStyle.isShowAlightingConnections(app)
-            val autoCheckPolicy = gtfsRepo.getAutoCheckPolicy()
-            val personalStatsOn = PersonalStatsStore.isEnabled(app)
             val personalEvents = personalEventsDeferred.await()
             _uiState.update {
                 it.copy(
                     isStartupUiReady = true,
+                    slovakRailEnabled = initSnap.slovakEnabled,
+                    hasDownloadedSlovakRail = initSnap.hasDownloadedSlovak,
+                    slovakCachedSizeBytes = initSnap.slovakCachedSizeBytes,
+                    czechRailEnabled = initSnap.czechEnabled,
+                    hasDownloadedCzechRail = initSnap.hasDownloadedCzech,
+                    czechCachedSizeBytes = initSnap.czechCachedSizeBytes,
+                    historicRailEnabled = initSnap.historicEnabled,
+                    hasDownloadedHistoricRail = initSnap.hasDownloadedHistoric,
+                    historicCachedSizeBytes = initSnap.historicCachedSizeBytes,
+                    historicCarrierScope = initSnap.historicCarrierScope,
                     zsskAccountStatus = accountStatus,
                     zsskTicketPrefs = loadedTicketPrefs,
                     disruptionSettings = loadedDisruptionSettings,
-                    autoPinNowBar = autoPin,
-                    smartDelayGpsEnabled = smartDelay,
-                    smartDelayAllowInPowerSave = smartDelayAllowPowerSave,
-                    smartDelayExactAlarmsEnabled = smartDelayExactAlarms,
-                    smartDelayExactInPowerSave = smartDelayExactPowerSave,
-                    smartDelayMinConfidencePercent = minConf,
-                    smartDelayMinDelayMinutes = minDelayMin,
-                    discountProfile = discount,
-                    lockscreenPublicNowBar = lockPublic,
-                    showCarrierLinkInNowBar = showCarrierLink,
-                    nowBarAccentMode = nowBarAccent,
-                    nowBarCmeliakSwatchIndex = nowBarSwatch,
-                    showHeaderZsskButton = showHeaderZssk,
-                    showWebShopTab = showWebShop,
-                    showPerLegAlarmButtons = showPerLegAlarm,
-                    showStationNavigationButtons = showStationNav,
-                    showAlightingConnections = showAlightingConn,
-                    gtfsAutoCheckPolicy = autoCheckPolicy,
-                    personalStatsEnabled = personalStatsOn,
+                    autoPinNowBar = startupPrefs.autoPin,
+                    smartDelayGpsEnabled = startupPrefs.smartDelay,
+                    smartDelayAllowInPowerSave = startupPrefs.smartDelayAllowPowerSave,
+                    smartDelayExactAlarmsEnabled = startupPrefs.smartDelayExactAlarms,
+                    smartDelayExactInPowerSave = startupPrefs.smartDelayExactPowerSave,
+                    smartDelayMinConfidencePercent = startupPrefs.minConf,
+                    smartDelayMinDelayMinutes = startupPrefs.minDelayMin,
+                    discountProfile = startupPrefs.discount,
+                    lockscreenPublicNowBar = startupPrefs.lockPublic,
+                    showCarrierLinkInNowBar = startupPrefs.showCarrierLink,
+                    nowBarAccentMode = startupPrefs.nowBarAccent,
+                    nowBarCmeliakSwatchIndex = startupPrefs.nowBarSwatch,
+                    showHeaderZsskButton = startupPrefs.showHeaderZssk,
+                    showWebShopTab = startupPrefs.showWebShop,
+                    showPerLegAlarmButtons = startupPrefs.showPerLegAlarm,
+                    showStationNavigationButtons = startupPrefs.showStationNav,
+                    showAlightingConnections = startupPrefs.showAlightingConn,
+                    gtfsAutoCheckPolicy = startupPrefs.autoCheckPolicy,
+                    personalStatsEnabled = startupPrefs.personalStatsOn,
                     personalStatsEvents = personalEvents
                 )
             }
@@ -448,14 +554,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             viewModelScope.launch(Dispatchers.IO) {
-                if (RailTrackNetwork.load(app) != null) {
+                val initMode = MapFocusMode.fromEnabledFeeds(initSkEnabled, initCzEnabled)
+                if (RailTrackNetwork.load(app, initMode.includeSlovakia, initMode.includeCzechia) != null) {
                     _uiState.update { it.copy(railNetworkReady = true) }
                 }
             }
             refreshDisruptions(force = false)
 
             val loadedCommuter = commuterDeferred.await()
-            lastKnownCoords = readLastKnownCoordsSilent(app)
+            lastKnownCoords = withContext(Dispatchers.IO) { readLastKnownCoordsSilent(app) }
 
             if (twoStageCz) {
                 val skSet = skGtfsDeferred!!.await()
@@ -466,8 +573,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _uiState.update {
                     it.copy(
                         isLoadingGtfs = false,
-                        feedInfoText = skSet.formatFeedInfoText(app, updatedJustNow = false),
+                        slovakRailEnabled = true,
+                        feedInfoText = skSet.formatFeedInfoText(app, updatedJustNow = false, slovakEnabled = true),
                         czechRailEnabled = true,
+                        hasDownloadedCzechRail = true,
                         czechFeedInfoText = app.getString(R.string.vm_cz_loading),
                         origin = null,
                         destination = null,
@@ -488,14 +597,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             rawQuickRoutes = savedFavs
             val savedRecentStops = withContext(Dispatchers.IO) { stationHistoryStore.load(g) }
 
-            val czEnabled = gtfsRepo.isCzechRailEnabled()
+            val feedSnap = withContext(Dispatchers.IO) { readGtfsFeedSnapshot() }
+            val skEnabled = feedSnap.slovakEnabled
+            val czEnabled = feedSnap.czechEnabled
+            val hasCz = feedSnap.hasDownloadedCzech
+            val histEnabled = feedSnap.historicEnabled
+            val hasHist = feedSnap.hasDownloadedHistoric
+            val histScope = feedSnap.historicCarrierScope
             // Leave origin and destination empty by default on startup
             _uiState.update {
                 it.copy(
                     isLoadingGtfs = false,
-                    feedInfoText = loadedSet.formatFeedInfoText(app, updatedJustNow = false),
+                    slovakRailEnabled = skEnabled,
+                    hasDownloadedSlovakRail = feedSnap.hasDownloadedSlovak,
+                    slovakCachedSizeBytes = feedSnap.slovakCachedSizeBytes,
+                    feedInfoText = loadedSet.formatFeedInfoText(app, updatedJustNow = false, slovakEnabled = skEnabled),
                     czechRailEnabled = czEnabled,
+                    hasDownloadedCzechRail = hasCz,
+                    czechCachedSizeBytes = feedSnap.czechCachedSizeBytes,
                     czechFeedInfoText = loadedSet.formatCzechFeedInfoText(app, czEnabled),
+                    historicRailEnabled = histEnabled,
+                    hasDownloadedHistoricRail = hasHist,
+                    historicCachedSizeBytes = feedSnap.historicCachedSizeBytes,
+                    historicCarrierScope = histScope,
+                    historicFeedInfoText = loadedSet.formatHistoricFeedInfoText(app, histEnabled, histScope),
+                    historicEvents = loadedSet.historicEvents,
                     origin = it.origin.takeIf { o -> twoStageCz && o != null },
                     destination = it.destination.takeIf { d -> twoStageCz && d != null },
                     quickRoutes = displayedQuickRoutes(),
@@ -503,10 +629,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     commuterTrains = loadedCommuter
                 )
             }
-            if (twoStageCz) {
+            if (twoStageCz || (!skEnabled && !czEnabled && histEnabled)) {
                 runSearch()
             }
-            AppShortcutsManager.refresh(getApplication(), _uiState.value.tickets, displayedQuickRoutes())
+            val shortcutTickets = _uiState.value.tickets
+            val shortcutRoutes = displayedQuickRoutes()
+            launch(Dispatchers.IO) {
+                AppShortcutsManager.refresh(app, shortcutTickets, shortcutRoutes)
+            }
             // Re-resolve trip groups now that GTFS is loaded so exact arrival->departure layovers are computed
             refreshTicketsAndGroups()
             refreshDisruptions(force = false)
@@ -525,7 +655,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun refreshTicketsAndGroups() {
+    private suspend fun refreshTicketsAndGroups() = ticketRefreshMutex.withLock {
+        val app = getApplication<Application>()
         val currentSet = timetableSet
         if (currentSet != null) {
             ticketRepo.freezeTicketsWithTimetableSet(currentSet)
@@ -534,11 +665,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val loadedCards = railCardRepo.listCards()
         val pending = ticketRepo.listPendingImports()
         val rawGroups = ticketRepo.listTripGroups()
-        val personalStatsOn = PersonalStatsStore.isEnabled(getApplication())
-        val personalEvents = withContext(Dispatchers.IO) { PersonalStatsStore.loadEvents(getApplication()) }
-        val app = getApplication<Application>()
+        val (personalStatsOn, personalEvents) = withContext(Dispatchers.IO) {
+            PersonalStatsStore.isEnabled(app) to PersonalStatsStore.loadEvents(app)
+        }
         val byId = loadedTickets.associateBy { it.id }
-        val (resolved, standaloneOverrides) = withContext(Dispatchers.Default) {
+        val (resolved, standaloneOverrides, suggestion) = withContext(Dispatchers.Default) {
             val resolvedGroups = rawGroups.mapNotNull { grp ->
                 val resolvedTickets = grp.ticketIds.mapNotNull { byId[it] }
                     .sortedBy { it.departureEpochMillis }
@@ -575,11 +706,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
-            resolvedGroups to singleOverrides
+            val standalone = loadedTickets.filterNot { it.id in grpIds }
+            val mergeSuggestion = detectMergeSuggestion(standalone)
+            Triple(resolvedGroups, singleOverrides, mergeSuggestion)
         }
-        val groupedIds = resolved.flatMap { it.tickets.map { t -> t.id } }.toSet()
-        val standalone = loadedTickets.filterNot { it.id in groupedIds }
-        val suggestion = detectMergeSuggestion(standalone)
 
         val prev = _uiState.value
         val changed = !hasSyncedTicketsOnce ||
@@ -606,9 +736,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     personalStatsEvents = personalEvents
                 )
             }
-            AutoNowBarScheduler.scheduleNext(getApplication(), loadedTickets, resolved)
-            CmeliakTicketWidget.refreshAll(getApplication())
-            AppShortcutsManager.refresh(getApplication(), loadedTickets, displayedQuickRoutes())
+            val quickRoutesSnapshot = displayedQuickRoutes()
+            viewModelScope.launch(Dispatchers.IO) {
+                AutoNowBarScheduler.scheduleNext(app, loadedTickets, resolved)
+                AppShortcutsManager.refresh(app, loadedTickets, quickRoutesSnapshot)
+            }
+            CmeliakTicketWidget.refreshAll(app)
         }
     }
 
@@ -749,6 +882,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         runSearch()
     }
 
+    fun clearOrigin() {
+        _uiState.update {
+            it.copy(
+                origin = null,
+                lastSearchResult = if (it.effectiveHistoricOnlySearch) it.lastSearchResult else null
+            )
+        }
+        if (_uiState.value.effectiveHistoricOnlySearch) {
+            runSearch()
+        }
+    }
+
     fun selectViaStop(stop: Stop?) {
         _uiState.update { it.copy(viaStop = stop) }
         if (stop != null) recordRecentStop(stop)
@@ -759,6 +904,69 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { it.copy(destination = stop) }
         recordRecentStop(stop)
         runSearch()
+    }
+
+    fun clearDestination() {
+        _uiState.update {
+            it.copy(
+                destination = null,
+                lastSearchResult = if (it.effectiveHistoricOnlySearch) it.lastSearchResult else null
+            )
+        }
+        if (_uiState.value.effectiveHistoricOnlySearch) {
+            runSearch()
+        }
+    }
+
+    fun jumpToNearestHistoricDate(date: LocalDate, depSec: Int) {
+        _uiState.update {
+            it.copy(
+                selectedDate = date,
+                departureSec = depSec.coerceIn(0, 86_340)
+            )
+        }
+        runSearch()
+    }
+
+    fun saveHistoricJourneyRecord(journey: Journey) {
+        val app = getApplication<Application>()
+        val eventsSnapshot = _uiState.value.historicEvents
+        val discountSnapshot = _uiState.value.discountProfile
+        viewModelScope.launch {
+            val ticket = withContext(Dispatchers.Default) {
+                val matchedFare = HistoricFareResolver
+                    .findMatchingEvent(journey, eventsSnapshot.associateBy { it.id })
+                    ?.fare
+                    ?.takeIf { it.hasDisplayableInfo }
+                val resolved = matchedFare?.let { HistoricFareResolver.resolve(it, discountSnapshot) }
+                val priceStr = when {
+                    resolved == null -> ""
+                    resolved.isFree -> app.getString(R.string.historic_fare_free)
+                    resolved.oneWayPrice != null -> HistoricFareResolver.formatAmount(resolved.oneWayPrice, resolved.currency)
+                    resolved.roundTripPrice != null -> app.getString(
+                        R.string.historic_fare_return_suffix,
+                        HistoricFareResolver.formatAmount(resolved.roundTripPrice, resolved.currency)
+                    )
+                    else -> ""
+                }
+                val tariffLabel = resolved?.matchedTier?.let {
+                    HistoricFareResolver.tierDisplayLabel(app, it)
+                }.orEmpty()
+                HistoricTrainJsonParser.fromHistoricJourney(
+                    journey = journey,
+                    priceDisplay = priceStr,
+                    tariff = tariffLabel
+                )
+            }
+            val added = ticketRepo.saveHistoricJourneyRecord(ticket)
+            refreshTicketsAndGroups()
+            _snackbarEvents.tryEmit(
+                app.getString(
+                    if (added) R.string.vm_historic_record_saved else R.string.vm_historic_record_updated,
+                    ticket.trainsSummary
+                )
+            )
+        }
     }
 
     private fun recordRecentStop(stop: Stop) {
@@ -1121,37 +1329,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        val notificationPosted = ActiveTripService.isNotificationCurrentlyPosted(app)
-        if (notificationPosted || ActiveTripService.isRunning) {
-            val savedSpec = ActiveTripStateStore.load(app)
-            if (savedSpec != null) {
-                val restoredSnap = ActiveTripService.buildSnapshot(savedSpec, nowMs, app)
-                _uiState.update {
-                    it.copy(
-                        pinnedTripLabel = restoredSnap.label,
-                        nowBarDelayMinutes = restoredSnap.delayMinutes,
-                        nowBarDelayTrainLabel = restoredSnap.delayTrainLabel,
-                        canAdjustNowBarDelay = restoredSnap.canAdjustDelay,
-                        activeTripSnapshot = restoredSnap
-                    )
-                }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        pinnedTripLabel = it.pinnedTripLabel ?: app.getString(R.string.vm_nowbar_active_fallback),
-                        canAdjustNowBarDelay = false
-                    )
-                }
-            }
-        } else {
-            val savedSpec = ActiveTripStateStore.load(app)
-            if (savedSpec != null && ActiveTripService.isPersistedTripRestorable(savedSpec, nowMs)) {
-                val restored = ActiveTripService.restoreIfPersisted(
-                    context = app,
-                    fromBackgroundBroadcast = false,
-                    nowMs = nowMs
-                )
-                if (restored) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val notificationPosted = ActiveTripService.isNotificationCurrentlyPosted(app)
+            if (notificationPosted || ActiveTripService.isRunning) {
+                val savedSpec = ActiveTripStateStore.load(app)
+                if (savedSpec != null) {
                     val restoredSnap = ActiveTripService.buildSnapshot(savedSpec, nowMs, app)
                     _uiState.update {
                         it.copy(
@@ -1163,11 +1345,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 } else {
-                    clearPinnedTripUiState()
+                    _uiState.update {
+                        it.copy(
+                            pinnedTripLabel = it.pinnedTripLabel ?: app.getString(R.string.vm_nowbar_active_fallback),
+                            canAdjustNowBarDelay = false
+                        )
+                    }
                 }
             } else {
-                ActiveTripStateStore.clear(app)
-                clearPinnedTripUiState()
+                val savedSpec = ActiveTripStateStore.load(app)
+                if (savedSpec != null && ActiveTripService.isPersistedTripRestorable(savedSpec, nowMs)) {
+                    val restored = ActiveTripService.restoreIfPersisted(
+                        context = app,
+                        fromBackgroundBroadcast = false,
+                        nowMs = nowMs
+                    )
+                    if (restored) {
+                        val restoredSnap = ActiveTripService.buildSnapshot(savedSpec, nowMs, app)
+                        _uiState.update {
+                            it.copy(
+                                pinnedTripLabel = restoredSnap.label,
+                                nowBarDelayMinutes = restoredSnap.delayMinutes,
+                                nowBarDelayTrainLabel = restoredSnap.delayTrainLabel,
+                                canAdjustNowBarDelay = restoredSnap.canAdjustDelay,
+                                activeTripSnapshot = restoredSnap
+                            )
+                        }
+                    } else {
+                        clearPinnedTripUiState()
+                    }
+                } else {
+                    ActiveTripStateStore.clear(app)
+                    clearPinnedTripUiState()
+                }
             }
         }
     }
@@ -1626,6 +1836,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         showPerLegAlarmButtons = AppUiStyle.isShowPerLegAlarmButtons(app),
                         showStationNavigationButtons = AppUiStyle.isShowStationNavigationButtons(app),
                         showAlightingConnections = AppUiStyle.isShowAlightingConnections(app),
+                        slovakRailEnabled = gtfsRepo.isSlovakRailEnabled(),
+                        hasDownloadedCzechRail = gtfsRepo.hasDownloadedCzechRail(),
                         gtfsAutoCheckPolicy = gtfsRepo.getAutoCheckPolicy(),
                         personalStatsEnabled = restoredPersonalOn,
                         personalStatsEvents = restoredPersonalEvents
@@ -1780,13 +1992,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ticketRepo.freezeTicketsWithTimetableSet(res.timetableSet)
                 val activeGraph = res.timetableSet.forDate(LocalDate.now()).graph
                 val savedFavs = withContext(Dispatchers.IO) { favoritesStore.load(activeGraph) }
+                val feedSnap = withContext(Dispatchers.IO) { readGtfsFeedSnapshot() }
                 rawQuickRoutes = savedFavs
                 _uiState.update {
                     it.copy(
                         isUpdatingGtfs = false,
+                        slovakRailEnabled = true,
+                        hasDownloadedSlovakRail = feedSnap.hasDownloadedSlovak,
+                        slovakCachedSizeBytes = feedSnap.slovakCachedSizeBytes,
                         skGtfsUpdateAvailable = false,
-                        feedInfoText = res.timetableSet.formatFeedInfoText(app, updatedJustNow = true),
-                        czechFeedInfoText = res.timetableSet.formatCzechFeedInfoText(app, gtfsRepo.isCzechRailEnabled()),
+                        feedInfoText = res.timetableSet.formatFeedInfoText(app, updatedJustNow = true, slovakEnabled = true),
+                        czechFeedInfoText = res.timetableSet.formatCzechFeedInfoText(app, feedSnap.czechEnabled),
                         quickRoutes = displayedQuickRoutes()
                     )
                 }
@@ -1810,37 +2026,64 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setCzechRailEnabled(enabled: Boolean) {
-        if (_uiState.value.isUpdatingCzechGtfs) return
+    fun setSlovakRailEnabled(enabled: Boolean) {
+        if (_uiState.value.isUpdatingGtfs || _uiState.value.isUpdatingCzechGtfs) return
         val app = getApplication<Application>()
-        if (enabled) {
-            viewModelScope.launch {
-                _uiState.update {
-                    it.copy(
-                        czechRailEnabled = true,
-                        isUpdatingCzechGtfs = true,
-                        czechFeedInfoText = app.getString(R.string.vm_cz_downloading)
+        viewModelScope.launch {
+            val result = gtfsRepo.setSlovakRailEnabled(enabled)
+            result.onSuccess { nextSet ->
+                timetableSet = nextSet
+                val activeGraph = nextSet.forDate(LocalDate.now()).graph
+                val reload = withContext(Dispatchers.IO) {
+                    ToggleReloadBundle(
+                        favs = favoritesStore.load(activeGraph),
+                        recent = stationHistoryStore.load(activeGraph),
+                        snap = readGtfsFeedSnapshot(),
+                        disruptionSettings = disruptionRepo.loadSettings()
                     )
                 }
-                applyCzechRailUpdateResult(gtfsRepo.updateCzechRail(origin = GtfsUpdateOrigin.MANUAL))
-            }
-        } else {
-            viewModelScope.launch {
-                val pureSkSet = gtfsRepo.disableAndClearCzechRail()
-                timetableSet = pureSkSet
-                val activeGraph = pureSkSet.forDate(LocalDate.now()).graph
-                val savedFavs = withContext(Dispatchers.IO) { favoritesStore.load(activeGraph) }
+                val savedFavs = reload.favs
+                val savedRecentStops = reload.recent
+                val feedSnap = reload.snap
+                val currentDisruptionSettings = reload.disruptionSettings
                 rawQuickRoutes = savedFavs
-                val savedRecentStops = withContext(Dispatchers.IO) { stationHistoryStore.load(activeGraph) }
+                val skEnabled = feedSnap.slovakEnabled
+                val czEnabled = feedSnap.czechEnabled
+                val hasCz = feedSnap.hasDownloadedCzech
+                val histEnabled = feedSnap.historicEnabled
+                val histScope = feedSnap.historicCarrierScope
+                val nextMode = MapFocusMode.fromEnabledFeeds(
+                    slovakEnabled = skEnabled,
+                    czechEnabled = czEnabled,
+                    historicEnabled = histEnabled,
+                    historicScope = histScope
+                )
+                launch(Dispatchers.IO) {
+                    RailTrackNetwork.load(app, nextMode.includeSlovakia, nextMode.includeCzechia)
+                }
+                val nextDisruptionSettings = when {
+                    !skEnabled && czEnabled -> currentDisruptionSettings.copy(includeSlovakia = false, includeCzechia = true)
+                    skEnabled && currentDisruptionSettings.czechiaOnly -> currentDisruptionSettings.copy(includeSlovakia = true, includeCzechia = false)
+                    else -> currentDisruptionSettings
+                }
+                if (nextDisruptionSettings != currentDisruptionSettings) {
+                    withContext(Dispatchers.IO) { disruptionRepo.saveSettings(nextDisruptionSettings) }
+                }
                 _uiState.update { st ->
                     val nextOrigin = st.origin?.takeIf { activeGraph.resolveStopIndex(it) != null }
                     val nextDest = st.destination?.takeIf { activeGraph.resolveStopIndex(it) != null }
                     val nextVia = st.viaStop?.takeIf { activeGraph.resolveStopIndex(it) != null }
                     st.copy(
-                        czechRailEnabled = false,
-                        isUpdatingCzechGtfs = false,
-                        feedInfoText = pureSkSet.formatFeedInfoText(app, updatedJustNow = false),
-                        czechFeedInfoText = pureSkSet.formatCzechFeedInfoText(app, false),
+                        slovakRailEnabled = skEnabled,
+                        hasDownloadedSlovakRail = feedSnap.hasDownloadedSlovak,
+                        slovakCachedSizeBytes = feedSnap.slovakCachedSizeBytes,
+                        czechRailEnabled = czEnabled,
+                        hasDownloadedCzechRail = hasCz,
+                        czechCachedSizeBytes = feedSnap.czechCachedSizeBytes,
+                        skGtfsUpdateAvailable = if (skEnabled) st.skGtfsUpdateAvailable else false,
+                        feedInfoText = nextSet.formatFeedInfoText(app, updatedJustNow = false, slovakEnabled = skEnabled),
+                        czechFeedInfoText = nextSet.formatCzechFeedInfoText(app, czEnabled),
+                        disruptionSettings = nextDisruptionSettings,
                         origin = nextOrigin,
                         destination = nextDest,
                         viaStop = nextVia,
@@ -1851,9 +2094,151 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 refreshTicketsAndGroups()
+                refreshDisruptions(force = true)
                 CmeliakTicketWidget.refreshAll(app)
                 runSearch()
-                _snackbarEvents.tryEmit(app.getString(R.string.vm_cz_disabled))
+                _snackbarEvents.tryEmit(app.getString(if (skEnabled) R.string.vm_sk_enabled else R.string.vm_sk_disabled))
+                if (skEnabled) {
+                    checkFeedFreshnessAfterReenable(TimetableFeedKind.SLOVAK)
+                }
+            }.onFailure { err ->
+                _snackbarEvents.tryEmit(err.message ?: app.getString(R.string.gtfs_error_need_cz_before_disable_sk))
+            }
+        }
+    }
+
+    fun setCzechRailEnabled(enabled: Boolean) {
+        if (_uiState.value.isUpdatingCzechGtfs) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            if (enabled) {
+                val hasCachedCz = withContext(Dispatchers.IO) { gtfsRepo.hasDownloadedCzechRail() }
+                if (hasCachedCz) {
+                    val result = gtfsRepo.setCzechRailEnabled(true)
+                    result.onSuccess { nextSet ->
+                        timetableSet = nextSet
+                        val activeGraph = nextSet.forDate(LocalDate.now()).graph
+                        val (savedFavs, savedRecentStops, feedSnap) = withContext(Dispatchers.IO) {
+                            Triple(
+                                favoritesStore.load(activeGraph),
+                                stationHistoryStore.load(activeGraph),
+                                readGtfsFeedSnapshot()
+                            )
+                        }
+                        rawQuickRoutes = savedFavs
+                        val skEnabled = feedSnap.slovakEnabled
+                        val histEnabled = feedSnap.historicEnabled
+                        val histScope = feedSnap.historicCarrierScope
+                        val nextMode = MapFocusMode.fromEnabledFeeds(
+                            slovakEnabled = skEnabled,
+                            czechEnabled = true,
+                            historicEnabled = histEnabled,
+                            historicScope = histScope
+                        )
+                        launch(Dispatchers.IO) {
+                            RailTrackNetwork.load(app, nextMode.includeSlovakia, nextMode.includeCzechia)
+                        }
+                        _uiState.update { st ->
+                            st.copy(
+                                slovakRailEnabled = skEnabled,
+                                czechRailEnabled = true,
+                                hasDownloadedCzechRail = feedSnap.hasDownloadedCzech,
+                                czechCachedSizeBytes = feedSnap.czechCachedSizeBytes,
+                                feedInfoText = nextSet.formatFeedInfoText(app, updatedJustNow = false, slovakEnabled = skEnabled),
+                                czechFeedInfoText = nextSet.formatCzechFeedInfoText(app, true),
+                                quickRoutes = displayedQuickRoutes(),
+                                recentStops = savedRecentStops
+                            )
+                        }
+                        refreshTicketsAndGroups()
+                        refreshDisruptions(force = true)
+                        CmeliakTicketWidget.refreshAll(app)
+                        runSearch()
+                        _snackbarEvents.tryEmit(app.getString(R.string.vm_cz_enabled_cached))
+                        checkFeedFreshnessAfterReenable(TimetableFeedKind.CZECH)
+                    }.onFailure {
+                        _uiState.update {
+                            it.copy(
+                                czechRailEnabled = true,
+                                isUpdatingCzechGtfs = true,
+                                czechFeedInfoText = app.getString(R.string.vm_cz_downloading)
+                            )
+                        }
+                        applyCzechRailUpdateResult(gtfsRepo.updateCzechRail(origin = GtfsUpdateOrigin.MANUAL))
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            czechRailEnabled = true,
+                            isUpdatingCzechGtfs = true,
+                            czechFeedInfoText = app.getString(R.string.vm_cz_downloading)
+                        )
+                    }
+                    applyCzechRailUpdateResult(gtfsRepo.updateCzechRail(origin = GtfsUpdateOrigin.MANUAL))
+                }
+            } else {
+                gtfsRepo.setCzechRailEnabled(false).onSuccess { nextSet ->
+                    timetableSet = nextSet
+                    val activeGraph = nextSet.forDate(LocalDate.now()).graph
+                    val reload = withContext(Dispatchers.IO) {
+                        ToggleReloadBundle(
+                            favs = favoritesStore.load(activeGraph),
+                            recent = stationHistoryStore.load(activeGraph),
+                            snap = readGtfsFeedSnapshot(),
+                            disruptionSettings = disruptionRepo.loadSettings()
+                        )
+                    }
+                    rawQuickRoutes = reload.favs
+                    val feedSnap = reload.snap
+                    val currentDisruptionSettings = reload.disruptionSettings
+                    val skEnabled = feedSnap.slovakEnabled
+                    val histEnabled = feedSnap.historicEnabled
+                    val histScope = feedSnap.historicCarrierScope
+                    val nextMode = MapFocusMode.fromEnabledFeeds(
+                        slovakEnabled = skEnabled,
+                        czechEnabled = false,
+                        historicEnabled = histEnabled,
+                        historicScope = histScope
+                    )
+                    launch(Dispatchers.IO) {
+                        RailTrackNetwork.load(app, nextMode.includeSlovakia, nextMode.includeCzechia)
+                    }
+                    val nextDisruptionSettings = if (currentDisruptionSettings.czechiaOnly) {
+                        currentDisruptionSettings.copy(includeSlovakia = true, includeCzechia = false).also {
+                            withContext(Dispatchers.IO) { disruptionRepo.saveSettings(it) }
+                        }
+                    } else {
+                        currentDisruptionSettings
+                    }
+                    _uiState.update { st ->
+                        val nextOrigin = st.origin?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                        val nextDest = st.destination?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                        val nextVia = st.viaStop?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                        st.copy(
+                            slovakRailEnabled = skEnabled,
+                            czechRailEnabled = false,
+                            hasDownloadedCzechRail = feedSnap.hasDownloadedCzech,
+                            czechCachedSizeBytes = feedSnap.czechCachedSizeBytes,
+                            isUpdatingCzechGtfs = false,
+                            czGtfsUpdateAvailable = false,
+                            feedInfoText = nextSet.formatFeedInfoText(app, updatedJustNow = false, slovakEnabled = skEnabled),
+                            czechFeedInfoText = nextSet.formatCzechFeedInfoText(app, false),
+                            disruptionSettings = nextDisruptionSettings,
+                            origin = nextOrigin,
+                            destination = nextDest,
+                            viaStop = nextVia,
+                            quickRoutes = displayedQuickRoutes(),
+                            recentStops = reload.recent,
+                            lastSearchResult = if (nextOrigin != null && nextDest != null) st.lastSearchResult else null,
+                            lastReturnSearchResult = if (nextOrigin != null && nextDest != null) st.lastReturnSearchResult else null
+                        )
+                    }
+                    refreshTicketsAndGroups()
+                    refreshDisruptions(force = true)
+                    CmeliakTicketWidget.refreshAll(app)
+                    runSearch()
+                    _snackbarEvents.tryEmit(app.getString(R.string.vm_cz_disabled_kept))
+                }
             }
         }
     }
@@ -1883,6 +2268,510 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setHistoricRailEnabled(enabled: Boolean) {
+        if (_uiState.value.isUpdatingHistoricGtfs) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            if (enabled) {
+                val hasCachedHist = withContext(Dispatchers.IO) { gtfsRepo.hasDownloadedHistoricRail() }
+                if (hasCachedHist) {
+                    gtfsRepo.setHistoricRailEnabled(true).onSuccess { nextSet ->
+                        timetableSet = nextSet
+                        val activeGraph = nextSet.forDate(LocalDate.now()).graph
+                        val (savedFavs, savedRecentStops, feedSnap) = withContext(Dispatchers.IO) {
+                            Triple(
+                                favoritesStore.load(activeGraph),
+                                stationHistoryStore.load(activeGraph),
+                                readGtfsFeedSnapshot()
+                            )
+                        }
+                        rawQuickRoutes = savedFavs
+                        val skEnabled = feedSnap.slovakEnabled
+                        val czEnabled = feedSnap.czechEnabled
+                        val histScope = feedSnap.historicCarrierScope
+                        val nextMode = MapFocusMode.fromEnabledFeeds(
+                            slovakEnabled = skEnabled,
+                            czechEnabled = czEnabled,
+                            historicEnabled = true,
+                            historicScope = histScope
+                        )
+                        launch(Dispatchers.IO) {
+                            RailTrackNetwork.load(app, nextMode.includeSlovakia, nextMode.includeCzechia)
+                        }
+                        _uiState.update { st ->
+                            st.copy(
+                                slovakRailEnabled = skEnabled,
+                                czechRailEnabled = czEnabled,
+                                historicRailEnabled = true,
+                                hasDownloadedHistoricRail = feedSnap.hasDownloadedHistoric,
+                                historicCachedSizeBytes = feedSnap.historicCachedSizeBytes,
+                                historicFeedInfoText = nextSet.formatHistoricFeedInfoText(app, true, histScope),
+                                historicEvents = nextSet.historicEvents,
+                                quickRoutes = displayedQuickRoutes(),
+                                recentStops = savedRecentStops
+                            )
+                        }
+                        refreshTicketsAndGroups()
+                        CmeliakTicketWidget.refreshAll(app)
+                        runSearch()
+                        _snackbarEvents.tryEmit(app.getString(R.string.vm_historic_enabled_cached))
+                        checkFeedFreshnessAfterReenable(TimetableFeedKind.HISTORIC)
+                    }.onFailure {
+                        _uiState.update {
+                            it.copy(
+                                historicRailEnabled = true,
+                                isUpdatingHistoricGtfs = true,
+                                historicFeedInfoText = app.getString(R.string.vm_historic_downloading)
+                            )
+                        }
+                        applyHistoricRailUpdateResult(gtfsRepo.updateFromHistoricRailOfficial(origin = GtfsUpdateOrigin.MANUAL))
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            historicRailEnabled = true,
+                            isUpdatingHistoricGtfs = true,
+                            historicFeedInfoText = app.getString(R.string.vm_historic_downloading)
+                        )
+                    }
+                    applyHistoricRailUpdateResult(gtfsRepo.updateFromHistoricRailOfficial(origin = GtfsUpdateOrigin.MANUAL))
+                }
+            } else {
+                gtfsRepo.setHistoricRailEnabled(false).onSuccess { nextSet ->
+                    timetableSet = nextSet
+                    val activeGraph = nextSet.forDate(LocalDate.now()).graph
+                    val (savedFavs, savedRecentStops, feedSnap) = withContext(Dispatchers.IO) {
+                        Triple(
+                            favoritesStore.load(activeGraph),
+                            stationHistoryStore.load(activeGraph),
+                            readGtfsFeedSnapshot()
+                        )
+                    }
+                    rawQuickRoutes = savedFavs
+                    val skEnabled = feedSnap.slovakEnabled
+                    val czEnabled = feedSnap.czechEnabled
+                    val nextMode = MapFocusMode.fromEnabledFeeds(
+                        slovakEnabled = skEnabled,
+                        czechEnabled = czEnabled,
+                        historicEnabled = false,
+                        historicScope = feedSnap.historicCarrierScope
+                    )
+                    launch(Dispatchers.IO) {
+                        RailTrackNetwork.load(app, nextMode.includeSlovakia, nextMode.includeCzechia)
+                    }
+                    _uiState.update { st ->
+                        val nextOrigin = st.origin?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                        val nextDest = st.destination?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                        val nextVia = st.viaStop?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                        st.copy(
+                            slovakRailEnabled = skEnabled,
+                            czechRailEnabled = czEnabled,
+                            historicRailEnabled = false,
+                            hasDownloadedHistoricRail = feedSnap.hasDownloadedHistoric,
+                            historicCachedSizeBytes = feedSnap.historicCachedSizeBytes,
+                            isUpdatingHistoricGtfs = false,
+                            historicGtfsUpdateAvailable = false,
+                            historicEvents = emptyList(),
+                            feedInfoText = nextSet.formatFeedInfoText(app, updatedJustNow = false, slovakEnabled = skEnabled),
+                            czechFeedInfoText = nextSet.formatCzechFeedInfoText(app, czEnabled),
+                            historicFeedInfoText = nextSet.formatHistoricFeedInfoText(app, false, st.historicCarrierScope),
+                            searchFilters = st.searchFilters.copy(historicFilterMode = HistoricFilterMode.INCLUDE),
+                            origin = nextOrigin,
+                            destination = nextDest,
+                            viaStop = nextVia,
+                            quickRoutes = displayedQuickRoutes(),
+                            recentStops = savedRecentStops,
+                            lastSearchResult = if (nextOrigin != null && nextDest != null) st.lastSearchResult else null,
+                            lastReturnSearchResult = if (nextOrigin != null && nextDest != null) st.lastReturnSearchResult else null
+                        )
+                    }
+                    refreshTicketsAndGroups()
+                    CmeliakTicketWidget.refreshAll(app)
+                    runSearch()
+                    _snackbarEvents.tryEmit(app.getString(R.string.vm_historic_disabled_kept))
+                }
+            }
+        }
+    }
+
+    fun deleteDownloadedSlovakGtfs() {
+        if (_uiState.value.isUpdatingGtfs || _uiState.value.slovakRailEnabled) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            if (withContext(Dispatchers.IO) { gtfsRepo.isSlovakRailEnabled() }) return@launch
+            val nextSet = gtfsRepo.deleteDownloadedSlovakRail()
+            val feedSnap = withContext(Dispatchers.IO) { readGtfsFeedSnapshot() }
+            val skEnabled = feedSnap.slovakEnabled
+            if (nextSet != null) {
+                timetableSet = nextSet
+                val activeGraph = nextSet.forDate(LocalDate.now()).graph
+                val (savedFavs, savedRecentStops) = withContext(Dispatchers.IO) {
+                    favoritesStore.load(activeGraph) to stationHistoryStore.load(activeGraph)
+                }
+                rawQuickRoutes = savedFavs
+                _uiState.update { st ->
+                    val nextOrigin = st.origin?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                    val nextDest = st.destination?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                    val nextVia = st.viaStop?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                    st.copy(
+                        hasDownloadedSlovakRail = feedSnap.hasDownloadedSlovak,
+                        slovakCachedSizeBytes = feedSnap.slovakCachedSizeBytes,
+                        skGtfsUpdateAvailable = false,
+                        feedInfoText = nextSet.formatFeedInfoText(app, updatedJustNow = false, slovakEnabled = skEnabled),
+                        origin = nextOrigin,
+                        destination = nextDest,
+                        viaStop = nextVia,
+                        quickRoutes = displayedQuickRoutes(),
+                        recentStops = savedRecentStops
+                    )
+                }
+                if (skEnabled) {
+                    refreshTicketsAndGroups()
+                    CmeliakTicketWidget.refreshAll(app)
+                    runSearch()
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        hasDownloadedSlovakRail = false,
+                        slovakCachedSizeBytes = 0L,
+                        skGtfsUpdateAvailable = false
+                    )
+                }
+            }
+            _snackbarEvents.tryEmit(app.getString(R.string.vm_sk_cache_deleted))
+        }
+    }
+
+    fun deleteCachedCzechGtfs() {
+        if (_uiState.value.isUpdatingCzechGtfs || _uiState.value.czechRailEnabled) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val wasEnabled = withContext(Dispatchers.IO) { gtfsRepo.isCzechRailEnabled() }
+            if (wasEnabled) return@launch
+            val nextSet = gtfsRepo.deleteCachedCzechRail()
+            val feedSnap = withContext(Dispatchers.IO) { readGtfsFeedSnapshot() }
+            val skEnabled = feedSnap.slovakEnabled
+            val czEnabled = feedSnap.czechEnabled
+            if (nextSet != null && wasEnabled) {
+                timetableSet = nextSet
+                val activeGraph = nextSet.forDate(LocalDate.now()).graph
+                val reload = withContext(Dispatchers.IO) {
+                    ToggleReloadBundle(
+                        favs = favoritesStore.load(activeGraph),
+                        recent = stationHistoryStore.load(activeGraph),
+                        snap = feedSnap,
+                        disruptionSettings = disruptionRepo.loadSettings()
+                    )
+                }
+                rawQuickRoutes = reload.favs
+                val savedRecentStops = reload.recent
+                val nextMode = MapFocusMode.fromEnabledFeeds(
+                    slovakEnabled = skEnabled,
+                    czechEnabled = czEnabled,
+                    historicEnabled = feedSnap.historicEnabled,
+                    historicScope = feedSnap.historicCarrierScope
+                )
+                launch(Dispatchers.IO) {
+                    RailTrackNetwork.load(app, nextMode.includeSlovakia, nextMode.includeCzechia)
+                }
+                val currentDisruptionSettings = reload.disruptionSettings
+                val nextDisruptionSettings = if (currentDisruptionSettings.czechiaOnly) {
+                    currentDisruptionSettings.copy(includeSlovakia = true, includeCzechia = false).also {
+                        withContext(Dispatchers.IO) { disruptionRepo.saveSettings(it) }
+                    }
+                } else currentDisruptionSettings
+                _uiState.update { st ->
+                    val nextOrigin = st.origin?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                    val nextDest = st.destination?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                    val nextVia = st.viaStop?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                    st.copy(
+                        slovakRailEnabled = skEnabled,
+                        czechRailEnabled = false,
+                        hasDownloadedCzechRail = false,
+                        czechCachedSizeBytes = 0L,
+                        czGtfsUpdateAvailable = false,
+                        feedInfoText = nextSet.formatFeedInfoText(app, updatedJustNow = false, slovakEnabled = skEnabled),
+                        czechFeedInfoText = nextSet.formatCzechFeedInfoText(app, false),
+                        disruptionSettings = nextDisruptionSettings,
+                        origin = nextOrigin,
+                        destination = nextDest,
+                        viaStop = nextVia,
+                        quickRoutes = displayedQuickRoutes(),
+                        recentStops = savedRecentStops,
+                        lastSearchResult = if (nextOrigin != null && nextDest != null) st.lastSearchResult else null,
+                        lastReturnSearchResult = if (nextOrigin != null && nextDest != null) st.lastReturnSearchResult else null
+                    )
+                }
+                refreshTicketsAndGroups()
+                refreshDisruptions(force = true)
+                CmeliakTicketWidget.refreshAll(app)
+                runSearch()
+            } else {
+                _uiState.update {
+                    it.copy(
+                        hasDownloadedCzechRail = false,
+                        czechCachedSizeBytes = 0L,
+                        czGtfsUpdateAvailable = false
+                    )
+                }
+            }
+            _snackbarEvents.tryEmit(app.getString(R.string.vm_cz_cache_deleted))
+        }
+    }
+
+    fun deleteCachedHistoricGtfs() {
+        if (_uiState.value.isUpdatingHistoricGtfs || _uiState.value.historicRailEnabled) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val wasEnabled = withContext(Dispatchers.IO) { gtfsRepo.isHistoricRailEnabled() }
+            if (wasEnabled) return@launch
+            val nextSet = gtfsRepo.deleteCachedHistoricRail()
+            val feedSnap = withContext(Dispatchers.IO) { readGtfsFeedSnapshot() }
+            val skEnabled = feedSnap.slovakEnabled
+            val czEnabled = feedSnap.czechEnabled
+            if (nextSet != null && wasEnabled) {
+                timetableSet = nextSet
+                val activeGraph = nextSet.forDate(LocalDate.now()).graph
+                val (savedFavs, savedRecentStops) = withContext(Dispatchers.IO) {
+                    favoritesStore.load(activeGraph) to stationHistoryStore.load(activeGraph)
+                }
+                rawQuickRoutes = savedFavs
+                val nextMode = MapFocusMode.fromEnabledFeeds(
+                    slovakEnabled = skEnabled,
+                    czechEnabled = czEnabled,
+                    historicEnabled = false,
+                    historicScope = feedSnap.historicCarrierScope
+                )
+                launch(Dispatchers.IO) {
+                    RailTrackNetwork.load(app, nextMode.includeSlovakia, nextMode.includeCzechia)
+                }
+                _uiState.update { st ->
+                    val nextOrigin = st.origin?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                    val nextDest = st.destination?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                    val nextVia = st.viaStop?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                    st.copy(
+                        slovakRailEnabled = skEnabled,
+                        czechRailEnabled = czEnabled,
+                        historicRailEnabled = false,
+                        hasDownloadedHistoricRail = false,
+                        historicCachedSizeBytes = 0L,
+                        historicGtfsUpdateAvailable = false,
+                        historicEvents = emptyList(),
+                        feedInfoText = nextSet.formatFeedInfoText(app, updatedJustNow = false, slovakEnabled = skEnabled),
+                        czechFeedInfoText = nextSet.formatCzechFeedInfoText(app, czEnabled),
+                        historicFeedInfoText = nextSet.formatHistoricFeedInfoText(app, false, st.historicCarrierScope),
+                        searchFilters = st.searchFilters.copy(historicFilterMode = HistoricFilterMode.INCLUDE),
+                        origin = nextOrigin,
+                        destination = nextDest,
+                        viaStop = nextVia,
+                        quickRoutes = displayedQuickRoutes(),
+                        recentStops = savedRecentStops,
+                        lastSearchResult = if (nextOrigin != null && nextDest != null) st.lastSearchResult else null,
+                        lastReturnSearchResult = if (nextOrigin != null && nextDest != null) st.lastReturnSearchResult else null
+                    )
+                }
+                refreshTicketsAndGroups()
+                CmeliakTicketWidget.refreshAll(app)
+                runSearch()
+            } else {
+                _uiState.update {
+                    it.copy(
+                        hasDownloadedHistoricRail = false,
+                        historicCachedSizeBytes = 0L,
+                        historicGtfsUpdateAvailable = false
+                    )
+                }
+            }
+            _snackbarEvents.tryEmit(app.getString(R.string.vm_historic_cache_deleted))
+        }
+    }
+
+    private fun checkFeedFreshnessAfterReenable(feed: TimetableFeedKind) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val res = gtfsRepo.checkSingleFeedFreshness(feed)
+            if (!res.updateAvailable) return@launch
+            val allowAuto = gtfsRepo.getAutoCheckPolicy()
+                .permitsAutoDownloadOnNetwork(gtfsRepo.isMeteredNetwork())
+            if (allowAuto) {
+                when (feed) {
+                    TimetableFeedKind.SLOVAK -> {
+                        if (!_uiState.value.isUpdatingGtfs) {
+                            _uiState.update { it.copy(isUpdatingGtfs = true) }
+                            val upd = gtfsRepo.updateFromZsrOfficial(origin = GtfsUpdateOrigin.AUTO)
+                            upd.onSuccess { r ->
+                                timetableSet = r.timetableSet
+                                ticketRepo.freezeTicketsWithTimetableSet(r.timetableSet)
+                                val activeGraph = r.timetableSet.forDate(LocalDate.now()).graph
+                val (savedFavs, feedSnap) = withContext(Dispatchers.IO) {
+                    favoritesStore.load(activeGraph) to readGtfsFeedSnapshot()
+                }
+                rawQuickRoutes = savedFavs
+                _uiState.update {
+                    it.copy(
+                        isUpdatingGtfs = false,
+                        hasDownloadedSlovakRail = feedSnap.hasDownloadedSlovak,
+                        slovakCachedSizeBytes = feedSnap.slovakCachedSizeBytes,
+                        skGtfsUpdateAvailable = false,
+                        feedInfoText = r.timetableSet.formatFeedInfoText(app, updatedJustNow = true, slovakEnabled = true),
+                        quickRoutes = displayedQuickRoutes()
+                    )
+                }
+                                refreshTicketsAndGroups()
+                                CmeliakTicketWidget.refreshAll(app)
+                                runSearch()
+                                _snackbarEvents.tryEmit(app.getString(R.string.vm_gtfs_auto_updated_sk))
+                            }.onFailure {
+                                _uiState.update { it.copy(isUpdatingGtfs = false, skGtfsUpdateAvailable = true) }
+                            }
+                        }
+                    }
+                    TimetableFeedKind.CZECH -> {
+                        if (!_uiState.value.isUpdatingCzechGtfs) {
+                            _uiState.update { it.copy(isUpdatingCzechGtfs = true) }
+                            applyCzechRailUpdateResult(gtfsRepo.updateCzechRail(origin = GtfsUpdateOrigin.AUTO))
+                        }
+                    }
+                    TimetableFeedKind.HISTORIC -> {
+                        if (!_uiState.value.isUpdatingHistoricGtfs) {
+                            _uiState.update { it.copy(isUpdatingHistoricGtfs = true) }
+                            applyHistoricRailUpdateResult(gtfsRepo.updateFromHistoricRailOfficial(origin = GtfsUpdateOrigin.AUTO))
+                        }
+                    }
+                }
+            } else {
+                when (feed) {
+                    TimetableFeedKind.SLOVAK -> {
+                        _uiState.update { it.copy(skGtfsUpdateAvailable = true) }
+                        _snackbarEvents.tryEmit(app.getString(R.string.vm_gtfs_update_available_sk))
+                    }
+                    TimetableFeedKind.CZECH -> {
+                        _uiState.update { it.copy(czGtfsUpdateAvailable = true) }
+                        _snackbarEvents.tryEmit(app.getString(R.string.vm_gtfs_update_available_cz))
+                    }
+                    TimetableFeedKind.HISTORIC -> {
+                        _uiState.update { it.copy(historicGtfsUpdateAvailable = true) }
+                        _snackbarEvents.tryEmit(app.getString(R.string.vm_gtfs_update_available_historic))
+                    }
+                }
+            }
+        }
+    }
+
+    fun updateHistoricGtfs() {
+        if (_uiState.value.isUpdatingHistoricGtfs || !gtfsRepo.isHistoricRailEnabled()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingHistoricGtfs = true) }
+            applyHistoricRailUpdateResult(gtfsRepo.updateFromHistoricRailOfficial(origin = GtfsUpdateOrigin.MANUAL))
+        }
+    }
+
+    fun setHistoricCarrierScope(scope: HistoricCarrierScope) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val nextSet = gtfsRepo.setHistoricCarrierScope(scope)
+            timetableSet = nextSet
+            val activeGraph = nextSet.forDate(LocalDate.now()).graph
+            val (savedFavs, savedRecentStops, feedSnap) = withContext(Dispatchers.IO) {
+                Triple(
+                    favoritesStore.load(activeGraph),
+                    stationHistoryStore.load(activeGraph),
+                    readGtfsFeedSnapshot()
+                )
+            }
+            rawQuickRoutes = savedFavs
+            val nextMode = MapFocusMode.fromEnabledFeeds(
+                slovakEnabled = feedSnap.slovakEnabled,
+                czechEnabled = feedSnap.czechEnabled,
+                historicEnabled = feedSnap.historicEnabled,
+                historicScope = scope
+            )
+            launch(Dispatchers.IO) {
+                RailTrackNetwork.load(app, nextMode.includeSlovakia, nextMode.includeCzechia)
+            }
+            _uiState.update { st ->
+                val nextOrigin = st.origin?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                val nextDest = st.destination?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                val nextVia = st.viaStop?.takeIf { activeGraph.resolveStopIndex(it) != null }
+                st.copy(
+                    historicCarrierScope = scope,
+                    historicFeedInfoText = nextSet.formatHistoricFeedInfoText(app, feedSnap.historicEnabled, scope),
+                    historicEvents = nextSet.historicEvents,
+                    origin = nextOrigin,
+                    destination = nextDest,
+                    viaStop = nextVia,
+                    quickRoutes = displayedQuickRoutes(),
+                    recentStops = savedRecentStops
+                )
+            }
+            runSearch()
+        }
+    }
+
+    private suspend fun applyHistoricRailUpdateResult(result: Result<sk.cmeliak.app.gtfs.GtfsUpdateResult>) {
+        val app = getApplication<Application>()
+        result.onSuccess { res ->
+            timetableSet = res.timetableSet
+            val activeGraph = res.timetableSet.forDate(LocalDate.now()).graph
+            val (savedFavs, savedRecentStops, feedSnap) = withContext(Dispatchers.IO) {
+                Triple(
+                    favoritesStore.load(activeGraph),
+                    stationHistoryStore.load(activeGraph),
+                    readGtfsFeedSnapshot()
+                )
+            }
+            rawQuickRoutes = savedFavs
+            val histScope = feedSnap.historicCarrierScope
+            _uiState.update {
+                it.copy(
+                    historicRailEnabled = true,
+                    hasDownloadedHistoricRail = feedSnap.hasDownloadedHistoric,
+                    historicCachedSizeBytes = feedSnap.historicCachedSizeBytes,
+                    isUpdatingHistoricGtfs = false,
+                    historicGtfsUpdateAvailable = false,
+                    historicFeedInfoText = res.timetableSet.formatHistoricFeedInfoText(app, true, histScope),
+                    historicEvents = res.timetableSet.historicEvents,
+                    quickRoutes = displayedQuickRoutes(),
+                    recentStops = savedRecentStops
+                )
+            }
+            refreshTicketsAndGroups()
+            CmeliakTicketWidget.refreshAll(app)
+            runSearch()
+            val trips = res.timetableSet.historicTripCount ?: 0
+            val events = res.timetableSet.historicEvents.size
+            _snackbarEvents.tryEmit(app.getString(R.string.vm_historic_updated, trips, events))
+        }.onFailure { err ->
+            val feedSnap = withContext(Dispatchers.IO) {
+                val hasHist = gtfsRepo.hasDownloadedHistoricRail()
+                if (!hasHist) {
+                    gtfsRepo.setHistoricRailEnabledPref(false)
+                }
+                readGtfsFeedSnapshot()
+            }
+            val hasHist = feedSnap.hasDownloadedHistoric
+            val histEnabled = feedSnap.historicEnabled
+            _uiState.update {
+                it.copy(
+                    historicRailEnabled = histEnabled,
+                    hasDownloadedHistoricRail = hasHist,
+                    isUpdatingHistoricGtfs = false,
+                    historicFeedInfoText = timetableSet?.formatHistoricFeedInfoText(app, histEnabled, it.historicCarrierScope)
+                        ?: app.getString(R.string.gtfs_historic_disabled),
+                    searchFilters = if (!histEnabled) {
+                        it.searchFilters.copy(historicFilterMode = HistoricFilterMode.INCLUDE)
+                    } else {
+                        it.searchFilters
+                    }
+                )
+            }
+            _snackbarEvents.tryEmit(
+                app.getString(R.string.vm_historic_download_failed, err.message ?: app.getString(R.string.gtfs_error_historic_invalid_zip))
+            )
+        }
+    }
+
     private suspend fun runStartupGtfsPolicyCheck() {
         val app = getApplication<Application>()
         when (val outcome = gtfsRepo.runAutoCheckOrUpdate()) {
@@ -1892,13 +2781,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _uiState.update {
                     it.copy(
                         skGtfsUpdateAvailable = res.skUpdateAvailable,
-                        czGtfsUpdateAvailable = res.czUpdateAvailable
+                        czGtfsUpdateAvailable = res.czUpdateAvailable,
+                        historicGtfsUpdateAvailable = res.historicUpdateAvailable
                     )
                 }
                 val msgRes = when {
                     res.skUpdateAvailable && res.czUpdateAvailable -> R.string.vm_gtfs_update_available_both
                     res.czUpdateAvailable -> R.string.vm_gtfs_update_available_cz
-                    else -> R.string.vm_gtfs_update_available_sk
+                    res.skUpdateAvailable -> R.string.vm_gtfs_update_available_sk
+                    else -> R.string.vm_gtfs_update_available_historic
                 }
                 _snackbarEvents.tryEmit(app.getString(msgRes))
             }
@@ -1906,16 +2797,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 timetableSet = outcome.timetableSet
                 ticketRepo.freezeTicketsWithTimetableSet(outcome.timetableSet)
                 val activeGraph = outcome.timetableSet.forDate(LocalDate.now()).graph
-                val savedFavs = withContext(Dispatchers.IO) { favoritesStore.load(activeGraph) }
+                val (savedFavs, savedRecentStops, feedSnap) = withContext(Dispatchers.IO) {
+                    Triple(
+                        favoritesStore.load(activeGraph),
+                        stationHistoryStore.load(activeGraph),
+                        readGtfsFeedSnapshot()
+                    )
+                }
                 rawQuickRoutes = savedFavs
-                val savedRecentStops = withContext(Dispatchers.IO) { stationHistoryStore.load(activeGraph) }
-                val czEnabled = gtfsRepo.isCzechRailEnabled()
+                val skEnabled = feedSnap.slovakEnabled
+                val czEnabled = feedSnap.czechEnabled
+                val histEnabled = feedSnap.historicEnabled
+                val histScope = feedSnap.historicCarrierScope
                 _uiState.update {
                     it.copy(
-                        skGtfsUpdateAvailable = if (outcome.skUpdated) false else it.skGtfsUpdateAvailable,
+                        slovakRailEnabled = skEnabled,
+                        hasDownloadedSlovakRail = feedSnap.hasDownloadedSlovak,
+                        slovakCachedSizeBytes = feedSnap.slovakCachedSizeBytes,
+                        hasDownloadedCzechRail = feedSnap.hasDownloadedCzech,
+                        czechCachedSizeBytes = feedSnap.czechCachedSizeBytes,
+                        hasDownloadedHistoricRail = feedSnap.hasDownloadedHistoric,
+                        historicCachedSizeBytes = feedSnap.historicCachedSizeBytes,
+                        skGtfsUpdateAvailable = if (outcome.skUpdated || !skEnabled) false else it.skGtfsUpdateAvailable,
                         czGtfsUpdateAvailable = if (outcome.czUpdated) false else it.czGtfsUpdateAvailable,
-                        feedInfoText = outcome.timetableSet.formatFeedInfoText(app, updatedJustNow = outcome.skUpdated),
+                        historicGtfsUpdateAvailable = if (outcome.historicUpdated) false else it.historicGtfsUpdateAvailable,
+                        feedInfoText = outcome.timetableSet.formatFeedInfoText(app, updatedJustNow = outcome.skUpdated, slovakEnabled = skEnabled),
                         czechFeedInfoText = outcome.timetableSet.formatCzechFeedInfoText(app, czEnabled),
+                        historicFeedInfoText = outcome.timetableSet.formatHistoricFeedInfoText(app, histEnabled, histScope),
+                        historicEvents = if (histEnabled) outcome.timetableSet.historicEvents else it.historicEvents,
                         quickRoutes = displayedQuickRoutes(),
                         recentStops = savedRecentStops
                     )
@@ -1928,7 +2837,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val msgRes = when {
                     outcome.skUpdated && outcome.czUpdated -> R.string.vm_gtfs_auto_updated_both
                     outcome.czUpdated -> R.string.vm_gtfs_auto_updated_cz
-                    else -> R.string.vm_gtfs_auto_updated_sk
+                    outcome.skUpdated -> R.string.vm_gtfs_auto_updated_sk
+                    else -> R.string.vm_gtfs_auto_updated_historic
                 }
                 _snackbarEvents.tryEmit(app.getString(msgRes))
             }
@@ -1941,16 +2851,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             timetableSet = res.timetableSet
             ticketRepo.freezeTicketsWithTimetableSet(res.timetableSet)
             val activeGraph = res.timetableSet.forDate(LocalDate.now()).graph
-            val savedFavs = withContext(Dispatchers.IO) { favoritesStore.load(activeGraph) }
+            val (savedFavs, savedRecentStops, feedSnap) = withContext(Dispatchers.IO) {
+                Triple(
+                    favoritesStore.load(activeGraph),
+                    stationHistoryStore.load(activeGraph),
+                    readGtfsFeedSnapshot()
+                )
+            }
             rawQuickRoutes = savedFavs
-            val savedRecentStops = withContext(Dispatchers.IO) { stationHistoryStore.load(activeGraph) }
-            val czEnabled = gtfsRepo.isCzechRailEnabled()
+            val skEnabled = feedSnap.slovakEnabled
+            val czEnabled = feedSnap.czechEnabled
             _uiState.update {
                 it.copy(
+                    slovakRailEnabled = skEnabled,
                     czechRailEnabled = czEnabled,
+                    hasDownloadedCzechRail = feedSnap.hasDownloadedCzech,
+                    czechCachedSizeBytes = feedSnap.czechCachedSizeBytes,
                     isUpdatingCzechGtfs = false,
                     czGtfsUpdateAvailable = false,
-                    feedInfoText = res.timetableSet.formatFeedInfoText(app, updatedJustNow = false),
+                    feedInfoText = res.timetableSet.formatFeedInfoText(app, updatedJustNow = false, slovakEnabled = skEnabled),
                     czechFeedInfoText = res.timetableSet.formatCzechFeedInfoText(app, czEnabled),
                     quickRoutes = displayedQuickRoutes(),
                     recentStops = savedRecentStops
@@ -1971,10 +2890,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             _snackbarEvents.tryEmit(snackbarMsg)
         }.onFailure { err ->
-            if (!gtfsRepo.hasDownloadedCzechRail()) {
-                gtfsRepo.setCzechRailEnabledPref(false)
+            val czEnabled = withContext(Dispatchers.IO) {
+                if (!gtfsRepo.hasDownloadedCzechRail()) {
+                    gtfsRepo.setCzechRailEnabledPref(false)
+                }
+                gtfsRepo.isCzechRailEnabled()
             }
-            val czEnabled = gtfsRepo.isCzechRailEnabled()
             _uiState.update {
                 it.copy(
                     czechRailEnabled = czEnabled,
@@ -2092,9 +3013,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshActiveAlarms() {
         val app = getApplication<Application>()
-        val active = TripAlarmStore.loadActive(app)
-        if (active.isNotEmpty() && TripAlarmReceiver.canScheduleExactAlarms(app)) {
-            TripAlarmReceiver.rescheduleAllPendingAlarms(app)
+        viewModelScope.launch(Dispatchers.IO) {
+            val active = TripAlarmStore.loadActive(app)
+            if (active.isNotEmpty() && TripAlarmReceiver.canScheduleExactAlarms(app)) {
+                TripAlarmReceiver.rescheduleAllPendingAlarms(app)
+            }
         }
     }
 
@@ -2429,6 +3352,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun effectiveSearchFilters(state: MainUiState): SearchFilterOptions = when {
+        state.isHistoricOnlyMode -> state.searchFilters.copy(historicFilterMode = HistoricFilterMode.ONLY)
+        !state.historicRailEnabled || !state.hasDownloadedHistoricRail ->
+            state.searchFilters.copy(historicFilterMode = HistoricFilterMode.INCLUDE)
+        else -> state.searchFilters
+    }
+
     fun loadEarlierConnections(forReturn: Boolean = false) {
         val state = _uiState.value
         val orig = if (forReturn) state.destination else state.origin
@@ -2436,7 +3366,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val currentRes = if (forReturn) state.lastReturnSearchResult else state.lastSearchResult
         val first = currentRes?.journeys?.firstOrNull()
         if (orig == null || dest == null || first == null) return
-        val filters = state.searchFilters
+        val filters = effectiveSearchFilters(state)
+        val gen = searchGeneration
 
         viewModelScope.launch {
             val merged = withContext(Dispatchers.Default) {
@@ -2461,7 +3392,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         maxTransfers = filters.effectiveMaxTransfers,
                         maxTransferSec = filters.effectiveMaxTransferSec,
                         wheelchairOnly = filters.wheelchairOnly,
-                        allowedCategories = filters.allowedCategories
+                        allowedCategories = filters.allowedCategories,
+                        historicFilterMode = filters.historicFilterMode,
+                        historicScope = state.historicCarrierScope
                     )
                     return res.journeys.filter { j ->
                         j.date.isBefore(first.date) || (j.date == first.date && j.depSec < first.depSec)
@@ -2485,6 +3418,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     keepLatest = false
                 )
             }
+            if (gen != searchGeneration) return@launch
             if (merged == null || merged.size == currentRes.journeys.size) {
                 _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_earlier_not_found))
                 return@launch
@@ -2504,7 +3438,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val currentRes = if (forReturn) state.lastReturnSearchResult else state.lastSearchResult
         if (orig == null || dest == null || currentRes == null) return
         val last = currentRes.journeys.lastOrNull()
-        val filters = state.searchFilters
+        val filters = effectiveSearchFilters(state)
+        val gen = searchGeneration
 
         viewModelScope.launch {
             val merged = withContext(Dispatchers.Default) {
@@ -2528,7 +3463,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         maxTransfers = filters.effectiveMaxTransfers,
                         maxTransferSec = filters.effectiveMaxTransferSec,
                         wheelchairOnly = filters.wheelchairOnly,
-                        allowedCategories = filters.allowedCategories
+                        allowedCategories = filters.allowedCategories,
+                        historicFilterMode = filters.historicFilterMode,
+                        historicScope = state.historicCarrierScope
                     ).journeys
                 }
 
@@ -2567,6 +3504,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     keepLatest = last != null
                 )
             }
+            if (gen != searchGeneration) return@launch
             if (merged == null || merged.size == currentRes.journeys.size) {
                 _snackbarEvents.tryEmit(getApplication<Application>().getString(R.string.vm_later_not_found))
                 return@launch
@@ -2608,20 +3546,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun runSearch() {
+        searchJob?.cancel()
+        val gen = ++searchGeneration
         val state = _uiState.value
-        val orig = state.origin ?: return
-        val dest = state.destination ?: return
+        val historicOnly = state.effectiveHistoricOnlySearch
+        val orig = state.origin
+        val dest = state.destination
+        if (!historicOnly && (orig == null || dest == null)) return
         val date = state.selectedDate
         val outTt = timetableForDate(date) ?: return
         val timeSec = state.departureSec
         val byArrival = state.searchByArrival
-        val filters = state.searchFilters
-        val wantReturn = state.returnTripEnabled
+        val filters = effectiveSearchFilters(state)
+        val wantReturn = state.returnTripEnabled && orig != null && dest != null
         val retDate = state.returnDate
         val retTimeSec = state.returnDepartureSec
         val retTt = if (wantReturn) timetableForDate(retDate) ?: outTt else null
 
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
             val (outboundRes, returnRes) = withContext(Dispatchers.Default) {
                 fun probeNextDayFirst(
                     searchDate: LocalDate,
@@ -2649,7 +3591,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         maxTransfers = filters.effectiveMaxTransfers,
                         maxTransferSec = filters.effectiveMaxTransferSec,
                         wheelchairOnly = filters.wheelchairOnly,
-                        allowedCategories = filters.allowedCategories
+                        allowedCategories = filters.allowedCategories,
+                        historicFilterMode = filters.historicFilterMode
                     ).journeys.firstOrNull() ?: return null
                     return if (JourneyPaginationHelper.isWithinNextDayRolloverWindow(
                             searchDate = searchDate,
@@ -2662,15 +3605,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     } else null
                 }
 
-                val outOrigIdx = outTt.graph.resolveStopIndex(orig)
-                val outDestIdx = outTt.graph.resolveStopIndex(dest)
+                val outOrigIdx = orig?.let { outTt.graph.resolveStopIndex(it) }
+                val outDestIdx = dest?.let { outTt.graph.resolveStopIndex(it) }
                 val outViaIdx = state.viaStop?.let { outTt.graph.resolveStopIndex(it) }
-                var out = if (outOrigIdx == null || outDestIdx == null || (state.viaStop != null && outViaIdx == null)) {
+                val missingRequestedStop = (orig != null && outOrigIdx == null) ||
+                    (dest != null && outDestIdx == null) ||
+                    (state.viaStop != null && outViaIdx == null)
+
+                var out = if (missingRequestedStop) {
                     SearchResult(emptyList(), 0.0, 0)
-                } else if (byArrival) {
-                    outTt.router.searchByArrival(
+                } else if (historicOnly && (outOrigIdx == null || outDestIdx == null)) {
+                    outTt.router.browseHistoricJourneys(
+                        date = date,
+                        earliestDepSec = if (byArrival) 0 else timeSec,
                         originStopIndex = outOrigIdx,
                         destStopIndex = outDestIdx,
+                        wheelchairOnly = filters.wheelchairOnly,
+                        allowedCategories = filters.allowedCategories,
+                        historicScope = state.historicCarrierScope
+                    )
+                } else if (byArrival) {
+                    outTt.router.searchByArrival(
+                        originStopIndex = outOrigIdx!!,
+                        destStopIndex = outDestIdx!!,
                         date = date,
                         latestArrSec = timeSec,
                         maxResults = 8,
@@ -2682,12 +3639,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         maxTransfers = filters.effectiveMaxTransfers,
                         maxTransferSec = filters.effectiveMaxTransferSec,
                         wheelchairOnly = filters.wheelchairOnly,
-                        allowedCategories = filters.allowedCategories
+                        allowedCategories = filters.allowedCategories,
+                        historicFilterMode = filters.historicFilterMode,
+                        historicScope = state.historicCarrierScope
                     )
                 } else {
                     outTt.router.search(
-                        originStopIndex = outOrigIdx,
-                        destStopIndex = outDestIdx,
+                        originStopIndex = outOrigIdx!!,
+                        destStopIndex = outDestIdx!!,
                         date = date,
                         earliestDepSec = timeSec,
                         maxResults = 10,
@@ -2699,15 +3658,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         maxTransfers = filters.effectiveMaxTransfers,
                         maxTransferSec = filters.effectiveMaxTransferSec,
                         wheelchairOnly = filters.wheelchairOnly,
-                        allowedCategories = filters.allowedCategories
+                        allowedCategories = filters.allowedCategories,
+                        historicFilterMode = filters.historicFilterMode,
+                        historicScope = state.historicCarrierScope
                     )
                 }
-                if (out.journeys.isEmpty() && !byArrival) {
+
+                if (out.journeys.isEmpty() && historicOnly && gen == searchGeneration) {
+                    val cancelCheck = { !coroutineContext.isActive || gen != searchGeneration }
+                    val nearest = if (!missingRequestedStop) {
+                        outTt.router.findNearestHistoricDate(
+                            startDate = date,
+                            startDepSec = if (byArrival) 0 else timeSec,
+                            originStopIndex = outOrigIdx,
+                            destStopIndex = outDestIdx,
+                            viaStopIndex = outViaIdx,
+                            filters = filters,
+                            historicScope = state.historicCarrierScope,
+                            shouldCancel = cancelCheck
+                        ) ?: if (!cancelCheck()) {
+                            timetableSet?.upcoming?.let { upTt ->
+                                val upOrig = orig?.let { upTt.graph.resolveStopIndex(it) }
+                                val upDest = dest?.let { upTt.graph.resolveStopIndex(it) }
+                                val upVia = state.viaStop?.let { upTt.graph.resolveStopIndex(it) }
+                                val upStart = upTt.graph.effectiveStartDate ?: date.plusDays(1)
+                                upTt.router.findNearestHistoricDate(
+                                    startDate = if (upStart.isAfter(date)) upStart else date.plusDays(1),
+                                    startDepSec = 0,
+                                    originStopIndex = upOrig,
+                                    destStopIndex = upDest,
+                                    viaStopIndex = upVia,
+                                    filters = filters,
+                                    historicScope = state.historicCarrierScope,
+                                    shouldCancel = cancelCheck
+                                )
+                            }
+                        } else {
+                            null
+                        }
+                    } else null
+                    if (cancelCheck()) return@withContext out to null
+                    out = if (nearest != null) {
+                        out.copy(nextHistoricDate = nearest.first, nextHistoricDepSec = nearest.second)
+                    } else {
+                        out.copy(historicNotFoundAnywhere = true)
+                    }
+                } else if (out.journeys.isEmpty() && !byArrival && orig != null && dest != null) {
                     probeNextDayFirst(date, timeSec, orig, dest)?.let { (nd, ns) ->
                         out = out.copy(nextLaterDate = nd, nextLaterDepSec = ns)
                     }
                 }
-                var ret = if (retTt != null) {
+
+                var ret = if (retTt != null && orig != null && dest != null) {
                     val retOrigIdx = retTt.graph.resolveStopIndex(dest)
                     val retDestIdx = retTt.graph.resolveStopIndex(orig)
                     val retViaIdx = state.viaStop?.let { retTt.graph.resolveStopIndex(it) }
@@ -2728,11 +3730,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             maxTransfers = filters.effectiveMaxTransfers,
                             maxTransferSec = filters.effectiveMaxTransferSec,
                             wheelchairOnly = filters.wheelchairOnly,
-                            allowedCategories = filters.allowedCategories
+                            allowedCategories = filters.allowedCategories,
+                            historicFilterMode = filters.historicFilterMode,
+                            historicScope = state.historicCarrierScope
                         )
                     }
                 } else null
-                if (ret != null && ret.journeys.isEmpty()) {
+                if (ret != null && ret.journeys.isEmpty() && orig != null && dest != null) {
                     probeNextDayFirst(retDate, retTimeSec, dest, orig)?.let { (nd, ns) ->
                         ret = ret.copy(nextLaterDate = nd, nextLaterDepSec = ns)
                     }
@@ -2744,6 +3748,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 out to ret
             }
+            if (gen != searchGeneration) return@launch
             _uiState.update {
                 it.copy(
                     lastSearchResult = outboundRes,

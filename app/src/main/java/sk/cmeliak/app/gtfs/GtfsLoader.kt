@@ -1,11 +1,13 @@
 package sk.cmeliak.app.gtfs
 
 import sk.cmeliak.app.security.BoundedInputStream
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
+import java.time.LocalDate
 import java.util.zip.ZipInputStream
 import kotlin.math.abs
 import kotlin.math.floor
@@ -14,11 +16,13 @@ object GtfsLoader {
 
     private const val MAX_GTFS_ZIP_ENTRIES = 50
     private const val MAX_GTFS_UNCOMPRESSED_BYTES = 80L * 1024 * 1024
+    private const val MAX_HISTORIC_EVENTS_BYTES = 4L * 1024 * 1024
 
     fun loadFromZipStream(inputStream: InputStream): GtfsGraph {
         val t0 = System.nanoTime()
 
         val agencies = HashMap<String, String>()
+        val agencyUrls = HashMap<String, String>()
         val routes = HashMap<String, RouteInfo>(2400)
         val stops = ArrayList<Stop>(950)
         val stopIdToIndex = HashMap<String, Int>(1024)
@@ -75,9 +79,14 @@ object GtfsLoader {
                             "agency.txt" -> {
                                 val idIdx = col["agency_id"] ?: 0
                                 val nameIdx = col["agency_name"] ?: 1
+                                val urlIdx = col["agency_url"] ?: -1
                                 reader.forEachCsvRow { row ->
                                     if (row.size > maxOf(idIdx, nameIdx)) {
-                                        agencies[row[idIdx]] = shortAgencyName(row[nameIdx])
+                                        val agId = row[idIdx]
+                                        agencies[agId] = shortAgencyName(row[nameIdx])
+                                        if (urlIdx in row.indices && row[urlIdx].isNotBlank()) {
+                                            agencyUrls[agId] = row[urlIdx].trim()
+                                        }
                                     }
                                 }
                             }
@@ -137,7 +146,8 @@ object GtfsLoader {
                                             longName = row.getOrElse(longIdx) { "" },
                                             desc = if (descIdx in row.indices) row[descIdx] else "",
                                             colorHex = (if (colorIdx in row.indices) row[colorIdx] else "").ifBlank { "E05A00" },
-                                            textColorHex = (if (textColorIdx in row.indices) row[textColorIdx] else "").ifBlank { "FFFFFF" }
+                                            textColorHex = (if (textColorIdx in row.indices) row[textColorIdx] else "").ifBlank { "FFFFFF" },
+                                            agencyUrl = agencyUrls[agId].orEmpty()
                                         )
                                     }
                                 }
@@ -267,12 +277,13 @@ object GtfsLoader {
             }
         }
 
-        // Fix up agency names in routes if routes.txt was read before agency.txt in ZIP order
-        if (agencies.isNotEmpty()) {
+        // Fix up agency names and URLs in routes if routes.txt was read before agency.txt in ZIP order
+        if (agencies.isNotEmpty() || agencyUrls.isNotEmpty()) {
             for ((k, r) in routes.entries) {
-                val resolved = agencies[r.agencyId]
-                if (resolved != null && resolved != r.agencyName) {
-                    routes[k] = r.copy(agencyName = resolved)
+                val resolvedName = agencies[r.agencyId] ?: r.agencyName
+                val resolvedUrl = agencyUrls[r.agencyId].orEmpty().ifBlank { r.agencyUrl }
+                if (resolvedName != r.agencyName || resolvedUrl != r.agencyUrl) {
+                    routes[k] = r.copy(agencyName = resolvedName, agencyUrl = resolvedUrl)
                 }
             }
         }
@@ -371,6 +382,136 @@ object GtfsLoader {
         )
     }
 
+    fun loadHistoricEventsFromZipStream(inputStream: InputStream): List<HistoricCatalogEvent> = runCatching {
+        ZipInputStream(BufferedInputStream(inputStream, 16 * 1024)).use { zis ->
+            var entry = zis.nextEntry
+            var entryCount = 0
+            while (entry != null && entryCount < MAX_GTFS_ZIP_ENTRIES) {
+                if (!entry.isDirectory) {
+                    entryCount++
+                    if (entry.name.substringAfterLast('/') == "historic_events.json") {
+                        val bounded = BoundedInputStream(zis, MAX_HISTORIC_EVENTS_BYTES, closeDelegate = false)
+                        val text = bounded.bufferedReader(StandardCharsets.UTF_8).readText()
+                        return@runCatching parseHistoricEventsJson(text)
+                    }
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+        emptyList()
+    }.getOrDefault(emptyList())
+
+    internal fun parseHistoricEventsJson(rawJson: String): List<HistoricCatalogEvent> = runCatching {
+        val root = JSONObject(rawJson)
+        if (root.optString("format") != "cmeliak-historic-events") return@runCatching emptyList()
+        val arr = root.optJSONArray("events") ?: return@runCatching emptyList()
+        val out = ArrayList<HistoricCatalogEvent>(arr.length())
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val id = obj.optString("id").trim()
+            val title = obj.optString("title").trim()
+            if (id.isEmpty() || title.isEmpty()) continue
+            val datesArr = obj.optJSONArray("dates")
+            val dates = ArrayList<LocalDate>()
+            if (datesArr != null) {
+                for (dIdx in 0 until datesArr.length()) {
+                    val ds = datesArr.optString(dIdx).trim()
+                    runCatching { LocalDate.parse(ds) }.getOrNull()?.let { dates.add(it) }
+                }
+            }
+            val routeArr = obj.optJSONArray("route")
+            val routeStops = ArrayList<HistoricEventStop>()
+            if (routeArr != null) {
+                for (rIdx in 0 until routeArr.length()) {
+                    val st = routeArr.optJSONObject(rIdx) ?: continue
+                    val nm = st.optString("name").trim()
+                    if (nm.isEmpty()) continue
+                    routeStops.add(
+                        HistoricEventStop(
+                            name = nm,
+                            stopId = st.optString("stopId").trim(),
+                            lat = st.optDouble("lat", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                            lon = st.optDouble("lon", 0.0).takeIf { !it.isNaN() } ?: 0.0
+                        )
+                    )
+                }
+            }
+            out.add(
+                HistoricCatalogEvent(
+                    id = id,
+                    title = title,
+                    kind = obj.optString("kind", "ride"),
+                    status = obj.optString("status", "planned"),
+                    carrierId = obj.optString("carrierId", "historic"),
+                    country = obj.optString("country", "SK").uppercase(),
+                    dates = dates.sorted(),
+                    routeStops = routeStops,
+                    roundTrip = obj.optBoolean("roundTrip", false),
+                    rollingStock = obj.optString("rollingStock").trim(),
+                    traction = obj.optString("traction", "mixed").trim(),
+                    organizer = obj.optString("organizer").trim(),
+                    url = obj.optString("url").trim(),
+                    phone = obj.optString("phone").trim(),
+                    note = obj.optString("note").trim(),
+                    timedTripsCount = obj.optInt("timedTripsCount", 0),
+                    fare = parseHistoricEventFare(obj.optJSONObject("fare"))
+                )
+            )
+        }
+        out
+    }.getOrDefault(emptyList())
+
+    private fun parseHistoricEventFare(obj: JSONObject?): HistoricEventFare? {
+        if (obj == null) return null
+        val rawCurrency = obj.optString("currency", "EUR").trim().uppercase()
+        val currency = if (rawCurrency == "CZK") "CZK" else "EUR"
+        val isFree = obj.optBoolean("isFree", false)
+        val standardDiscountsApply = obj.optBoolean("standardDiscountsApply", false)
+        val note = obj.optString("note").trim()
+        val tiersArr = obj.optJSONArray("tiers")
+        val tiers = ArrayList<HistoricFareTier>()
+        if (tiersArr != null) {
+            for (i in 0 until tiersArr.length()) {
+                val t = tiersArr.optJSONObject(i) ?: continue
+                val category = HistoricFareCategory.fromId(t.optString("category"))
+                val label = t.optString("label").trim()
+                val price = parseOptionalNonNegativeDouble(t, "price")
+                val roundTripPrice = parseOptionalNonNegativeDouble(t, "roundTripPrice")
+                if (price == null && roundTripPrice == null && category != HistoricFareCategory.FREE) {
+                    continue
+                }
+                tiers.add(
+                    HistoricFareTier(
+                        category = category,
+                        label = label,
+                        price = price,
+                        roundTripPrice = roundTripPrice
+                    )
+                )
+            }
+        }
+        val fare = HistoricEventFare(
+            currency = currency,
+            isFree = isFree,
+            standardDiscountsApply = standardDiscountsApply,
+            note = note,
+            tiers = tiers
+        )
+        return fare.takeIf { it.hasDisplayableInfo }
+    }
+
+    private fun parseOptionalNonNegativeDouble(obj: JSONObject, key: String): Double? {
+        if (!obj.has(key) || obj.isNull(key)) return null
+        val raw = obj.opt(key) ?: return null
+        val value = when (raw) {
+            is Number -> raw.toDouble()
+            is String -> raw.trim().replace(",", ".").toDoubleOrNull()
+            else -> null
+        } ?: return null
+        return value.takeIf { it.isFinite() && it >= 0.0 }
+    }
+
     private fun shortAgencyName(full: String): String = when {
         full.contains("Železničná spoločnosť", ignoreCase = true) -> "ZSSK"
         full.contains("České dráhy", ignoreCase = true) -> "ČD"
@@ -383,10 +524,13 @@ object GtfsLoader {
         full.contains("Die Länderbahn", ignoreCase = true) || full.contains("Trilex", ignoreCase = true) -> "Trilex"
         full.contains("PKP Intercity", ignoreCase = true) -> "PKP IC"
         full.contains("ÖBB", ignoreCase = true) -> "ÖBB"
+        full.contains("Agilis", ignoreCase = true) -> "agilis"
         full.contains("DB Fernverkehr", ignoreCase = true) || full.contains("DB Regio", ignoreCase = true) -> "DB"
         full.contains("European Sleeper", ignoreCase = true) -> "European Sleeper"
         full.contains("Jindřichohradecké", ignoreCase = true) || full.contains("JHMD", ignoreCase = true) -> "JHMD"
         full.contains("Slezské zemské dráhy", ignoreCase = true) -> "SZD"
+        full.contains("CityRail", ignoreCase = true) -> "CityRail"
+        full.contains("Rail system", ignoreCase = true) -> "Rail system"
         full.contains("Koleje Śląskie", ignoreCase = true) -> "KŚ"
         full.contains("Trenčianska", ignoreCase = true) -> "TREŽ"
         else -> full

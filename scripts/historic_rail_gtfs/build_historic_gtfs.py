@@ -78,6 +78,80 @@ TRACTION_COLORS: dict[str, tuple[str, str]] = {
     "mixed": ("1B6B46", "FFF4DC"),
 }
 
+ALLOWED_FARE_CATEGORIES = {
+    "adult",
+    "child",
+    "student",
+    "senior",
+    "ztp",
+    "reduced",
+    "family",
+    "free",
+    "custom",
+}
+
+ALLOWED_FARE_CURRENCIES = {"EUR", "CZK"}
+
+
+def _parse_non_negative_price(raw: object) -> float | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        val = float(raw)
+    else:
+        text = str(raw).strip().replace(",", ".")
+        if not text:
+            return None
+        try:
+            val = float(text)
+        except ValueError:
+            return None
+    if val < 0:
+        return None
+    return round(val, 2)
+
+
+def _normalize_fare(raw_fare: object) -> dict[str, object] | None:
+    if not isinstance(raw_fare, dict):
+        return None
+    currency_raw = str(raw_fare.get("currency") or "EUR").strip().upper()
+    currency = currency_raw if currency_raw in ALLOWED_FARE_CURRENCIES else "EUR"
+    is_free = bool(raw_fare.get("isFree", False))
+    standard_discounts_apply = bool(raw_fare.get("standardDiscountsApply", False))
+    note = str(raw_fare.get("note") or "").strip()
+    tiers_out: list[dict[str, object]] = []
+    raw_tiers = raw_fare.get("tiers")
+    if isinstance(raw_tiers, list):
+        for raw_tier in raw_tiers:
+            if not isinstance(raw_tier, dict):
+                continue
+            cat_raw = str(raw_tier.get("category") or "custom").strip().lower()
+            category = cat_raw if cat_raw in ALLOWED_FARE_CATEGORIES else "custom"
+            label = str(raw_tier.get("label") or "").strip()
+            price = _parse_non_negative_price(raw_tier.get("price"))
+            rt_price = _parse_non_negative_price(raw_tier.get("roundTripPrice"))
+            if price is None and rt_price is None and category != "free":
+                continue
+            tier_obj: dict[str, object] = {"category": category}
+            if label:
+                tier_obj["label"] = label
+            if price is not None:
+                tier_obj["price"] = price
+            if rt_price is not None:
+                tier_obj["roundTripPrice"] = rt_price
+            tiers_out.append(tier_obj)
+
+    if not is_free and not tiers_out and not note:
+        return None
+    out: dict[str, object] = {
+        "currency": currency,
+        "isFree": is_free,
+        "standardDiscountsApply": standard_discounts_apply,
+        "note": note,
+        "tiers": tiers_out,
+    }
+    return out
+
 TIME_RE = re.compile(r"^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$")
 
 
@@ -455,7 +529,7 @@ def build_historic_gtfs(
         if valid_trips_count == 0:
             sk_planned_events += 1
 
-        enriched_events.append({
+        ev_obj: dict[str, object] = {
             "id": eid,
             "title": title,
             "kind": str(entry.get("kind") or "ride"),
@@ -472,7 +546,11 @@ def build_historic_gtfs(
             "phone": str(entry.get("phone") or ""),
             "note": str(entry.get("note") or ""),
             "timedTripsCount": valid_trips_count,
-        })
+        }
+        normalized_fare = _normalize_fare(entry.get("fare"))
+        if normalized_fare is not None:
+            ev_obj["fare"] = normalized_fare
+        enriched_events.append(ev_obj)
 
     cz_historic_trips = 0
     if cz_historic_zip is not None and cz_historic_zip.exists():

@@ -524,9 +524,9 @@ object CmeliakWrappedEngine {
     }
 
     /**
-     * Distance eligible for CO₂ savings calculations: excludes only `Carrier.HISTORIC`
-     * (`VVUŽ-ŽMSR`) tickets and legs while keeping all other carriers (including `TREŽ`,
-     * `ZSSK`, `ČD`, etc.) intact.
+     * Distance eligible for CO₂ savings calculations: excludes historic/nostalgic carriers marked
+     * with `Carrier.excludesFromCo2` (`VVUŽ-ŽMSR` and Czech historic/nostalgic operators) while
+     * keeping all other carriers (including `TREŽ`, `ZSSK`, `ČD`, etc.) intact.
      */
     internal fun estimateCo2EligibleTicketKm(
         rawTicket: StoredTicket,
@@ -542,7 +542,7 @@ object CmeliakWrappedEngine {
         }
         val frozenLegs = ticket.frozenRoute?.legs.orEmpty()
         if (frozenLegs.isNotEmpty()) {
-            val historicFlags = frozenLegs.map { Carrier.fromId(it.carrierId) == Carrier.HISTORIC }
+            val historicFlags = frozenLegs.map { Carrier.fromId(it.carrierId).excludesFromCo2 }
             if (historicFlags.all { it }) return 0
             if (historicFlags.none { it }) return estimateTicketKm(ticket, graph, nowMs)
             var eligibleKm = 0
@@ -557,7 +557,7 @@ object CmeliakWrappedEngine {
             }
             return eligibleKm.coerceAtLeast(0)
         }
-        if (Carrier.fromId(ticket.carrierId) == Carrier.HISTORIC) return 0
+        if (Carrier.fromId(ticket.carrierId).excludesFromCo2) return 0
         return estimateTicketKm(ticket, graph, nowMs)
     }
 
@@ -762,11 +762,26 @@ object CmeliakWrappedEngine {
     }
 
     private fun fallbackCountryForCarrier(carrier: Carrier): String? = when (carrier) {
-        Carrier.CD, Carrier.ARRIVA -> "Česko"
+        Carrier.CD,
+        Carrier.ARRIVA,
+        Carrier.GW_TRAIN,
+        Carrier.KZC,
+        Carrier.AZD,
+        Carrier.JHMD,
+        Carrier.SZD,
+        Carrier.ZUBACKA,
+        Carrier.RAILWAY_CAPITAL,
+        Carrier.VYTOPNA_ZDICE,
+        Carrier.MBM_RAIL,
+        Carrier.CITY_RAIL,
+        Carrier.RAIL_SYSTEM,
+        Carrier.GEPARD_EXPRESS -> "Česko"
+        Carrier.DB, Carrier.AGILIS -> "Nemecko"
+        Carrier.PKP_IC, Carrier.KOLEJE_SLASKIE -> "Poľsko"
         Carrier.OEBB -> "Rakúsko"
         Carrier.MAV -> "Maďarsko"
         Carrier.ZSSK, Carrier.TREZ, Carrier.HISTORIC -> "Slovensko"
-        Carrier.REGIOJET, Carrier.LEO_EXPRESS -> null
+        Carrier.REGIOJET, Carrier.LEO_EXPRESS, Carrier.TRILEX, Carrier.EUROPEAN_SLEEPER -> null
     }
 
     fun compute(
@@ -896,7 +911,7 @@ object CmeliakWrappedEngine {
                         )
                     }
                     geoMeters += legMeters
-                    if (leg.carrier != Carrier.HISTORIC) {
+                    if (!leg.carrier.excludesFromCo2) {
                         co2GeoMeters += legMeters
                     }
                 }

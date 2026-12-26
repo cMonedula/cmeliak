@@ -14,10 +14,13 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -31,10 +34,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import sk.cmeliak.app.R
@@ -314,6 +320,7 @@ fun RailStatsSheet(
             AllTimeSlovakiaMap(
                 polylines = stats.routePolylines,
                 mapFocusMode = mapFocusMode,
+                interactiveZoomToggle = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(210.dp)
@@ -360,14 +367,93 @@ private data class AllTimeRailOverlayData(
     val routedPolylines: List<List<Pair<Double, Double>>>
 )
 
+internal data class MapCanvasProjection(
+    val cosLat: Double,
+    val scale: Float,
+    val offsetX: Float,
+    val offsetY: Float,
+    val mapPixelW: Float,
+    val mapPixelH: Float
+)
+
+internal fun computeMapCanvasProjection(
+    viewport: RouteMapViewport,
+    canvasWidthPx: Float,
+    canvasHeightPx: Float,
+    horizontalPadPx: Float,
+    topPadPx: Float,
+    bottomPadPx: Float,
+    bottomOverlayInsetPx: Float = 0f
+): MapCanvasProjection {
+    val usableBottomY = (canvasHeightPx - bottomOverlayInsetPx).coerceAtLeast(topPadPx + bottomPadPx + 1f)
+    val availW = (canvasWidthPx - horizontalPadPx * 2f).coerceAtLeast(1f)
+    val availH = (usableBottomY - topPadPx - bottomPadPx).coerceAtLeast(1f)
+    val cosLat = cos(Math.toRadians((viewport.minLat + viewport.maxLat) * 0.5))
+    val geoW = ((viewport.maxLon - viewport.minLon) * cosLat).coerceAtLeast(1e-6)
+    val geoH = (viewport.maxLat - viewport.minLat).coerceAtLeast(1e-6)
+    val scale = min(availW / geoW.toFloat(), availH / geoH.toFloat())
+    val mapPixelW = geoW.toFloat() * scale
+    val mapPixelH = geoH.toFloat() * scale
+    val offsetX = (canvasWidthPx - mapPixelW) / 2f
+    val offsetY = topPadPx + (availH - mapPixelH) / 2f
+    return MapCanvasProjection(
+        cosLat = cosLat,
+        scale = scale,
+        offsetX = offsetX,
+        offsetY = offsetY,
+        mapPixelW = mapPixelW,
+        mapPixelH = mapPixelH
+    )
+}
+
+internal fun computeAllTimeRoutesViewport(
+    coords: List<Pair<Double, Double>>,
+    showFullOverview: Boolean,
+    mapFocusMode: MapFocusMode = MapFocusMode.SK_ONLY
+): RouteMapViewport {
+    val validPts = coords.filter { (lat, lon) -> lat != 0.0 && lon != 0.0 }
+    if (showFullOverview || validPts.isEmpty()) {
+        val baseBounds = mapFocusMode.overviewBounds()
+        val hasCrossBorderPts = validPts.any { (lat, lon) ->
+            mapFocusMode.isOutsideFocusArea(lat, lon)
+        }
+        return if (hasCrossBorderPts) {
+            RouteMapViewport(
+                minLat = minOf(baseBounds.minLat, validPts.minOf { it.first } - 0.35).coerceAtLeast(45.8),
+                maxLat = maxOf(baseBounds.maxLat, validPts.maxOf { it.first } + 0.35).coerceAtMost(53.8),
+                minLon = minOf(baseBounds.minLon, validPts.minOf { it.second } - 0.45).coerceAtLeast(10.5),
+                maxLon = maxOf(baseBounds.maxLon, validPts.maxOf { it.second } + 0.45).coerceAtMost(24.8)
+            )
+        } else {
+            RouteMapViewport(baseBounds.minLat, baseBounds.maxLat, baseBounds.minLon, baseBounds.maxLon)
+        }
+    }
+    val rawMinLat = validPts.minOf { it.first }
+    val rawMaxLat = validPts.maxOf { it.first }
+    val rawMinLon = validPts.minOf { it.second }
+    val rawMaxLon = validPts.maxOf { it.second }
+    val isSinglePoint = validPts.size == 1 ||
+        (rawMaxLat - rawMinLat < 1e-5 && rawMaxLon - rawMinLon < 1e-5)
+    val padLat = if (isSinglePoint) 0.35 else ((rawMaxLat - rawMinLat) * 0.08).coerceIn(0.06, 0.16)
+    val padLon = if (isSinglePoint) 0.55 else ((rawMaxLon - rawMinLon) * 0.08).coerceIn(0.10, 0.24)
+    return RouteMapViewport(
+        minLat = rawMinLat - padLat,
+        maxLat = rawMaxLat + padLat,
+        minLon = rawMinLon - padLon,
+        maxLon = rawMaxLon + padLon
+    )
+}
+
 @Composable
 internal fun AllTimeSlovakiaMap(
     polylines: List<List<Pair<Double, Double>>>,
     modifier: Modifier = Modifier,
-    mapFocusMode: MapFocusMode = SlovakiaBasemap.activeMapFocusMode(LocalContext.current)
+    mapFocusMode: MapFocusMode = SlovakiaBasemap.activeMapFocusMode(LocalContext.current),
+    interactiveZoomToggle: Boolean = false
 ) {
     val context = LocalContext.current
     val basemap = remember(mapFocusMode) { SlovakiaBasemap.loadBasemapForMode(context, mapFocusMode) }
+    var showFullOverview by remember(interactiveZoomToggle) { mutableStateOf(!interactiveZoomToggle) }
     val railOverlay by produceState(
         initialValue = AllTimeRailOverlayData(emptyList(), polylines),
         context,
@@ -394,47 +480,66 @@ internal fun AllTimeSlovakiaMap(
             }
         }
     }
+    val isLightMap = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val seaBg = MaterialTheme.colorScheme.surfaceContainerLowest
     val neighborLandFill = MaterialTheme.colorScheme.surfaceContainer
-    val neighborBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val neighborBorder = if (isLightMap) {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    }
     val landFill = MaterialTheme.colorScheme.surfaceContainerHigh
-    val border = MaterialTheme.colorScheme.outlineVariant
+    val border = if (isLightMap) {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.36f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant
+    }
     val countryBorder = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
-    val bgRailColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
+    val bgRailColor = if (isLightMap) {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
+    }
     val trackColor = MaterialTheme.colorScheme.primary
     val dotCenter = MaterialTheme.colorScheme.onPrimary
+    var toggleButtonHeightPx by remember { mutableIntStateOf(0) }
+    val flatRoutedCoords = remember(railOverlay.routedPolylines) {
+        railOverlay.routedPolylines.flatten()
+    }
+    val hasValidPoint = remember(flatRoutedCoords) {
+        flatRoutedCoords.any { it.first != 0.0 && it.second != 0.0 }
+    }
+    val showToggleButton = interactiveZoomToggle && hasValidPoint
 
-    Canvas(modifier = modifier.background(seaBg)) {
-        val baseBounds = mapFocusMode.overviewBounds()
-        val routedPts = railOverlay.routedPolylines.flatten()
-        val hasCrossBorderPts = routedPts.any { (lat, lon) ->
-            lat != 0.0 && lon != 0.0 && mapFocusMode.isOutsideFocusArea(lat, lon)
-        }
-        val minLat: Double
-        val maxLat: Double
-        val minLon: Double
-        val maxLon: Double
-        if (hasCrossBorderPts) {
-            val validPts = routedPts.filter { it.first != 0.0 && it.second != 0.0 }
-            minLat = minOf(baseBounds.minLat, validPts.minOf { it.first } - 0.35).coerceAtLeast(45.8)
-            maxLat = maxOf(baseBounds.maxLat, validPts.maxOf { it.first } + 0.35).coerceAtMost(53.8)
-            minLon = minOf(baseBounds.minLon, validPts.minOf { it.second } - 0.45).coerceAtLeast(10.5)
-            maxLon = maxOf(baseBounds.maxLon, validPts.maxOf { it.second } + 0.45).coerceAtMost(24.8)
-        } else {
-            minLat = baseBounds.minLat
-            maxLat = baseBounds.maxLat
-            minLon = baseBounds.minLon
-            maxLon = baseBounds.maxLon
-        }
-        val cosLat = cos(Math.toRadians((minLat + maxLat) * 0.5))
-        val padPx = 12.dp.toPx()
-        val availW = (size.width - padPx * 2).coerceAtLeast(1f)
-        val availH = (size.height - padPx * 2).coerceAtLeast(1f)
-        val geoW = (maxLon - minLon) * cosLat
-        val geoH = maxLat - minLat
-        val scale = min(availW / geoW.toFloat(), availH / geoH.toFloat())
-        val offsetX = (size.width - geoW.toFloat() * scale) / 2f
-        val offsetY = (size.height - geoH.toFloat() * scale) / 2f
+    Box(modifier = modifier.background(seaBg)) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val viewport = computeAllTimeRoutesViewport(
+                coords = flatRoutedCoords,
+                showFullOverview = showFullOverview,
+                mapFocusMode = mapFocusMode
+            )
+            val minLat = viewport.minLat
+            val maxLat = viewport.maxLat
+            val minLon = viewport.minLon
+            val maxLon = viewport.maxLon
+            val bottomOverlayInsetPx = if (showToggleButton) {
+                if (toggleButtonHeightPx > 0) toggleButtonHeightPx.toFloat() + 8.dp.toPx() else 36.dp.toPx()
+            } else {
+                0f
+            }
+            val projection = computeMapCanvasProjection(
+                viewport = viewport,
+                canvasWidthPx = size.width,
+                canvasHeightPx = size.height,
+                horizontalPadPx = if (interactiveZoomToggle) 8.dp.toPx() else 12.dp.toPx(),
+                topPadPx = if (showToggleButton) 6.dp.toPx() else 12.dp.toPx(),
+                bottomPadPx = if (showToggleButton) 6.dp.toPx() else 12.dp.toPx(),
+                bottomOverlayInsetPx = bottomOverlayInsetPx
+            )
+            val cosLat = projection.cosLat
+            val scale = projection.scale
+            val offsetX = projection.offsetX
+            val offsetY = projection.offsetY
 
         fun toOffset(lat: Double, lon: Double): Offset = Offset(
             offsetX + ((lon - minLon) * cosLat).toFloat() * scale,
@@ -526,6 +631,64 @@ internal fun AllTimeSlovakiaMap(
                 val o = toOffset(lat, lon)
                 drawCircle(trackColor, radius = 4.5.dp.toPx(), center = o)
                 drawCircle(dotCenter, radius = 2.dp.toPx(), center = o)
+            }
+        }
+        }
+
+        if (interactiveZoomToggle) {
+            val attribution = buildList {
+                if (railOverlay.fadedBgBands.isNotEmpty()) add("© OSM")
+                if (basemap.neighborCountries.isNotEmpty()) add("Natural Earth")
+                if (mapFocusMode.includeCzechia) add("geoBoundaries")
+            }.joinToString(" • ").takeIf { it.isNotEmpty() }
+            if (attribution != null) {
+                Text(
+                    text = attribution,
+                    fontSize = 9.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+            }
+
+            if (showToggleButton) {
+                val overviewLabelRes = when (mapFocusMode) {
+                    MapFocusMode.SK_ONLY -> R.string.itin_map_full_sk
+                    MapFocusMode.CS_BOTH -> R.string.itin_map_full_cs
+                    MapFocusMode.CZ_ONLY -> R.string.itin_map_full_cz
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                    shape = RoundedCornerShape(10.dp),
+                    tonalElevation = 2.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .onSizeChanged { toggleButtonHeightPx = it.height }
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { showFullOverview = !showFullOverview }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (showFullOverview) Icons.Default.ZoomIn else Icons.Default.Map,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = stringResource(
+                                if (showFullOverview) R.string.stats_map_zoom_routes else overviewLabelRes
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         }
     }

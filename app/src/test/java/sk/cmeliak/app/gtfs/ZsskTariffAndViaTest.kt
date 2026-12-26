@@ -249,4 +249,49 @@ class ZsskTariffAndViaTest {
         val rTrackKm = ZsskTariffCalculator.estimateRailKmForLeg(rExpress, railGraph)
         assertTrue("Expected Os and R on the same curved track to match closely ($osTrackKm vs $rTrackKm)", abs(osTrackKm - rTrackKm) <= 1)
     }
+
+    @Test
+    fun carrierDetectionMatchesAllCzechAndCrossBorderCarriersWithoutAgencyPrefix() {
+        val cases = listOf(
+            "GW Train Regio" to Carrier.GW_TRAIN,
+            "GW Train" to Carrier.GW_TRAIN,
+            "Die Länderbahn" to Carrier.TRILEX,
+            "Trilex" to Carrier.TRILEX,
+            "KŽC Doprava" to Carrier.KZC,
+            "KŽC" to Carrier.KZC,
+            "AŽD Praha" to Carrier.AZD,
+            "AŽD" to Carrier.AZD,
+            "Jindřichohradecké místní dráhy" to Carrier.JHMD,
+            "JHMD" to Carrier.JHMD,
+            "Slezské zemské dráhy" to Carrier.SZD,
+            "SZD" to Carrier.SZD,
+            "Zubačka" to Carrier.ZUBACKA,
+            "Railway Capital" to Carrier.RAILWAY_CAPITAL,
+            "Výtopna Zdice" to Carrier.VYTOPNA_ZDICE,
+            "MBM rail" to Carrier.MBM_RAIL,
+            "CityRail, a.s." to Carrier.CITY_RAIL,
+            "CityRail" to Carrier.CITY_RAIL,
+            "Rail system, s.r.o." to Carrier.RAIL_SYSTEM,
+            "Rail system" to Carrier.RAIL_SYSTEM,
+            "Gepard Express" to Carrier.GEPARD_EXPRESS,
+            "DB Fernverkehr" to Carrier.DB,
+            "DB" to Carrier.DB,
+            "Agilis / DB Regio" to Carrier.AGILIS,
+            "agilis" to Carrier.AGILIS,
+            "PKP Intercity" to Carrier.PKP_IC,
+            "PKP IC" to Carrier.PKP_IC,
+            "Koleje Śląskie" to Carrier.KOLEJE_SLASKIE,
+            "KŚ" to Carrier.KOLEJE_SLASKIE,
+            "European Sleeper" to Carrier.EUROPEAN_SLEEPER,
+            "České dráhy / Erzgebirgsbahn" to Carrier.CD,
+            "České dráhy / alex" to Carrier.CD
+        )
+        for ((agencyName, expected) in cases) {
+            assertEquals(
+                "Expected $agencyName to resolve to $expected",
+                expected,
+                Carrier.detect(agencyId = "", agencyName = agencyName)
+            )
+        }
+    }
 }

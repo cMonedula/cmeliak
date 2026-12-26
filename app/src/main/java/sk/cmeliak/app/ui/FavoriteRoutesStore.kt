@@ -22,11 +22,11 @@ class FavoriteRoutesStore(context: Context) {
             buildList(arr.length()) {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    val fromIdx = graph.stopIdToIndex[o.getString("from")] ?: continue
-                    val toIdx = graph.stopIdToIndex[o.getString("to")] ?: continue
-                    add(graph.stops[fromIdx] to graph.stops[toIdx])
+                    val from = graph.findStopByIdFlexible(o.getString("from")) ?: continue
+                    val to = graph.findStopByIdFlexible(o.getString("to")) ?: continue
+                    add(from to to)
                 }
-            }
+            }.distinctBy { it.first.id to it.second.id }
         }.getOrDefault(emptyList())
     }
 

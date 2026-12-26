@@ -104,7 +104,12 @@ fun DisruptionsFeedSheet(
     } else {
         val names = activeSources.joinToString(", ") { it.slot.localizedLabel(context) }
         val skTag = stringResource(
-            if (settings.slovakiaOnly) R.string.disruption_feed_scope_sk else R.string.disruption_feed_scope_all
+            when {
+                settings.slovakiaOnly -> R.string.disruption_feed_scope_sk
+                settings.czechiaOnly -> R.string.disruption_feed_scope_cz
+                settings.includeSlovakia && settings.includeCzechia -> R.string.disruption_feed_scope_cs
+                else -> R.string.disruption_feed_scope_all
+            }
         )
         stringResource(R.string.disruption_feed_sources_summary, names, skTag)
     }

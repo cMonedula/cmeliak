@@ -5,7 +5,12 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import sk.cmeliak.app.MainActivity
 import sk.cmeliak.app.R
 import sk.cmeliak.app.tickets.TicketRepository
@@ -18,32 +23,45 @@ import sk.cmeliak.app.trip.LiveNotificationPrefs
  */
 class CmeliakTileService : TileService() {
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
     override fun onStartListening() {
         super.onStartListening()
-        val tile = qsTile ?: return
-        val repo = TicketRepository(applicationContext)
-        val now = System.currentTimeMillis()
-        val tickets = runBlocking { repo.listTickets() }
-        val active = tickets.filterNot { it.isExpired(now) }
-            .sortedBy { if (it.departureEpochMillis > 0L) it.departureEpochMillis else Long.MAX_VALUE }
-            .firstOrNull()
-
-        val hideOnLockscreen = isLocked && !LiveNotificationPrefs.isLockscreenPublic(applicationContext)
-        tile.label = getString(R.string.tile_ticket_label)
-        if (active != null) {
-            tile.state = Tile.STATE_ACTIVE
-            tile.subtitle = if (hideOnLockscreen) getString(R.string.tile_active_ticket) else active.title
-        } else {
-            tile.state = Tile.STATE_INACTIVE
-            tile.subtitle = if (hideOnLockscreen) {
-                getString(R.string.tile_open_vault)
-            } else if (tickets.isNotEmpty()) {
-                getString(R.string.tile_archive_count, tickets.size)
-            } else {
-                getString(R.string.tile_open_vault)
+        if (qsTile == null) return
+        val appCtx = applicationContext
+        serviceScope.launch {
+            val now = System.currentTimeMillis()
+            val (tickets, lockscreenPublic) = withContext(Dispatchers.IO) {
+                val repo = TicketRepository(appCtx)
+                repo.listTickets() to LiveNotificationPrefs.isLockscreenPublic(appCtx)
             }
+            val tile = qsTile ?: return@launch
+            val active = tickets.filterNot { it.isExpired(now) }
+                .sortedBy { if (it.departureEpochMillis > 0L) it.departureEpochMillis else Long.MAX_VALUE }
+                .firstOrNull()
+
+            val hideOnLockscreen = isLocked && !lockscreenPublic
+            tile.label = getString(R.string.tile_ticket_label)
+            if (active != null) {
+                tile.state = Tile.STATE_ACTIVE
+                tile.subtitle = if (hideOnLockscreen) getString(R.string.tile_active_ticket) else active.title
+            } else {
+                tile.state = Tile.STATE_INACTIVE
+                tile.subtitle = if (hideOnLockscreen) {
+                    getString(R.string.tile_open_vault)
+                } else if (tickets.isNotEmpty()) {
+                    getString(R.string.tile_archive_count, tickets.size)
+                } else {
+                    getString(R.string.tile_open_vault)
+                }
+            }
+            tile.updateTile()
         }
-        tile.updateTile()
     }
 
     override fun onClick() {

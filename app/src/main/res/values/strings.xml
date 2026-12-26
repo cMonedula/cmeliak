@@ -258,6 +258,7 @@
     <string name="gtfs_info_dual">Current timetable until %1$s • New from %2$s to %3$s</string>
     <string name="gtfs_info_updated">Timetable valid until %1$s (updated)</string>
     <string name="gtfs_info_loaded">Timetable valid until %1$s (%2$d ms)</string>
+    <string name="gtfs_sk_disabled">Disabled • enable to restore Slovak ŽSR timetable</string>
     <string name="gtfs_cz_disabled">Disabled • enable to download Czech rail timetable</string>
     <string name="gtfs_cz_waiting">Enabled • waiting for download</string>
     <string name="gtfs_cz_dual">Current CZ until %1$s • New from %2$s to %3$s</string>
@@ -269,6 +270,7 @@
     <string name="gtfs_error_cz_incomplete">Downloaded Czech rail timetable is incomplete.</string>
     <string name="gtfs_error_untrusted_url">Untrusted download URL for timetable (%1$s).</string>
     <string name="gtfs_error_http">Server %1$s returned HTTP %2$d</string>
+    <string name="gtfs_error_need_cz_before_disable_sk">Download and enable the Czech timetable before turning off the Slovak timetable.</string>
     <string name="gtfs_error_cz_untrusted_url">Untrusted download URL for Czech timetable.</string>
     <string name="gtfs_error_github_http">GitHub returned HTTP %1$d for %2$s</string>
 
@@ -361,6 +363,7 @@
     <string name="banner_zvolen_castle_812">Railbus 812 below Zvolen Castle</string>
     <string name="banner_okuliarnik_753_rural_branch">Class 753 Okuliarnik on a rural line</string>
     <string name="banner_vectron_white_city_station">White Vectron at a city station</string>
+    <string name="banner_okuliarnik_757_night_dispatch">Class 757 locomotive at night dispatch</string>
 
     <!-- ActiveTripService & Notifications -->
     <string name="notif_channel_live_name">Active train journey (Now Bar)</string>
@@ -522,6 +525,8 @@
     <string name="vm_gtfs_updated">ŽSR timetable updated (valid until %1$s).</string>
     <string name="vm_gtfs_failed">Timetable update failed: %1$s</string>
     <string name="vm_check_connection">check connection</string>
+    <string name="vm_sk_enabled">Slovak timetable enabled.</string>
+    <string name="vm_sk_disabled">Slovak timetable disabled. Running on Czech timetable only.</string>
     <string name="vm_cz_disabled">Czech timetable turned off and removed from device.</string>
     <string name="vm_gtfs_policy_saved">Timetable check set to: %1$s</string>
     <string name="vm_gtfs_update_available_sk">A newer ŽSR timetable is available. Update it in Settings.</string>
@@ -624,6 +629,7 @@
     <string name="cd_rail_journal">Rail journal and statistics</string>
     <string name="cd_settings">Settings, appearance and ZSSK account</string>
     <string name="header_zssk_button" translatable="false">ZSSK</string>
+    <string name="header_cd_button" translatable="false">ČD</string>
     <string name="cd_merge_cancel">Cancel merging</string>
     <string name="cd_merge_tickets">Merge tickets into a route</string>
     <string name="cd_add_ticket">Add PDF or ticket image</string>
@@ -669,6 +675,10 @@
     <string name="settings_interface_heading">Interface</string>
     <string name="settings_header_zssk_title">ZSSK button in header</string>
     <string name="settings_header_zssk_sub">Quick shortcut to the Ideme vlakom app in the top bar</string>
+    <string name="settings_header_cd_title">ČD button in top bar</string>
+    <string name="settings_header_cd_sub">Quick shortcut to the Můj vlak app in the top bar</string>
+    <string name="settings_gtfs_sk_update_title">Update Slovak timetable</string>
+    <string name="settings_gtfs_sk_update_sub">Check and download current or upcoming ŽSR timetable</string>
     <string name="settings_eshop_tab_title">E-shop tab</string>
     <string name="settings_eshop_tab_sub">Built-in ZSSK e-shop in the bottom bar</string>
     <string name="settings_leg_alarms_title">Alarm buttons on leg cards</string>
@@ -780,11 +790,17 @@
     <string name="settings_licenses_header">Data sources and licenses</string>
     <string name="settings_license_gtfs_sk_title">SR Rail Timetable (GTFS)</string>
     <string name="settings_about_version_sub">Version %1$s</string>
+    <string name="settings_license_app_title">License and copyright</string>
+    <string name="settings_license_app_sub">Apache-2.0 (credit required via NOTICE) • Zuzana Miadoková (cMonedula) • original artwork All Rights Reserved</string>
+    <string name="settings_dedication_header">Dedication</string>
+    <string name="settings_dedication_body">Behind this app is a love for railways and the people who keep Slovakia moving despite the state\'s neglect. Thank you to train drivers, dispatchers, conductors, depot masters, technicians, and everyone else on the tracks, in depots, and at stations who give Čmeliak a reason to exist.</string>
     <string name="settings_license_gtfs_sk_sub">Železnice Slovenskej republiky (data.gov.sk) • CC BY 4.0 license</string>
     <string name="settings_license_map_title">Railway network and map</string>
     <string name="settings_license_map_sub" translatable="false">OpenStreetMap (ODbL) • Natural Earth (Public Domain) • geoBoundaries (CC BY 4.0)</string>
     <string name="settings_license_gtfs_cz_title">Optional Czech timetable (CZ)</string>
     <string name="settings_license_gtfs_cz_sub" translatable="false">Správa železnic (CIS JŘ) • OpenStreetMap (ODbL)</string>
+    <string name="settings_license_gtfs_historic_title">Optional historic timetable (SK + CZ)</string>
+    <string name="settings_license_gtfs_historic_sub">Railway Museum of the SR (ŽSR / ŽMSR), partner clubs &amp; CIS JŘ • CC BY 4.0 catalog</string>
     <string name="settings_license_weather_title">Destination weather forecast</string>
     <string name="settings_license_weather_sub">Open-Meteo • CC BY 4.0 license</string>
     <string name="settings_license_closures_title">Disruptions and planned closures</string>
@@ -816,6 +832,7 @@
     <string name="settings_cat_data_title">Timetables, closures and backup</string>
     <string name="settings_cat_data_feeds_sk_cz">ŽSR + CZ</string>
     <string name="settings_cat_data_feeds_sk">ŽSR</string>
+    <string name="settings_cat_data_cz_only">CZ</string>
     <string name="settings_timetables_header">Timetables</string>
     <string name="settings_disruptions_calendar_header">Disruptions and calendar</string>
     <string name="settings_backup_header">Backup</string>
@@ -1121,6 +1138,9 @@
         <item quantity="other">%1$d notices loaded</item>
     </plurals>
     <string name="disruption_settings_sk_only">Slovakia only (trains via SK)</string>
+    <string name="disruption_settings_cz_only">Czechia only (trains via CZ)</string>
+    <string name="disruption_settings_region_sk">Slovakia</string>
+    <string name="disruption_settings_region_cz">Czechia</string>
     <string name="disruption_settings_minor_closures">Single-track works without rail replacement bus</string>
     <string name="disruption_settings_minor_closures_desc">Also show routine ŽSR track closures without replacement bus service</string>
     <string name="disruption_settings_custom_desc">Independent hook for a custom RSS/JSON backend</string>
@@ -1136,6 +1156,8 @@
     <string name="disruption_feed_title">Track disruptions</string>
     <string name="disruption_feed_no_sources">No active disruption source</string>
     <string name="disruption_feed_scope_sk">SK only</string>
+    <string name="disruption_feed_scope_cz">CZ only</string>
+    <string name="disruption_feed_scope_cs">SK &amp; CZ</string>
     <string name="disruption_feed_scope_all">all countries</string>
     <string name="disruption_feed_sources_summary">Sources: %1$s • %2$s</string>
     <string name="disruption_feed_refresh_cd">Refresh feed</string>
@@ -1260,6 +1282,7 @@
     <string name="stats_top_station">Most visited station</string>
     <string name="stats_top_train">Most frequent train</string>
     <string name="stats_map_title">Map of your routes</string>
+    <string name="stats_map_zoom_routes">My routes</string>
 
     <!-- Wave 4B: Route Itinerary & Alarm Config -->
     <string name="itin_class_ordinal">Class %1$s</string>
@@ -1583,4 +1606,80 @@
     <string name="wrapped_exporter_delay_record_suffix">" (record +%1$d min)"</string>
     <string name="ticket_no_barcode_title">Historic train record</string>
     <string name="ticket_no_barcode_subtitle">No electronic barcode • used for route tracking, map, and stats</string>
+    <string name="header_historic_button">ŽMSR</string>
+    <string name="gtfs_historic_disabled">Disabled • enable to download the optional historic rail timetable</string>
+    <string name="gtfs_historic_waiting">Enabled • waiting to download</string>
+    <string name="gtfs_historic_scope_both">SK + CZ</string>
+    <string name="gtfs_historic_scope_sk">SK</string>
+    <string name="gtfs_historic_scope_cz">CZ</string>
+    <string name="gtfs_historic_loaded">Historic (%1$s) until %2$s • %3$d trips • %4$d events</string>
+    <string name="gtfs_error_historic_invalid_zip">Downloaded historic timetable is not a valid ZIP archive.</string>
+    <string name="gtfs_error_historic_empty">Downloaded historic timetable contains no trips or events.</string>
+    <string name="settings_gtfs_historic_title">Historic rail timetable (SK + CZ)</string>
+    <string name="settings_gtfs_historic_short">Historic</string>
+    <string name="settings_gtfs_historic_downloading">Downloading historic timetable…</string>
+    <string name="settings_gtfs_historic_update_title">Update historic timetable</string>
+    <string name="settings_gtfs_historic_update_sub">Downloads the combined SK catalog and extracted CZ historic operators from GitHub</string>
+    <string name="settings_gtfs_historic_scope_title">Carrier country filter</string>
+    <string name="settings_gtfs_historic_scope_sk">Slovakia only</string>
+    <string name="settings_gtfs_historic_scope_cz">Czechia only</string>
+    <string name="vm_historic_downloading">Downloading historic timetable…</string>
+    <string name="vm_historic_updated">Historic timetable updated (%1$d trips, %2$d events).</string>
+    <string name="vm_historic_disabled">Historic timetable disabled and removed.</string>
+    <string name="vm_historic_download_failed">Historic timetable download failed: %1$s</string>
+    <string name="vm_historic_record_saved">Saved trip record: %1$s</string>
+    <string name="vm_historic_record_updated">Updated trip record: %1$s</string>
+    <string name="search_historic_any_station">All stations (entire historic timetable)</string>
+    <string name="search_historic_mode_include">Include historic</string>
+    <string name="search_historic_mode_only">Historic only</string>
+    <string name="search_historic_mode_exclude">Exclude historic</string>
+    <string name="adv_section_historic">Historic trains</string>
+    <string name="search_historic_none_on_day_title">No historic train matches on this date</string>
+    <string name="search_historic_none_on_day_sub">Nearest matching historic train runs on %1$s.</string>
+    <string name="search_historic_jump_btn">Jump to nearest historic train (%1$s)</string>
+    <string name="search_historic_jump_btn_time">Jump to nearest historic train (%1$s, %2$s)</string>
+    <string name="search_historic_not_found_title">No matching historic train found</string>
+    <string name="search_historic_not_found_sub">No train in the loaded historic timetable matches these filters. Try clearing stations or changing the SK/CZ scope in Settings.</string>
+    <string name="search_historic_clear_stations">Clear stations</string>
+    <string name="search_historic_planned_title">Upcoming historic events without times (%1$d)</string>
+    <string name="search_historic_planned_sub">Tap to browse planned rides and events pending exact timetables</string>
+    <string name="search_historic_times_pending">Times not published yet</string>
+    <string name="search_historic_open_club">Organizer website</string>
+    <string name="search_action_save_historic_record">Save trip record</string>
+    <string name="gtfs_sk_disabled_cached">Disabled • cached update in storage (%1$s)</string>
+    <string name="gtfs_cz_disabled_cached">Disabled • cached in storage (%1$s)</string>
+    <string name="gtfs_historic_disabled_cached">Disabled • cached in storage (%1$s)</string>
+    <string name="settings_gtfs_sk_delete_title">Delete downloaded SK update</string>
+    <string name="settings_gtfs_sk_delete_sub">Frees %1$s (built-in timetable remains available)</string>
+    <string name="settings_gtfs_cz_delete_title">Delete Czech timetable from storage</string>
+    <string name="settings_gtfs_historic_delete_title">Delete historic timetable from storage</string>
+    <string name="settings_gtfs_delete_cached_sub">Frees %1$s • will re-download next time it is enabled</string>
+    <string name="settings_gtfs_delete_dialog_title">Delete cached timetable?</string>
+    <string name="settings_gtfs_delete_dialog_body">Removes downloaded timetable data (%1$s) from device storage.</string>
+    <string name="vm_cz_enabled_cached">Czech timetable enabled from storage</string>
+    <string name="vm_cz_disabled_kept">Czech timetable disabled (kept in storage)</string>
+    <string name="vm_historic_enabled_cached">Historic timetable enabled from storage</string>
+    <string name="vm_historic_disabled_kept">Historic timetable disabled (kept in storage)</string>
+    <string name="vm_sk_cache_deleted">Downloaded Slovak timetable update deleted</string>
+    <string name="vm_cz_cache_deleted">Czech timetable deleted from storage</string>
+    <string name="vm_historic_cache_deleted">Historic timetable deleted from storage</string>
+    <string name="vm_gtfs_update_available_historic">An update is available for the historic timetable</string>
+    <string name="vm_gtfs_auto_updated_historic">Historic timetable updated automatically</string>
+    <string name="historic_fare_cat_adult">Adult</string>
+    <string name="historic_fare_cat_child">Child</string>
+    <string name="historic_fare_cat_student">Student</string>
+    <string name="historic_fare_cat_senior">Senior</string>
+    <string name="historic_fare_cat_ztp">Disabled (ŤZP)</string>
+    <string name="historic_fare_cat_reduced">Reduced</string>
+    <string name="historic_fare_cat_family">Family</string>
+    <string name="historic_fare_cat_free">Free</string>
+    <string name="historic_fare_cat_custom">Special</string>
+    <string name="historic_fare_section_title">Historic train fare</string>
+    <string name="historic_fare_free">Free</string>
+    <string name="historic_fare_return_suffix">return %1$s</string>
+    <string name="historic_fare_no_standard_discounts">Standard carrier discounts (e.g. ZSSK 100% / student / senior) do not apply here.</string>
+    <string name="historic_fare_profile_not_offered">Selected discount (%1$s) is not offered by this operator; showing %2$s fare.</string>
+    <string name="historic_fare_chip_with_km">%1$s • ~%2$d km</string>
+    <string name="historic_fare_chip_fallback_with_km">%1$s (%2$s) • ~%3$d km</string>
+    <string name="historic_fare_planned_prefix">Fare: %1$s</string>
 </resources>

@@ -23,7 +23,10 @@ data class GtfsTimetableSet(
     val czActiveHeader: GtfsFeedHeader? = null,
     val czUpcomingHeader: GtfsFeedHeader? = null,
     val upcomingSwitchDate: LocalDate? = null,
-    val czStopCount: Int? = null
+    val czStopCount: Int? = null,
+    val historicActiveHeader: GtfsFeedHeader? = null,
+    val historicTripCount: Int? = null,
+    val historicEvents: List<HistoricCatalogEvent> = emptyList()
 ) {
     fun forDate(date: LocalDate): LoadedTimetable {
         val staged = upcoming ?: return active
@@ -49,7 +52,10 @@ data class GtfsTimetableSet(
         return forDate(date)
     }
 
-    fun formatFeedInfoText(updatedJustNow: Boolean = false): String {
+    fun formatFeedInfoText(updatedJustNow: Boolean = false, slovakEnabled: Boolean = true): String {
+        if (!slovakEnabled) {
+            return "Vypnuté • zapnutím sa obnoví slovenský grafikon ŽSR"
+        }
         val fmt = SlovakDateFormat.DATE_FMT
         val curHeader = skActiveHeader ?: active.graph.toFeedHeader()
         val curEnd = formatGtfsYmdSk(curHeader.feedEndDate)
@@ -74,7 +80,10 @@ data class GtfsTimetableSet(
         }
     }
 
-    fun formatFeedInfoText(context: Context, updatedJustNow: Boolean = false): String {
+    fun formatFeedInfoText(context: Context, updatedJustNow: Boolean = false, slovakEnabled: Boolean = true): String {
+        if (!slovakEnabled) {
+            return context.getString(R.string.gtfs_sk_disabled)
+        }
         val fmt = SlovakDateFormat.DATE_FMT
         val curHeader = skActiveHeader ?: active.graph.toFeedHeader()
         val curEnd = formatGtfsYmdSk(curHeader.feedEndDate)
@@ -134,6 +143,38 @@ data class GtfsTimetableSet(
         } else {
             context.getString(R.string.gtfs_cz_loaded_no_count, curEnd)
         }
+    }
+
+    fun formatHistoricFeedInfoText(enabled: Boolean, scope: HistoricCarrierScope): String {
+        if (!enabled) {
+            return "Vypnuté • zapnutím sa stiahne doplnkový historický grafikon"
+        }
+        val activeHist = historicActiveHeader ?: return "Zapnuté • čaká na stiahnutie"
+        val curEnd = formatGtfsYmdSk(activeHist.feedEndDate).ifBlank { activeHist.feedEndDate }
+        val trips = historicTripCount ?: 0
+        val events = historicEvents.size
+        val scopeLabel = when (scope) {
+            HistoricCarrierScope.BOTH -> "SK + ČR"
+            HistoricCarrierScope.SK_ONLY -> "SK"
+            HistoricCarrierScope.CZ_ONLY -> "ČR"
+        }
+        return "Historický ($scopeLabel) do $curEnd • $trips spojov • $events akcií"
+    }
+
+    fun formatHistoricFeedInfoText(context: Context, enabled: Boolean, scope: HistoricCarrierScope): String {
+        if (!enabled) {
+            return context.getString(R.string.gtfs_historic_disabled)
+        }
+        val activeHist = historicActiveHeader ?: return context.getString(R.string.gtfs_historic_waiting)
+        val curEnd = formatGtfsYmdSk(activeHist.feedEndDate).ifBlank { activeHist.feedEndDate }
+        val trips = historicTripCount ?: 0
+        val events = historicEvents.size
+        val scopeLabel = when (scope) {
+            HistoricCarrierScope.BOTH -> context.getString(R.string.gtfs_historic_scope_both)
+            HistoricCarrierScope.SK_ONLY -> context.getString(R.string.gtfs_historic_scope_sk)
+            HistoricCarrierScope.CZ_ONLY -> context.getString(R.string.gtfs_historic_scope_cz)
+        }
+        return context.getString(R.string.gtfs_historic_loaded, scopeLabel, curEnd, trips, events)
     }
 }
 

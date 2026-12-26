@@ -10,7 +10,9 @@ import android.graphics.Color
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import sk.cmeliak.app.MainActivity
 import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsRepository
@@ -30,8 +32,17 @@ class CmeliakTicketWidget : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray
     ) {
-        for (appWidgetId in appWidgetIds) {
-            updateSingleWidget(context, appWidgetManager, appWidgetId)
+        val appCtx = context.applicationContext
+        val idsCopy = appWidgetIds.copyOf()
+        val pendingResult = goAsync()
+        WidgetRefreshCoordinator.ioScope.launch {
+            try {
+                for (appWidgetId in idsCopy) {
+                    updateSingleWidgetNow(appCtx, appWidgetManager, appWidgetId)
+                }
+            } finally {
+                pendingResult?.finish()
+            }
         }
     }
 
@@ -44,7 +55,7 @@ class CmeliakTicketWidget : AppWidgetProvider() {
         const val ACTION_OPEN_SEARCH = "sk.cmeliak.app.WIDGET_OPEN_SEARCH"
         const val ACTION_START_NOW_BAR = "sk.cmeliak.app.WIDGET_START_NOW_BAR"
 
-        internal fun startNowBarFromWidget(context: Context) {
+        internal suspend fun startNowBarFromWidget(context: Context) = withContext(Dispatchers.IO) {
             val appCtx = context.applicationContext
             val repo = TicketRepository(appCtx)
             val now = System.currentTimeMillis()
@@ -53,7 +64,7 @@ class CmeliakTicketWidget : AppWidgetProvider() {
                 ?: tickets.firstOrNull()?.departureEpochMillis
                 ?: 0L
             val gtfsGraph = runCatching {
-                runBlocking { GtfsRepository(appCtx).ensureLoadedSet().forEpochMillis(targetDepMs).graph }
+                GtfsRepository(appCtx).ensureLoadedSet().forEpochMillis(targetDepMs).graph
             }.getOrNull()
             when {
                 activeGroup != null -> ActiveTripService.startForTripGroup(appCtx, activeGroup, gtfsGraph)
@@ -63,21 +74,26 @@ class CmeliakTicketWidget : AppWidgetProvider() {
         }
 
         fun refreshAll(context: Context) {
-            val mgr = AppWidgetManager.getInstance(context)
-            val ids = mgr.getAppWidgetIds(ComponentName(context, CmeliakTicketWidget::class.java))
-            for (id in ids) {
-                updateSingleWidget(context, mgr, id)
-            }
-            CmeliakFavoriteRouteWidget.refreshAll(context)
-            CmeliakDepartureBoardWidget.refreshAll(context)
+            WidgetRefreshCoordinator.enqueueAll(context)
         }
 
-        private fun loadActiveSelection(
+        internal suspend fun refreshAllNow(context: Context) = withContext(Dispatchers.IO) {
+            val appCtx = context.applicationContext
+            val mgr = AppWidgetManager.getInstance(appCtx)
+            val ids = mgr.getAppWidgetIds(ComponentName(appCtx, CmeliakTicketWidget::class.java))
+            for (id in ids) {
+                updateSingleWidgetNow(appCtx, mgr, id)
+            }
+            CmeliakFavoriteRouteWidget.refreshAllNow(appCtx)
+            CmeliakDepartureBoardWidget.refreshAllNow(appCtx)
+        }
+
+        private suspend fun loadActiveSelection(
             repo: TicketRepository,
             now: Long
         ): Pair<List<StoredTicket>, ResolvedTripGroup?> {
-            val allTickets = runBlocking { repo.listTickets() }
-            val allGroups = runBlocking { repo.listTripGroups() }
+            val allTickets = repo.listTickets()
+            val allGroups = repo.listTripGroups()
             val byId = allTickets.associateBy { it.id }
 
             val activeGroup = allGroups.mapNotNull { g ->
@@ -91,11 +107,11 @@ class CmeliakTicketWidget : AppWidgetProvider() {
             return (activeSingles.ifEmpty { allTickets }) to activeGroup
         }
 
-        internal fun updateSingleWidget(
+        internal suspend fun updateSingleWidgetNow(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int
-        ) {
+        ) = withContext(Dispatchers.IO) {
             val repo = TicketRepository(context.applicationContext)
             val now = System.currentTimeMillis()
             val (tickets, activeGroup) = loadActiveSelection(repo, now)

@@ -1,5 +1,7 @@
 package sk.cmeliak.app.gtfs
 
+import androidx.annotation.StringRes
+import sk.cmeliak.app.R as AppR
 import sk.cmeliak.app.trip.Carrier
 import java.text.Normalizer
 import java.time.LocalDate
@@ -23,8 +25,87 @@ data class RouteInfo(
     val longName: String,
     val desc: String,
     val colorHex: String,
-    val textColorHex: String
+    val textColorHex: String,
+    val agencyUrl: String = ""
 )
+
+data class HistoricEventStop(
+    val name: String,
+    val stopId: String,
+    val lat: Double,
+    val lon: Double
+)
+
+enum class HistoricFareCategory(
+    val id: String,
+    @StringRes val defaultLabelRes: Int
+) {
+    ADULT("adult", AppR.string.historic_fare_cat_adult),
+    CHILD("child", AppR.string.historic_fare_cat_child),
+    STUDENT("student", AppR.string.historic_fare_cat_student),
+    SENIOR("senior", AppR.string.historic_fare_cat_senior),
+    ZTP("ztp", AppR.string.historic_fare_cat_ztp),
+    REDUCED("reduced", AppR.string.historic_fare_cat_reduced),
+    FAMILY("family", AppR.string.historic_fare_cat_family),
+    FREE("free", AppR.string.historic_fare_cat_free),
+    CUSTOM("custom", AppR.string.historic_fare_cat_custom);
+
+    companion object {
+        fun fromId(raw: String?): HistoricFareCategory {
+            val clean = raw?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            return entries.firstOrNull { it.id == clean } ?: CUSTOM
+        }
+    }
+}
+
+data class HistoricFareTier(
+    val category: HistoricFareCategory,
+    val label: String = "",
+    val price: Double? = null,
+    val roundTripPrice: Double? = null
+)
+
+data class HistoricEventFare(
+    val currency: String = "EUR",
+    val isFree: Boolean = false,
+    val standardDiscountsApply: Boolean = false,
+    val note: String = "",
+    val tiers: List<HistoricFareTier> = emptyList()
+) {
+    val hasDisplayableInfo: Boolean
+        get() = isFree || tiers.isNotEmpty() || note.isNotBlank()
+}
+
+data class HistoricCatalogEvent(
+    val id: String,
+    val title: String,
+    val kind: String,
+    val status: String,
+    val carrierId: String,
+    val country: String,
+    val dates: List<LocalDate>,
+    val routeStops: List<HistoricEventStop>,
+    val roundTrip: Boolean,
+    val rollingStock: String,
+    val traction: String,
+    val organizer: String,
+    val url: String,
+    val phone: String,
+    val note: String,
+    val timedTripsCount: Int,
+    val fare: HistoricEventFare? = null
+) {
+    companion object {
+        fun extractEventIdFromTripId(tripId: String): String? {
+            val clean = tripId.trim().removePrefix("hist:")
+            if (!clean.startsWith("hist_sk:")) return null
+            val body = clean.removePrefix("hist_sk:")
+            val sep = body.indexOf("__T")
+            val id = if (sep > 0) body.substring(0, sep) else body
+            return id.takeIf { it.isNotBlank() }
+        }
+    }
+}
 
 data class TripInfo(
     val index: Int,
@@ -126,7 +207,7 @@ data class GtfsGraph(
     }
 
     fun resolveStopIndex(stop: Stop): Int? {
-        stopIdToIndex[stop.id]?.let { return it }
+        findStopByIdFlexible(stop.id)?.let { return it.index }
         return stops.firstOrNull { it.normalizedName == stop.normalizedName }?.index
     }
 
@@ -215,24 +296,54 @@ data class GtfsGraph(
 
     fun findBestStop(query: String): Stop? = stopLookupIndex.findBestStop(query)
 
+    /**
+     * Resolves a stop ID across `SK_ONLY`, `CS_BOTH`, and `CZ_ONLY` modes where Czech stop IDs
+     * may be stored with or without the `"cz:"` merger prefix.
+     */
+    fun findStopByIdFlexible(rawId: String): Stop? {
+        val clean = rawId.trim()
+        if (clean.isEmpty()) return null
+        stopIdToIndex[clean]?.let { idx -> stops.getOrNull(idx)?.let { return it } }
+        val bare = clean.removePrefix("hist:").removePrefix("cz:")
+        val candidates = listOf(bare, "cz:$bare", "hist:$bare", "hist:cz:$bare")
+        for (cand in candidates) {
+            if (cand != clean) {
+                stopIdToIndex[cand]?.let { idx -> stops.getOrNull(idx)?.let { return it } }
+            }
+        }
+        return null
+    }
+
     fun searchStops(query: String, limit: Int = 15): List<Stop> {
         val q = normalizeSk(query).trim()
         if (q.isEmpty()) {
-            // Default popular Slovak railway hubs
-            val hubs = listOf(
+            val skHubs = listOf(
                 "Bratislava hl.st.", "Košice", "Žilina", "Zvolen osob.st.", "Zvolen os.st.",
                 "Banská Bystrica", "Trnava", "Poprad-Tatry", "Trenčín", "Nitra",
                 "Prešov", "Vrútky", "Nové Zámky"
             )
-            return hubs.mapNotNull { h -> stops.firstOrNull { it.name.equals(h, ignoreCase = true) } }
-                .distinctBy { it.id }
+            val czHubs = listOf(
+                "Praha hl.n.", "Brno hl.n.", "Ostrava hl.n.", "Plzeň hl.n.",
+                "Olomouc hl.n.", "Pardubice hl.n.", "České Budějovice",
+                "Hradec Králové hl.n.", "Liberec", "Ústí nad Labem hl.n.",
+                "Břeclav", "Bohumín", "Zlín střed", "Jihlava"
+            )
+            fun matchHubs(names: List<String>): List<Stop> =
+                names.mapNotNull { h -> stops.firstOrNull { it.name.equals(h, ignoreCase = true) } }
+                    .distinctBy { it.id }
+            val hasSlovakStops = stops.any { it.id.startsWith("56") }
+            val primary = if (hasSlovakStops) matchHubs(skHubs) else matchHubs(czHubs)
+            if (primary.isNotEmpty()) return primary
+            val secondary = if (hasSlovakStops) matchHubs(czHubs) else matchHubs(skHubs)
+            if (secondary.isNotEmpty()) return secondary
+            return stops.asSequence().distinctBy { it.id }.take(limit).toList()
         }
         return stops.asSequence()
             .mapNotNull { stop ->
                 val n = stop.normalizedName
                 val rank = when {
                     n == q -> 0
-                    n.startsWith(q) && (stop.name.contains("hl.st.") || stop.name.contains("os.st.") || stop.name.contains("mesto")) -> 1
+                    n.startsWith(q) && (stop.name.contains("hl.st.") || stop.name.contains("hl.n.") || stop.name.contains("os.st.") || stop.name.contains("mesto")) -> 1
                     n.startsWith(q) -> 2
                     n.contains(" $q") || n.contains("-$q") -> 3
                     n.contains(q) -> 4
@@ -241,8 +352,9 @@ data class GtfsGraph(
                 if (rank != null) rank to stop else null
             }
             .sortedWith(compareBy({ it.first }, { it.second.name.length }, { it.second.name }))
-            .take(limit)
             .map { it.second }
+            .distinctBy { it.id }
+            .take(limit)
             .toList()
     }
 
@@ -442,10 +554,17 @@ data class SearchResult(
     val searchTimeMs: Double,
     val scannedConnections: Int,
     val nextLaterDate: LocalDate? = null,
-    val nextLaterDepSec: Int? = null
+    val nextLaterDepSec: Int? = null,
+    val nextHistoricDate: LocalDate? = null,
+    val nextHistoricDepSec: Int? = null,
+    val historicNotFoundAnywhere: Boolean = false,
+    val isHistoricBrowseResult: Boolean = false
 ) {
     val hasLaterConnectionsNextDay: Boolean
         get() = nextLaterDate != null && nextLaterDepSec != null
+
+    val hasNearestHistoricDate: Boolean
+        get() = nextHistoricDate != null
 }
 
 fun normalizeSk(text: String): String {

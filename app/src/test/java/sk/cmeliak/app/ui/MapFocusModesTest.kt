@@ -203,4 +203,63 @@ class MapFocusModesTest {
         val neighbors = loadNeighbors()
         assertFalse(neighbors.any { it.code == "SK" })
     }
+
+    @Test
+    fun allTimeRoutesViewportZoomsToRoutesAndTogglesToFullOverview() {
+        val localPts = listOf(49.22 to 18.74, 49.11 to 18.92)
+        val zoomed = computeAllTimeRoutesViewport(localPts, showFullOverview = false, mapFocusMode = MapFocusMode.SK_ONLY)
+        val fullSk = computeAllTimeRoutesViewport(localPts, showFullOverview = true, mapFocusMode = MapFocusMode.SK_ONLY)
+        val skBounds = MapFocusMode.SK_ONLY.overviewBounds()
+
+        assertEquals(skBounds.minLat, fullSk.minLat, 1e-4)
+        assertEquals(skBounds.maxLat, fullSk.maxLat, 1e-4)
+        assertEquals(skBounds.minLon, fullSk.minLon, 1e-4)
+        assertEquals(skBounds.maxLon, fullSk.maxLon, 1e-4)
+
+        assertTrue(zoomed.minLat < 49.11 && zoomed.maxLat > 49.22)
+        assertTrue(zoomed.minLon < 18.74 && zoomed.maxLon > 18.92)
+        assertTrue((zoomed.maxLon - zoomed.minLon) < (fullSk.maxLon - fullSk.minLon) * 0.5)
+
+        val crossBorder = listOf(49.22 to 18.74, 50.08 to 14.43)
+        val expanded = computeAllTimeRoutesViewport(crossBorder, showFullOverview = true, mapFocusMode = MapFocusMode.SK_ONLY)
+        assertTrue(expanded.minLon < skBounds.minLon && expanded.maxLat > skBounds.maxLat)
+
+        val emptyFallback = computeAllTimeRoutesViewport(emptyList(), showFullOverview = false, mapFocusMode = MapFocusMode.SK_ONLY)
+        assertEquals(skBounds.minLat, emptyFallback.minLat, 1e-4)
+        assertEquals(skBounds.maxLon, emptyFallback.maxLon, 1e-4)
+    }
+
+    @Test
+    fun allTimeRoutesViewportUsesTightPaddingAndProjectsAboveToggleButton() {
+        val pts = listOf(48.15 to 17.11, 49.85 to 19.05)
+        val zoomed = computeAllTimeRoutesViewport(pts, showFullOverview = false, mapFocusMode = MapFocusMode.SK_ONLY)
+        val padBottom = 48.15 - zoomed.minLat
+        val padTop = zoomed.maxLat - 49.85
+        assertTrue("Expected tight bottom lat padding (< 0.20), got $padBottom", padBottom < 0.20)
+        assertTrue("Expected tight top lat padding (< 0.20), got $padTop", padTop < 0.20)
+
+        val canvasW = 1000f
+        val canvasH = 600f
+        val topPad = 18f
+        val bottomPad = 18f
+        val overlayInset = 120f
+        val proj = computeMapCanvasProjection(
+            viewport = zoomed,
+            canvasWidthPx = canvasW,
+            canvasHeightPx = canvasH,
+            horizontalPadPx = 24f,
+            topPadPx = topPad,
+            bottomPadPx = bottomPad,
+            bottomOverlayInsetPx = overlayInset
+        )
+        val usableBottom = canvasH - overlayInset - bottomPad
+        assertTrue("Expected offsetY >= topPad, got ${proj.offsetY}", proj.offsetY >= topPad - 1e-3f)
+        assertTrue(
+            "Expected bottom of projected map <= usableBottom ($usableBottom), got ${proj.offsetY + proj.mapPixelH}",
+            proj.offsetY + proj.mapPixelH <= usableBottom + 1e-3f
+        )
+        val expectedMidY = (topPad + usableBottom) * 0.5f
+        val actualMidY = proj.offsetY + proj.mapPixelH * 0.5f
+        assertEquals(expectedMidY, actualMidY, 0.5f)
+    }
 }

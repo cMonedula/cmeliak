@@ -34,6 +34,7 @@ enum class DisruptionSourceSlot(
     val defaultEnabled: Boolean,
     val defaultUrl: String,
     val isAlwaysSlovakia: Boolean = false,
+    val isAlwaysCzechia: Boolean = false,
     @StringRes val labelRes: Int? = null
 ) {
     ZSSK(
@@ -56,6 +57,7 @@ enum class DisruptionSourceSlot(
         label = "České dráhy (ČD)",
         defaultEnabled = true,
         defaultUrl = "https://www.cd.cz/rss/omezeni.rss",
+        isAlwaysCzechia = true,
         labelRes = R.string.disruption_src_cd
     ),
     REGIOJET(
@@ -105,10 +107,17 @@ data class DisruptionSourceConfig(
 }
 
 data class DisruptionSettings(
-    val slovakiaOnly: Boolean = true,
+    val includeSlovakia: Boolean = true,
+    val includeCzechia: Boolean = false,
     val showMinorTrackClosures: Boolean = false,
     val sources: List<DisruptionSourceConfig> = DisruptionSourceSlot.entries.map { DisruptionSourceConfig(it) }
 ) {
+    val slovakiaOnly: Boolean
+        get() = includeSlovakia && !includeCzechia
+
+    val czechiaOnly: Boolean
+        get() = includeCzechia && !includeSlovakia
+
     fun activeSources(): List<DisruptionSourceConfig> = sources.filter { it.validUrlOrNull() != null }
 }
 
@@ -434,6 +443,30 @@ object DisruptionMatcher {
         Regex("""(?<![a-z0-9])${Regex.escape(tok)}(?![a-z0-9])""")
     }
 
+    private val CZECH_STATION_TOKENS = listOf(
+        "praha", "brno", "ostrava", "olomouc", "pardubice", "breclav", "bohumin", "plzen",
+        "hradec kralove", "ceske budejovice", "liberec", "usti nad labem", "karlovy vary",
+        "jihlava", "zlin", "prerov", "opava", "vsetin", "horni lidec", "mosty u jablunkova",
+        "cesky tesin", "hodonin", "velka nad velickou", "vlarsky prusmyk", "hranice na morave",
+        "valasske mezirici", "kolin", "beroun", "tabor", "cheb", "decin", "kralupy", "benesov",
+        "kutna hora", "havlickuv brod", "zabreh", "sumperk", "krnov", "karvina", "trinec",
+        "havirov", "frydek-mistek", "frydek mistek", "nachod", "hronov", "broumov", "trutnov",
+        "bylnice", "brumov", "uhersky brod", "veseli nad moravou", "sudomerice", "rohatec",
+        "lanzhot", "kuty", "cadca", "puchov", "skalica", "holic"
+    )
+
+    private val CZECH_FALLBACK_KEYWORDS = CZECH_STATION_TOKENS + listOf(
+        "cesko", "cesk", "cd", "sprava zeleznic", "szdc"
+    )
+
+    private val CZECH_STATION_REGEXES = CZECH_STATION_TOKENS.map { tok ->
+        Regex("""(?<![a-z0-9])${Regex.escape(tok)}(?![a-z0-9])""")
+    }
+
+    private val CZECH_FALLBACK_REGEXES = CZECH_FALLBACK_KEYWORDS.map { tok ->
+        Regex("""(?<![a-z0-9])${Regex.escape(tok)}(?![a-z0-9])""")
+    }
+
     /** Cross-border corridors connecting a Slovak hub/border junction with its border branch & foreign stations. */
     private val CROSS_BORDER_CORRIDORS = listOf(
         BorderCorridor(
@@ -625,6 +658,65 @@ object DisruptionMatcher {
             val bodyWithoutLineHeader = stripLineHeaders(normalizeSk(d.text))
             SLOVAK_FALLBACK_REGEXES.any { rx -> rx.containsMatchIn(bodyWithoutLineHeader) }
         }
+    }
+
+    /**
+     * Filters disruptions to those affecting Czechia (used in CZ-only mode or when only Česko is enabled):
+     * - ČD items (`isAlwaysCzechia = true`) are always kept.
+     * - Foreign/custom items (e.g. ZSSK/ŽSR):
+     *   1. International/express train matching an exact (category + number) in Czech trips -> keep.
+     *   2. If explicit section endpoints exist, check against unambiguous Czech/cross-border stations.
+     *   3. Otherwise check body text (without line header) against Czech keywords/stations.
+     */
+    fun filterToCzechia(items: List<TrainDisruption>, graph: GtfsGraph?): List<TrainDisruption> {
+        if (items.isEmpty()) return items
+        val czFullTrainCodes: Set<String> = graph?.trips?.asSequence()
+            ?.filter { it.route.agencyId.startsWith("cz:") }
+            ?.flatMap { t ->
+                val combined = "${t.route.shortName} ${t.shortName}"
+                TRAIN_CODE_REGEX.findAll(combined).map { m ->
+                    "${m.groupValues[1].uppercase(Locale.ROOT)} ${m.groupValues[2]}"
+                }
+            }
+            ?.toSet()
+            .orEmpty()
+
+        return items.filter { d ->
+            val slot = DisruptionSourceSlot.fromId(d.sourceId)
+            if (slot?.isAlwaysCzechia == true) return@filter true
+
+            val normalizedLabels = d.trainLabels.map { it.uppercase(Locale.ROOT).replace(Regex("""\s+"""), " ").trim() }
+            if (czFullTrainCodes.isNotEmpty() && normalizedLabels.any { label ->
+                    val cat = label.substringBefore(' ')
+                    cat in INTERNATIONAL_TRAIN_CATEGORIES && label in czFullTrainCodes
+                }
+            ) {
+                return@filter true
+            }
+
+            val sections = extractAffectedSections(d.text)
+            if (sections.isNotEmpty()) {
+                return@filter sections.any { section ->
+                    section.endpoints.any { ep ->
+                        CZECH_STATION_REGEXES.any { rx -> rx.containsMatchIn(ep) }
+                    }
+                }
+            }
+
+            val bodyWithoutLineHeader = stripLineHeaders(normalizeSk(d.text))
+            CZECH_FALLBACK_REGEXES.any { rx -> rx.containsMatchIn(bodyWithoutLineHeader) }
+        }
+    }
+
+    fun filterByCountries(
+        items: List<TrainDisruption>,
+        includeSlovakia: Boolean,
+        includeCzechia: Boolean,
+        graph: GtfsGraph?
+    ): List<TrainDisruption> = when {
+        includeSlovakia && !includeCzechia -> filterToSlovakia(items, graph)
+        includeCzechia && !includeSlovakia -> filterToCzechia(items, graph)
+        else -> items
     }
 
     private val SK_ZONE: ZoneId = ZoneId.of("Europe/Bratislava")
@@ -1236,7 +1328,16 @@ class DisruptionRepository(private val appContext: Context) {
 
     fun loadSettings(): DisruptionSettings {
         val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val skOnly = prefs.getBoolean(KEY_SK_ONLY, true)
+        val includeSk: Boolean
+        val includeCz: Boolean
+        if (prefs.contains(KEY_INCLUDE_SK) || prefs.contains(KEY_INCLUDE_CZ)) {
+            includeSk = prefs.getBoolean(KEY_INCLUDE_SK, true)
+            includeCz = prefs.getBoolean(KEY_INCLUDE_CZ, false)
+        } else {
+            val legacySkOnly = prefs.getBoolean(KEY_SK_ONLY, true)
+            includeSk = true
+            includeCz = !legacySkOnly
+        }
         val showMinor = prefs.getBoolean(KEY_SHOW_MINOR_TRACK_CLOSURES, false)
         val sources = DisruptionSourceSlot.entries.map { slot ->
             val enabled = prefs.getBoolean("src_${slot.id}_enabled", slot.defaultEnabled)
@@ -1245,7 +1346,8 @@ class DisruptionRepository(private val appContext: Context) {
             DisruptionSourceConfig(slot = slot, enabled = enabled, url = url)
         }
         return DisruptionSettings(
-            slovakiaOnly = skOnly,
+            includeSlovakia = includeSk,
+            includeCzechia = includeCz,
             showMinorTrackClosures = showMinor,
             sources = sources
         )
@@ -1253,6 +1355,8 @@ class DisruptionRepository(private val appContext: Context) {
 
     fun saveSettings(settings: DisruptionSettings) {
         val ed = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        ed.putBoolean(KEY_INCLUDE_SK, settings.includeSlovakia)
+        ed.putBoolean(KEY_INCLUDE_CZ, settings.includeCzechia)
         ed.putBoolean(KEY_SK_ONLY, settings.slovakiaOnly)
         ed.putBoolean(KEY_SHOW_MINOR_TRACK_CLOSURES, settings.showMinorTrackClosures)
         for (src in settings.sources) {
@@ -1294,11 +1398,12 @@ class DisruptionRepository(private val appContext: Context) {
                 }
                 .sortedByDescending { it.publishedEpochMs }
 
-            val finalItems = if (settings.slovakiaOnly) {
-                DisruptionMatcher.filterToSlovakia(merged, graph)
-            } else {
-                merged
-            }
+            val finalItems = DisruptionMatcher.filterByCountries(
+                items = merged,
+                includeSlovakia = settings.includeSlovakia,
+                includeCzechia = settings.includeCzechia,
+                graph = graph
+            )
 
             cachedList = finalItems
             lastFetchMs = now
@@ -1340,6 +1445,8 @@ class DisruptionRepository(private val appContext: Context) {
     companion object {
         private const val PREFS = "cmeliak_disruption_prefs_v2"
         private const val KEY_SK_ONLY = "slovakia_only"
+        private const val KEY_INCLUDE_SK = "include_slovakia"
+        private const val KEY_INCLUDE_CZ = "include_czechia"
         private const val KEY_SHOW_MINOR_TRACK_CLOSURES = "show_minor_track_closures"
         private const val CACHE_TTL_MS = 3 * 60_000L
         private const val MAX_FEED_BYTES = 5 * 1024 * 1024

@@ -570,7 +570,24 @@ object StationNameMatcher {
             if (UA_TOKENS.any { tokenMatches(norm, it) }) return NeighborCountry.UA
         }
         return when (carrier) {
-            Carrier.CD, Carrier.REGIOJET, Carrier.LEO_EXPRESS, Carrier.ARRIVA -> NeighborCountry.CZ
+            Carrier.CD,
+            Carrier.REGIOJET,
+            Carrier.LEO_EXPRESS,
+            Carrier.ARRIVA,
+            Carrier.GW_TRAIN,
+            Carrier.TRILEX,
+            Carrier.KZC,
+            Carrier.AZD,
+            Carrier.JHMD,
+            Carrier.SZD,
+            Carrier.ZUBACKA,
+            Carrier.RAILWAY_CAPITAL,
+            Carrier.VYTOPNA_ZDICE,
+            Carrier.MBM_RAIL,
+            Carrier.CITY_RAIL,
+            Carrier.RAIL_SYSTEM,
+            Carrier.GEPARD_EXPRESS -> NeighborCountry.CZ
+            Carrier.PKP_IC, Carrier.KOLEJE_SLASKIE -> NeighborCountry.PL
             Carrier.OEBB -> NeighborCountry.AT
             Carrier.MAV -> NeighborCountry.HU
             else -> null

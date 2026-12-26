@@ -1,0 +1,2250 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Čmeliak – Editor historického grafikonu</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f3ee;
+      --surface: #ffffff;
+      --surface-alt: #f8f7f2;
+      --surface-hover: #efede6;
+      --border: #d9d5c8;
+      --border-strong: #beb8a6;
+      --text: #1c211e;
+      --text-muted: #59615c;
+      --green: #178e57;
+      --green-dark: #1b6b46;
+      --green-soft: rgba(23, 142, 87, 0.12);
+      --cream: #fff4dc;
+      --red: #d8321e;
+      --red-soft: rgba(216, 50, 30, 0.11);
+      --amber: #b4690e;
+      --amber-soft: rgba(180, 105, 14, 0.12);
+      --blue: #0066b3;
+      --blue-soft: rgba(0, 102, 179, 0.11);
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 6px 18px rgba(0, 0, 0, 0.04);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #101412;
+        --surface: #171d1a;
+        --surface-alt: #1f2723;
+        --surface-hover: #26302b;
+        --border: #2c3832;
+        --border-strong: #3f4f47;
+        --text: #eef1ef;
+        --text-muted: #a2ada7;
+        --green: #22b26e;
+        --green-dark: #178e57;
+        --green-soft: rgba(34, 178, 110, 0.16);
+        --cream: #fff4dc;
+        --red: #f05a47;
+        --red-soft: rgba(240, 90, 71, 0.16);
+        --amber: #ebb04d;
+        --amber-soft: rgba(235, 176, 77, 0.16);
+        --blue: #58a6ff;
+        --blue-soft: rgba(88, 166, 255, 0.16);
+        --shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg: #101412;
+      --surface: #171d1a;
+      --surface-alt: #1f2723;
+      --surface-hover: #26302b;
+      --border: #2c3832;
+      --border-strong: #3f4f47;
+      --text: #eef1ef;
+      --text-muted: #a2ada7;
+      --green: #22b26e;
+      --green-dark: #178e57;
+      --green-soft: rgba(34, 178, 110, 0.16);
+      --cream: #fff4dc;
+      --red: #f05a47;
+      --red-soft: rgba(240, 90, 71, 0.16);
+      --amber: #ebb04d;
+      --amber-soft: rgba(235, 176, 77, 0.16);
+      --blue: #58a6ff;
+      --blue-soft: rgba(88, 166, 255, 0.16);
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 16px 18px 40px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      margin-bottom: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-badge {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--green-dark);
+      color: var(--cream);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .brand p {
+      margin: 1px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button, .btn {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 9px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-alt);
+      color: var(--text);
+      padding: 7px 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    button:hover, .btn:hover {
+      background: var(--surface-hover);
+    }
+
+    button.primary, .btn.primary {
+      background: var(--green-dark);
+      color: var(--cream);
+      border-color: var(--green-dark);
+    }
+
+    button.primary:hover, .btn.primary:hover {
+      background: var(--green);
+      border-color: var(--green);
+    }
+
+    button.danger {
+      color: var(--red);
+      border-color: rgba(216, 50, 30, 0.35);
+      background: var(--red-soft);
+    }
+
+    button.small {
+      padding: 4px 8px;
+      font-size: 12px;
+      border-radius: 7px;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .source-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      display: none;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: end;
+    }
+
+    .source-bar.open { display: flex; }
+
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      padding: 0 4px;
+    }
+
+    .status-strip .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .chip.green { background: var(--green-soft); border-color: rgba(23, 142, 87, 0.3); color: var(--green); }
+    .chip.amber { background: var(--amber-soft); border-color: rgba(180, 105, 14, 0.3); color: var(--amber); }
+    .chip.blue { background: var(--blue-soft); border-color: rgba(0, 102, 179, 0.3); color: var(--blue); }
+    .chip.red { background: var(--red-soft); border-color: rgba(216, 50, 30, 0.3); color: var(--red); }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 980px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .sidebar-controls {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    input[type="text"], input[type="date"], input[type="url"], input[type="number"], select, textarea {
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--text);
+      background: var(--surface-alt);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 7px 10px;
+      width: 100%;
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 60px;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: 2px solid var(--green);
+      outline-offset: -1px;
+    }
+
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .pill {
+      padding: 4px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .pill.active {
+      background: var(--green-dark);
+      color: var(--cream);
+      border-color: var(--green-dark);
+    }
+
+    .entry-list {
+      max-height: calc(100vh - 280px);
+      overflow-y: auto;
+      divide-y: 1px solid var(--border);
+    }
+
+    .entry-item {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: background 0.1s ease;
+    }
+
+    .entry-item:hover { background: var(--surface-alt); }
+    .entry-item.selected {
+      background: var(--green-soft);
+      box-shadow: inset 3px 0 0 var(--green);
+    }
+
+    .entry-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .entry-item-title {
+      font-weight: 600;
+      font-size: 13px;
+      line-height: 1.3;
+    }
+
+    .entry-item-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .editor-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .section {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      background: var(--surface-alt);
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .section-head h3 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-muted);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 720px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    }
+
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .date-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .date-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .date-chip button {
+      border: none;
+      background: transparent;
+      padding: 0 2px;
+      color: var(--red);
+      font-weight: 700;
+    }
+
+    .stop-row, .route-row {
+      display: grid;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .route-row {
+      grid-template-columns: 28px 1fr auto;
+    }
+
+    .stop-row {
+      grid-template-columns: 28px 1fr 84px 84px 82px 82px auto;
+    }
+
+    .fare-row {
+      display: grid;
+      grid-template-columns: 165px 1fr 104px 104px auto;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    @media (max-width: 820px) {
+      .stop-row, .fare-row {
+        grid-template-columns: 24px 1fr 1fr;
+      }
+      .fare-row {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .trip-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .trip-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .validation-box {
+      padding: 10px 12px;
+      border-radius: 9px;
+      font-size: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .validation-box.warn {
+      background: var(--amber-soft);
+      border-color: rgba(180, 105, 14, 0.4);
+      color: var(--amber);
+    }
+
+    .validation-box.err {
+      background: var(--red-soft);
+      border-color: rgba(216, 50, 30, 0.4);
+      color: var(--red);
+    }
+
+    .validation-box.ok {
+      background: var(--green-soft);
+      border-color: rgba(23, 142, 87, 0.35);
+      color: var(--green);
+    }
+
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+      max-width: 820px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    pre.code {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: var(--green-dark);
+      color: var(--cream);
+      padding: 9px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+      z-index: 80;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .drag-over { outline: 3px dashed var(--green); outline-offset: -6px; }
+    .row-inline { display: flex; gap: 6px; align-items: center; }
+    .muted { color: var(--text-muted); font-size: 12px; }
+    .mono { font-family: var(--mono); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">Č</div>
+        <div>
+          <h1>Čmeliak – Editor historického grafikonu</h1>
+          <p>Lokálny nástroj na doplnenie časov, nových jázd a prípravu Pull Requestu</p>
+        </div>
+      </div>
+      <div class="toolbar-actions">
+        <button id="btnToggleSource" title="Nastaviť repozitár alebo vetvu">Zdroj GH</button>
+        <button id="btnFetchGh">Načítať z GitHubu</button>
+        <button id="btnOpenFile">Otvoriť JSON</button>
+        <input id="fileInput" type="file" accept=".json,application/json" hidden>
+        <button id="btnExportPr" class="primary">Export / PR šablóna</button>
+        <button id="btnTheme" title="Prepnúť svetlý / tmavý režim">Téma</button>
+      </div>
+    </header>
+
+    <div id="sourceBar" class="source-bar">
+      <label class="field" style="flex: 2; min-width: 180px;">
+        GitHub repozitár (owner/repo)
+        <input id="cfgRepo" type="text" value="cMonedula/cmeliak">
+      </label>
+      <label class="field" style="flex: 1; min-width: 110px;">
+        Vetva
+        <input id="cfgBranch" type="text" value="main">
+      </label>
+      <label class="field" style="flex: 2; min-width: 220px;">
+        Cesta k súboru
+        <input id="cfgPath" type="text" list="catalogPathSuggestions" value="historic_timetable/sk_historic_2026.json">
+      </label>
+      <button id="btnSaveSource" class="small">Uložiť</button>
+    </div>
+
+    <div class="status-strip">
+      <div class="chips">
+        <span id="chipSource" class="chip">Žiadny katalóg</span>
+        <span id="chipStats" class="chip">0 záznamov</span>
+        <span id="chipDiff" class="chip">Bez zmien</span>
+        <span id="chipAutosave" class="chip" style="display:none;">Rozpracované uložené v prehliadači</span>
+      </div>
+      <div class="row-inline">
+        <button id="btnRestoreDraft" class="small" style="display:none;">Obnoviť rozpracované</button>
+        <button id="btnClearDraft" class="small" style="display:none;">Zahodiť lokálnu zálohu</button>
+      </div>
+    </div>
+
+    <main class="workspace">
+      <aside class="panel">
+        <div class="panel-header">
+          <h2>Zoznam jázd a podujatí</h2>
+          <button id="btnAddEntry" class="primary small">+ Nová jazda</button>
+        </div>
+        <div class="sidebar-controls">
+          <input id="searchInput" type="text" placeholder="Hľadať názov, stanicu, rušeň, klub...">
+          <div class="filter-pills" id="filterPills">
+            <button class="pill active" data-filter="all">Všetky</button>
+            <button class="pill" data-filter="planned">Bez časov</button>
+            <button class="pill" data-filter="confirmed">Potvrdené</button>
+            <button class="pill" data-filter="ride">Jazdy</button>
+            <button class="pill" data-filter="event">Podujatia</button>
+          </div>
+          <select id="monthSelect">
+            <option value="">Všetky mesiace</option>
+            <option value="01">Január</option>
+            <option value="02">Február</option>
+            <option value="03">Marec</option>
+            <option value="04">Apríl</option>
+            <option value="05">Máj</option>
+            <option value="06">Jún</option>
+            <option value="07">Júl</option>
+            <option value="08">August</option>
+            <option value="09">September</option>
+            <option value="10">Október</option>
+            <option value="11">November</option>
+            <option value="12">December</option>
+          </select>
+        </div>
+        <div id="entryList" class="entry-list"></div>
+      </aside>
+
+      <section class="panel" id="editorPanel">
+        <div id="emptyEditor" class="empty-state">
+          <p><strong>Vyber jazdu zo zoznamu alebo načítaj katalóg z GitHubu.</strong></p>
+          <p class="muted">Môžeš sem aj pretiahnuť lokálny súbor <code>sk_historic_RRRR.json</code>.</p>
+        </div>
+        <div id="editorContent" class="editor-body" style="display:none;"></div>
+      </section>
+    </main>
+  </div>
+
+  <datalist id="stationSuggestions"></datalist>
+  <datalist id="catalogPathSuggestions">
+    <option value="historic_timetable/sk_historic_2026.json"></option>
+    <option value="historic_timetable/sk_historic_2027.json"></option>
+  </datalist>
+
+  <div id="prModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="panel-header" style="padding: 0 0 10px 0;">
+        <h2>Export katalógu a šablóna Pull Requestu</h2>
+        <button id="btnCloseModal" class="small">Zavrieť</button>
+      </div>
+
+      <div id="diffSummaryBox" class="validation-box"></div>
+
+      <div class="row-inline" style="flex-wrap: wrap;">
+        <button id="btnDownloadJson" class="primary">Stiahnuť JSON</button>
+        <button id="btnCopyJson">Kopírovať celý JSON</button>
+        <a id="linkEditGh" class="btn" target="_blank" rel="noopener">Otvoriť súbor na GitHube</a>
+        <a id="linkCompareGh" class="btn" target="_blank" rel="noopener">Otvoriť PR stránku</a>
+      </div>
+
+      <div>
+        <div class="section-head" style="margin-bottom: 6px;">
+          <h3>Názov Pull Requestu</h3>
+          <button id="btnCopyPrTitle" class="small">Kopírovať názov</button>
+        </div>
+        <input id="prTitleInput" type="text" readonly>
+      </div>
+
+      <div>
+        <div class="section-head" style="margin-bottom: 6px;">
+          <h3>Telo Pull Requestu (Markdown)</h3>
+          <button id="btnCopyPrBody" class="small">Kopírovať PR šablónu</button>
+        </div>
+        <pre id="prBodyPreview" class="code"></pre>
+      </div>
+
+      <div>
+        <div class="section-head" style="margin-bottom: 6px;">
+          <h3>Lokálny git postup (pre fork alebo vetvu)</h3>
+          <button id="btnCopyGit" class="small">Kopírovať príkazy</button>
+        </div>
+        <pre id="gitSnippet" class="code"></pre>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    (() => {
+      const STORAGE_CFG = "cmeliak_hist_editor_cfg_v1";
+      const STORAGE_DRAFT = "cmeliak_hist_editor_draft_v1";
+      const STORAGE_THEME = "cmeliak_hist_editor_theme_v1";
+
+      const CARRIERS = [
+        { id: "historic", label: "VVUŽ-ŽMSR (historic)" },
+        { id: "trez", label: "TREŽ" },
+        { id: "zssk", label: "ZSSK" },
+        { id: "cd", label: "ČD" },
+        { id: "kzc", label: "KŽC Doprava" },
+        { id: "jhmd", label: "JHMD" },
+        { id: "szd", label: "Slezské zemské dráhy" },
+        { id: "zubacka", label: "Zubačka (CZ)" },
+        { id: "railwaycapital", label: "Railway Capital" },
+        { id: "vytopnazdice", label: "Výtopna Zdice" },
+        { id: "mbmrail", label: "MBM rail" },
+        { id: "cityrail", label: "CityRail" },
+        { id: "railsystem", label: "Rail system" },
+        { id: "regiojet", label: "RegioJet" },
+        { id: "leoexpress", label: "Leo Express" }
+      ];
+
+      const FARE_CATEGORIES = [
+        { id: "adult", label: "Dospelý" },
+        { id: "child", label: "Dieťa" },
+        { id: "student", label: "Študent" },
+        { id: "senior", label: "Senior / dôchodca" },
+        { id: "ztp", label: "ŤZP" },
+        { id: "reduced", label: "Zľavnený" },
+        { id: "family", label: "Rodinný" },
+        { id: "free", label: "Bezplatne" },
+        { id: "custom", label: "Vlastná kategória" }
+      ];
+
+      function parsePriceInput(raw) {
+        const text = String(raw ?? "").trim().replace(",", ".");
+        if (!text) return undefined;
+        const n = Number(text);
+        if (!Number.isFinite(n) || n < 0) return undefined;
+        return Math.round(n * 100) / 100;
+      }
+
+      function normalizeFareForSave(fare) {
+        if (!fare || typeof fare !== "object") return undefined;
+        const currency = String(fare.currency || "EUR").toUpperCase() === "CZK" ? "CZK" : "EUR";
+        const isFree = !!fare.isFree;
+        const standardDiscountsApply = !!fare.standardDiscountsApply;
+        const note = String(fare.note || "").trim();
+        const tiers = (Array.isArray(fare.tiers) ? fare.tiers : [])
+          .map((t) => {
+            const category = FARE_CATEGORIES.some((c) => c.id === t?.category) ? t.category : "custom";
+            const label = String(t?.label || "").trim();
+            const price = parsePriceInput(t?.price);
+            const roundTripPrice = parsePriceInput(t?.roundTripPrice);
+            if (price === undefined && roundTripPrice === undefined && category !== "free") return null;
+            const out = { category };
+            if (label) out.label = label;
+            if (price !== undefined) out.price = price;
+            if (roundTripPrice !== undefined) out.roundTripPrice = roundTripPrice;
+            return out;
+          })
+          .filter(Boolean);
+        if (!isFree && tiers.length === 0 && !note) return undefined;
+        return { currency, isFree, standardDiscountsApply, note, tiers };
+      }
+
+      function syncEntryFare(entry, fareObj) {
+        const norm = normalizeFareForSave(fareObj);
+        if (norm) {
+          entry.fare = norm;
+        } else {
+          delete entry.fare;
+        }
+      }
+
+      const STATIONS = [
+        "Bratislava hl.st.", "Bratislava-Nové Mesto", "Bratislava východ", "Bratislava-Rača",
+        "Bratislava-Vajnory", "Bratislava-Lamač", "Bratislava-Petržalka", "Devínska N.Ves",
+        "Kúty", "Malacky", "Zohor", "Plavecké Podhradie", "Senica", "Jablonica",
+        "Brezová pod Bradlom", "Skalica na Slovensku", "Trnava", "Leopoldov", "Galanta",
+        "Šaľa", "Tešedíkovo", "Nové Zámky", "Štúrovo", "Komárno", "Dunajská Streda",
+        "Nitra", "Zbehy", "Radošina", "Zlaté Moravce", "Topoľčianky", "Topoľčany",
+        "Piešťany", "Nové Mesto n.Váhom", "Myjava", "Vrbovce", "Trenčín", "Trenčianska Teplá",
+        "Nemšová", "Lednické Rovne", "Púchov", "Žilina", "Rajec", "Čadca", "Krásno nad Kysucou",
+        "Vrútky", "Martin", "Kraľovany", "Oravský Podzámok", "Trstená", "Ružomberok",
+        "Ľubochňa", "Liptovský Mikuláš", "Liptovský Hrádok", "Štrba", "Štrbské Pleso",
+        "Starý Smokovec", "Tatranská Lomnica", "Tatranská Polianka", "Svit", "Poprad-Tatry",
+        "Kežmarok", "Spišská Belá zast.", "Podolínec", "Plaveč", "Spišská Nová Ves",
+        "Levoča", "Margecany", "Gelnica", "Kysak", "Prešov", "Lipany", "Bardejov",
+        "Košice", "Slovenské Nové Mesto", "Turňa nad Bodvou", "Dvorníky-Zádiel", "Jasov",
+        "Medzev", "Prievidza", "Nitrianske Pravno", "Veľké Bielice", "Horná Štubňa",
+        "Diviaky", "Kremnica", "Harmanec jaskyňa", "Banská Bystrica", "Zvolen os.st.",
+        "Dobrá Niva", "Banská Štiavnica", "Hronec", "Tisovec", "Zbojská", "Muráň",
+        "Červená Skala", "Dobšinská Ľadová Jaskyňa", "Mlynky", "Plešivec", "Slavošovce",
+        "Rožňava", "Rusovce", "Břeclav", "Brno hl.n.", "Olomouc hl.n.", "Znojmo",
+        "Jeseník", "Zlaté Hory", "Vracov", "Veselí nad Moravou", "Benešov u Prahy",
+        "Praha hl.n.", "Budapest", "Kraków Główny", "Krynica-Zdrój", "Wien Hbf"
+      ];
+
+      const MONTH_NAMES = {
+        "01": "Január", "02": "Február", "03": "Marec",
+        "04": "Apríl", "05": "Máj", "06": "Jún", "07": "Júl",
+        "08": "August", "09": "September", "10": "Október", "11": "November", "12": "December"
+      };
+
+      const state = {
+        cfg: loadCfg(),
+        catalog: null,
+        baselineMap: new Map(),
+        sourceLabel: "Žiadny katalóg",
+        selectedId: null,
+        filter: "all",
+        month: "",
+        search: "",
+        dirty: false
+      };
+
+      const el = (id) => document.getElementById(id);
+
+      function loadCfg() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_CFG) || "null");
+          if (saved && saved.repo && saved.branch && saved.path) return saved;
+        } catch (_) {}
+        return {
+          repo: "cMonedula/cmeliak",
+          branch: "main",
+          path: "historic_timetable/sk_historic_2026.json"
+        };
+      }
+
+      function saveCfg() {
+        localStorage.setItem(STORAGE_CFG, JSON.stringify(state.cfg));
+      }
+
+      function toast(msg) {
+        const t = el("toast");
+        t.textContent = msg;
+        t.classList.add("show");
+        clearTimeout(toast._timer);
+        toast._timer = setTimeout(() => t.classList.remove("show"), 2200);
+      }
+
+      function deepClone(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function slugify(str) {
+        return (str || "")
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "")
+          .slice(0, 48) || "nova-jazda";
+      }
+
+      let lastTripShiftMin = "120";
+
+      function shiftHhMm(timeStr, offsetMin) {
+        const trimmed = (timeStr || "").trim();
+        if (!trimmed) return "";
+        const m = /^(\d{1,2}):(\d{2})$/.exec(trimmed);
+        if (!m) return timeStr;
+        const h = Number(m[1]);
+        const min = Number(m[2]);
+        let total = h * 60 + min + offsetMin;
+        if (total < 0) total = ((total % 1440) + 1440) % 1440;
+        const outH = String(Math.floor(total / 60)).padStart(2, "0");
+        const outM = String(total % 60).padStart(2, "0");
+        return `${outH}:${outM}`;
+      }
+
+      function canonicalEntry(entry) {
+        return JSON.stringify({
+          id: entry.id || "",
+          title: entry.title || "",
+          kind: entry.kind || "ride",
+          status: entry.status || "planned",
+          carrierId: entry.carrierId || "historic",
+          country: entry.country || "SK",
+          dates: [...(entry.dates || [])].sort(),
+          route: entry.route || [],
+          roundTrip: !!entry.roundTrip,
+          rollingStock: entry.rollingStock || "",
+          traction: entry.traction || "mixed",
+          organizer: entry.organizer || "",
+          url: entry.url || "",
+          phone: entry.phone || "",
+          note: entry.note || "",
+          fare: normalizeFareForSave(entry.fare) || null,
+          trips: (entry.trips || []).map((t) => ({
+            trainCode: t.trainCode || "",
+            headsign: t.headsign || "",
+            dates: t.dates && t.dates.length ? [...t.dates].sort() : undefined,
+            stops: (t.stops || []).map((s) => ({
+              name: s.name || "",
+              arr: s.arr || "",
+              dep: s.dep || "",
+              lat: s.lat !== undefined && s.lat !== "" ? Number(s.lat) : undefined,
+              lon: s.lon !== undefined && s.lon !== "" ? Number(s.lon) : undefined
+            }))
+          }))
+        });
+      }
+
+      function computeDiff() {
+        const added = [];
+        const modified = [];
+        const timedAdded = [];
+        const removed = [];
+        const currentIds = new Set();
+
+        for (const e of (state.catalog?.entries || [])) {
+          currentIds.add(e.id);
+          const base = state.baselineMap.get(e.id);
+          if (!base) {
+            added.push(e);
+            if ((e.trips || []).length > 0) timedAdded.push(e);
+          } else if (canonicalEntry(e) !== canonicalEntry(base)) {
+            modified.push({ before: base, after: e });
+            if ((base.trips || []).length === 0 && (e.trips || []).length > 0) {
+              timedAdded.push(e);
+            }
+          }
+        }
+        for (const [id, base] of state.baselineMap.entries()) {
+          if (!currentIds.has(id)) removed.push(base);
+        }
+        return { added, modified, timedAdded, removed };
+      }
+
+      function resolveCatalogPath(catalog, currentPath, loadedFilename = null) {
+        const cleanCurrent = String(currentPath || "").trim().replace(/^\/+/, "");
+        const slashIdx = cleanCurrent.lastIndexOf("/");
+        const dir = slashIdx >= 0 ? cleanCurrent.slice(0, slashIdx) : "historic_timetable";
+        const parsedYear = Number(catalog?.year);
+        const validYear = Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= 2199 ? parsedYear : null;
+        const country = String(catalog?.country || "SK").trim().toLowerCase() || "sk";
+        const cleanLoadedName = loadedFilename ? String(loadedFilename).trim().split(/[\\/]/).pop() : "";
+
+        let candidate = cleanLoadedName
+          ? `${dir}/${cleanLoadedName}`
+          : (cleanCurrent || `${dir}/${country}_historic_${validYear || new Date().getFullYear()}.json`);
+
+        if (validYear !== null) {
+          candidate = candidate.replace(
+            /([a-z]{2}_historic_)(\d{4})(\.json)$/i,
+            (_, prefix, existingYear, ext) => (Number(existingYear) !== validYear ? `${prefix}${validYear}${ext}` : `${prefix}${existingYear}${ext}`)
+          );
+        }
+        return candidate;
+      }
+
+      function syncPathForCatalog(catalog, loadedFilename = null) {
+        const nextPath = resolveCatalogPath(catalog, state.cfg.path, loadedFilename);
+        if (state.cfg.path !== nextPath) {
+          state.cfg = { ...state.cfg, path: nextPath };
+          saveCfg();
+        }
+        const pathInput = el("cfgPath");
+        if (pathInput) pathInput.value = state.cfg.path;
+        return nextPath;
+      }
+
+      function setCatalog(data, sourceLabel, markBaseline = true, loadedFilename = null) {
+        if (!data || data.format !== "cmeliak-historic-catalog" || !Array.isArray(data.entries)) {
+          throw new Error("Neplatný formát súboru (očakáva sa cmeliak-historic-catalog).");
+        }
+        state.catalog = deepClone(data);
+        state.sourceLabel = sourceLabel;
+        syncPathForCatalog(state.catalog, loadedFilename);
+        if (markBaseline) {
+          state.baselineMap = new Map(data.entries.map((e) => [e.id, deepClone(e)]));
+          state.dirty = false;
+        } else {
+          state.dirty = true;
+        }
+        if (!state.selectedId || !state.catalog.entries.some((e) => e.id === state.selectedId)) {
+          state.selectedId = state.catalog.entries[0]?.id || null;
+        }
+        renderAll();
+      }
+
+      function persistDraft() {
+        if (!state.catalog) return;
+        try {
+          localStorage.setItem(STORAGE_DRAFT, JSON.stringify({
+            savedAt: new Date().toISOString(),
+            cfg: state.cfg,
+            catalog: state.catalog,
+            baseline: Array.from(state.baselineMap.values()),
+            sourceLabel: state.sourceLabel
+          }));
+          el("chipAutosave").style.display = "inline-flex";
+          el("btnClearDraft").style.display = "inline-flex";
+        } catch (_) {}
+      }
+
+      function checkDraftAvailable() {
+        try {
+          const raw = localStorage.getItem(STORAGE_DRAFT);
+          if (raw) {
+            el("btnRestoreDraft").style.display = "inline-flex";
+            el("btnClearDraft").style.display = "inline-flex";
+          }
+        } catch (_) {}
+      }
+
+      function touchCatalog() {
+        if (!state.catalog) return;
+        state.catalog.updatedAt = new Date().toISOString().slice(0, 10);
+        state.dirty = true;
+        persistDraft();
+        renderStatus();
+        renderEntryList();
+      }
+
+      async function fetchFromGithub() {
+        const repoVal = el("cfgRepo")?.value.trim();
+        const branchVal = el("cfgBranch")?.value.trim();
+        const pathVal = el("cfgPath")?.value.trim();
+        state.cfg = {
+          repo: repoVal || state.cfg.repo || "cMonedula/cmeliak",
+          branch: branchVal || state.cfg.branch || "main",
+          path: pathVal || state.cfg.path || `historic_timetable/sk_historic_${new Date().getFullYear()}.json`
+        };
+        saveCfg();
+        const { repo, branch, path } = state.cfg;
+        const url = `https://raw.githubusercontent.com/${repo}/${branch}/${path}?t=${Date.now()}`;
+        el("btnFetchGh").disabled = true;
+        el("btnFetchGh").textContent = "Načítavam…";
+        try {
+          const res = await fetch(url, { cache: "no-store" });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          setCatalog(data, `GitHub: ${repo}@${branch}`, true);
+          el("btnRestoreDraft").style.display = "none";
+          toast(`Načítaných ${data.entries.length} záznamov z GitHubu.`);
+        } catch (err) {
+          toast(`Chyba pri načítaní z GitHubu (${err.message}). Použi Otvoriť JSON.`);
+        } finally {
+          el("btnFetchGh").disabled = false;
+          el("btnFetchGh").textContent = "Načítať z GitHubu";
+        }
+      }
+
+      function loadFile(file) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(String(reader.result || ""));
+            setCatalog(data, `Lokálny súbor: ${file.name}`, true, file.name);
+            toast(`Otvorených ${data.entries.length} záznamov zo súboru ${file.name}.`);
+          } catch (err) {
+            toast(`Nepodarilo sa načítať JSON: ${err.message}`);
+          }
+        };
+        reader.readAsText(file, "utf-8");
+      }
+
+      function getFilteredEntries() {
+        const list = state.catalog?.entries || [];
+        const q = state.search.trim().toLowerCase();
+        return list.filter((e) => {
+          if (state.filter === "planned" && e.status !== "planned") return false;
+          if (state.filter === "confirmed" && e.status !== "confirmed") return false;
+          if (state.filter === "ride" && e.kind !== "ride") return false;
+          if (state.filter === "event" && e.kind !== "event") return false;
+          if (state.month && !(e.dates || []).some((d) => d.slice(5, 7) === state.month)) return false;
+          if (q) {
+            const hay = [
+              e.id, e.title, e.rollingStock, e.organizer,
+              (e.route || []).join(" "), e.note
+            ].join(" ").toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        });
+      }
+
+      function renderStatus() {
+        el("chipSource").textContent = state.sourceLabel;
+        if (!state.catalog) {
+          el("chipStats").textContent = "0 záznamov";
+          el("chipDiff").textContent = "Bez zmien";
+          el("chipDiff").className = "chip";
+          return;
+        }
+        const entries = state.catalog.entries || [];
+        const confirmed = entries.filter((e) => e.status === "confirmed").length;
+        const timedTrips = entries.reduce((acc, e) => acc + ((e.trips || []).length), 0);
+        const yearPrefix = state.catalog.year ? `Rok ${state.catalog.year} • ` : "";
+        el("chipStats").textContent = `${yearPrefix}${entries.length} záznamov • ${confirmed} potvrdených • ${timedTrips} spojov`;
+
+        const diff = computeDiff();
+        const totalDiff = diff.added.length + diff.modified.length + diff.removed.length;
+        if (totalDiff === 0) {
+          el("chipDiff").textContent = "Bez zmien";
+          el("chipDiff").className = "chip";
+        } else {
+          el("chipDiff").textContent = `+${diff.added.length} / ~${diff.modified.length} / -${diff.removed.length}`;
+          el("chipDiff").className = "chip amber";
+        }
+      }
+
+      function formatSkDate(iso) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return iso || "";
+        const [y, m, d] = iso.split("-");
+        return `${Number(d)}. ${Number(m)}. ${y}`;
+      }
+
+      function escapeHtml(s) {
+        return String(s ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderEntryList() {
+        const container = el("entryList");
+        if (!state.catalog) {
+          container.innerHTML = `<div class="empty-state muted">Najprv načítaj katalóg.</div>`;
+          return;
+        }
+        const entries = getFilteredEntries();
+        if (entries.length === 0) {
+          container.innerHTML = `<div class="empty-state muted">Žiadny záznam nezodpovedá filtru.</div>`;
+          return;
+        }
+        container.innerHTML = entries.map((e) => {
+          const isSel = e.id === state.selectedId;
+          const firstDate = (e.dates || [])[0] || "";
+          const extraDates = (e.dates || []).length > 1 ? ` (+${e.dates.length - 1})` : "";
+          const badgeClass = e.status === "confirmed" ? "green" : "amber";
+          const badgeText = e.status === "confirmed" ? `Potvrdené (${(e.trips || []).length})` : "Bez časov";
+          const routeText = (e.route || []).slice(0, 3).join(" – ") + ((e.route || []).length > 3 ? " …" : "");
+          return `
+            <div class="entry-item ${isSel ? "selected" : ""}" data-id="${escapeHtml(e.id)}">
+              <div class="entry-item-top">
+                <span class="entry-item-title">${escapeHtml(e.title || "(bez názvu)")}</span>
+                <span class="chip ${badgeClass}">${badgeText}</span>
+              </div>
+              <div class="entry-item-meta">
+                <span class="mono">${escapeHtml(formatSkDate(firstDate))}${extraDates}</span>
+                <span>${e.kind === "event" ? "Podujatie" : "Jazda"}</span>
+                ${routeText ? `<span>${escapeHtml(routeText)}</span>` : ""}
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        container.querySelectorAll(".entry-item").forEach((node) => {
+          node.addEventListener("click", () => {
+            state.selectedId = node.getAttribute("data-id");
+            renderEntryList();
+            renderEditor();
+          });
+        });
+      }
+
+      function validateEntry(entry) {
+        const errors = [];
+        const warnings = [];
+        const idCount = (state.catalog?.entries || []).filter((e) => e.id === entry.id).length;
+        if (!entry.id || !/^[a-z0-9-]+$/.test(entry.id)) {
+          errors.push("ID smie obsahovať len malé písmená bez diakritiky, číslice a pomlčky.");
+        } else if (idCount > 1) {
+          errors.push(`Duplicitné ID: ${entry.id}`);
+        }
+        if (!entry.title.trim()) errors.push("Chýba názov jazdy alebo podujatia.");
+        if (!entry.dates || entry.dates.length === 0) warnings.push("Nie je zadaný žiadny dátum.");
+
+        const timeRe = /^([01]?\d|2[0-3]):[0-5]\d$/;
+        let validTrips = 0;
+        (entry.trips || []).forEach((tr, idx) => {
+          const label = tr.trainCode || `Spoj #${idx + 1}`;
+          if (!tr.stops || tr.stops.length < 2) {
+            errors.push(`${label}: musí mať aspoň 2 zastávky.`);
+            return;
+          }
+          let prevMin = -1;
+          let tripOk = true;
+          tr.stops.forEach((st, sIdx) => {
+            if (!st.name.trim()) {
+              errors.push(`${label}, zastávka ${sIdx + 1}: chýba názov.`);
+              tripOk = false;
+            }
+            const hasArr = !!st.arr;
+            const hasDep = !!st.dep;
+            if (!hasArr && !hasDep) {
+              errors.push(`${label}, ${st.name || "#" + (sIdx + 1)}: zadaj aspoň príchod alebo odchod.`);
+              tripOk = false;
+            }
+            if (hasArr && !timeRe.test(st.arr)) {
+              errors.push(`${label}, ${st.name}: neplatný čas príchodu (${st.arr}). Použi HH:MM.`);
+              tripOk = false;
+            }
+            if (hasDep && !timeRe.test(st.dep)) {
+              errors.push(`${label}, ${st.name}: neplatný čas odchodu (${st.dep}). Použi HH:MM.`);
+              tripOk = false;
+            }
+            const tStr = hasArr ? st.arr : st.dep;
+            if (timeRe.test(tStr)) {
+              const [h, m] = tStr.split(":").map(Number);
+              const curMin = h * 60 + m;
+              if (sIdx > 0 && curMin + 120 < prevMin) {
+                warnings.push(`${label}, ${st.name}: čas (${tStr}) je nižší než predchádzajúca zastávka.`);
+              }
+              prevMin = curMin;
+            }
+          });
+          if (tripOk) validTrips++;
+        });
+
+        if (entry.status === "confirmed" && validTrips === 0) {
+          warnings.push("Záznam je označený ako potvrdený, ale nemá žiaden kompletný spoj s časmi.");
+        }
+        if (entry.status === "planned" && validTrips > 0) {
+          warnings.push("Záznam už má platný spoj s časmi. Prepni stav na „Potvrdené“.");
+        }
+        return { errors, warnings, validTrips };
+      }
+
+      function renderEditor() {
+        const empty = el("emptyEditor");
+        const content = el("editorContent");
+        const entry = state.catalog?.entries?.find((e) => e.id === state.selectedId);
+        if (!entry) {
+          empty.style.display = "block";
+          content.style.display = "none";
+          return;
+        }
+        empty.style.display = "none";
+        content.style.display = "flex";
+
+        const val = validateEntry(entry);
+        let valBoxClass = "ok";
+        let valBoxHtml = "Všetky polia a časy sú v poriadku.";
+        if (val.errors.length > 0) {
+          valBoxClass = "err";
+          valBoxHtml = `<strong>Chyby (${val.errors.length}):</strong> ${val.errors.map(escapeHtml).join(" • ")}`;
+        } else if (val.warnings.length > 0) {
+          valBoxClass = "warn";
+          valBoxHtml = `<strong>Upozornenia:</strong> ${val.warnings.map(escapeHtml).join(" • ")}`;
+        }
+
+        const datesHtml = (entry.dates || []).sort().map((d, i) => `
+          <span class="date-chip">
+            ${escapeHtml(d)}
+            <button type="button" data-del-date="${i}" title="Odstrániť dátum">×</button>
+          </span>
+        `).join("");
+
+        const routeHtml = (entry.route || []).map((st, i) => `
+          <div class="route-row">
+            <span class="muted mono">${i + 1}.</span>
+            <input type="text" list="stationSuggestions" value="${escapeHtml(st)}" data-route-idx="${i}">
+            <div class="row-inline">
+              <button type="button" class="small" data-route-up="${i}" ${i === 0 ? "disabled" : ""}>↑</button>
+              <button type="button" class="small" data-route-dn="${i}" ${i === entry.route.length - 1 ? "disabled" : ""}>↓</button>
+              <button type="button" class="small danger" data-route-del="${i}">×</button>
+            </div>
+          </div>
+        `).join("");
+
+        const tripsHtml = (entry.trips || []).map((tr, tIdx) => {
+          const stopsHtml = (tr.stops || []).map((st, sIdx) => `
+            <div class="stop-row">
+              <span class="muted mono">${sIdx + 1}.</span>
+              <input type="text" list="stationSuggestions" placeholder="Stanica" value="${escapeHtml(st.name || "")}" data-st="${tIdx}:${sIdx}:name">
+              <input type="text" class="mono" placeholder="Prích HH:MM" value="${escapeHtml(st.arr || "")}" data-st="${tIdx}:${sIdx}:arr">
+              <input type="text" class="mono" placeholder="Odch HH:MM" value="${escapeHtml(st.dep || "")}" data-st="${tIdx}:${sIdx}:dep">
+              <input type="text" class="mono" placeholder="Lat" value="${st.lat ?? ""}" data-st="${tIdx}:${sIdx}:lat">
+              <input type="text" class="mono" placeholder="Lon" value="${st.lon ?? ""}" data-st="${tIdx}:${sIdx}:lon">
+              <div class="row-inline">
+                <button type="button" class="small" data-st-up="${tIdx}:${sIdx}" ${sIdx === 0 ? "disabled" : ""}>↑</button>
+                <button type="button" class="small" data-st-dn="${tIdx}:${sIdx}" ${sIdx === tr.stops.length - 1 ? "disabled" : ""}>↓</button>
+                <button type="button" class="small danger" data-st-del="${tIdx}:${sIdx}">×</button>
+              </div>
+            </div>
+          `).join("");
+
+          return `
+            <div class="trip-card">
+              <div class="trip-card-head">
+                <div class="row-inline" style="flex: 1; flex-wrap: wrap;">
+                  <input type="text" placeholder="Číslo vlaku (napr. MOs 30200)" value="${escapeHtml(tr.trainCode || "")}" data-tr="${tIdx}:trainCode" style="max-width: 190px;">
+                  <input type="text" placeholder="Smer (headsign)" value="${escapeHtml(tr.headsign || "")}" data-tr="${tIdx}:headsign" style="max-width: 210px;">
+                  <input type="text" placeholder="Dátumy len pre tento spoj (voliteľné, čiarkou)" value="${escapeHtml((tr.dates || []).join(", "))}" data-tr-dates="${tIdx}" style="flex: 1; min-width: 210px;">
+                </div>
+                <div class="row-inline">
+                  <button type="button" class="small" data-tr-dup="${tIdx}" title="Duplikovať spoj s posunom časov">Duplikovať (+posun)</button>
+                  <button type="button" class="small danger" data-tr-del="${tIdx}">Odstrániť spoj</button>
+                </div>
+              </div>
+              <div class="muted" style="margin-bottom: 6px;">Poradie • Názov stanice • Príchod • Odchod • Lat (voliteľné) • Lon (voliteľné)</div>
+              ${stopsHtml}
+              <div class="row-inline" style="margin-top: 6px;">
+                <button type="button" class="small" data-st-add="${tIdx}">+ Pridať zastávku</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        const fareDraft = entry.fare || { currency: "EUR", isFree: false, standardDiscountsApply: false, note: "", tiers: [] };
+        const fareRowsHtml = (fareDraft.tiers || []).map((t, fIdx) => `
+          <div class="fare-row">
+            <select data-fare-tier="${fIdx}:category">
+              ${FARE_CATEGORIES.map((c) => `<option value="${c.id}" ${t.category === c.id ? "selected" : ""}>${escapeHtml(c.label)}</option>`).join("")}
+            </select>
+            <input type="text" placeholder="Vlastný popis (napr. Dieťa 6–15 r.)" value="${escapeHtml(t.label || "")}" data-fare-tier="${fIdx}:label">
+            <input type="text" class="mono" placeholder="Jednosm. (${escapeHtml(fareDraft.currency || "EUR")})" value="${t.price !== undefined && t.price !== null ? escapeHtml(String(t.price)) : ""}" data-fare-tier="${fIdx}:price">
+            <input type="text" class="mono" placeholder="Spiat. (volit.)" value="${t.roundTripPrice !== undefined && t.roundTripPrice !== null ? escapeHtml(String(t.roundTripPrice)) : ""}" data-fare-tier="${fIdx}:roundTripPrice">
+            <button type="button" class="small danger" data-fare-del="${fIdx}" title="Odstrániť kategóriu">×</button>
+          </div>
+        `).join("");
+
+        content.innerHTML = `
+          <div class="panel-header" style="padding: 0 0 10px 0;">
+            <div>
+              <h2 style="font-size: 16px;">${escapeHtml(entry.title || "Nová jazda")}</h2>
+              <span class="muted mono">${escapeHtml(entry.id)}</span>
+            </div>
+            <div class="row-inline" style="flex-wrap: wrap;">
+              ${val.validTrips > 0 && entry.status !== "confirmed" ? `<button type="button" id="btnMarkConfirmed" class="primary small">Označiť ako potvrdené</button>` : ""}
+              ${(entry.trips || []).length > 0 ? `<button type="button" id="btnExportTicketJson" class="small">Export ako lístok JSON</button>` : ""}
+              <button type="button" id="btnDuplicateEntry" class="small">Duplikovať</button>
+              <button type="button" id="btnDeleteEntry" class="small danger">Odstrániť</button>
+            </div>
+          </div>
+
+          <div class="validation-box ${valBoxClass}">${valBoxHtml}</div>
+
+          <div class="section">
+            <div class="section-head"><h3>Základné údaje</h3></div>
+            <div class="grid-2" style="margin-bottom: 10px;">
+              <label class="field">
+                Názov akcie / jazdy
+                <input type="text" data-field="title" value="${escapeHtml(entry.title || "")}">
+              </label>
+              <label class="field">
+                ID záznamu (slug)
+                <div class="row-inline">
+                  <input type="text" class="mono" data-field="id" value="${escapeHtml(entry.id || "")}">
+                  <button type="button" class="small" id="btnAutoSlug" title="Vygenerovať ID z dátumu a názvu">Auto</button>
+                </div>
+              </label>
+            </div>
+            <div class="grid-4" style="margin-bottom: 10px;">
+              <label class="field">
+                Typ
+                <select data-field="kind">
+                  <option value="ride" ${entry.kind === "ride" ? "selected" : ""}>Jazda</option>
+                  <option value="event" ${entry.kind === "event" ? "selected" : ""}>Podujatie / výstava</option>
+                </select>
+              </label>
+              <label class="field">
+                Stav
+                <select data-field="status">
+                  <option value="planned" ${entry.status === "planned" ? "selected" : ""}>Bez časov (planned)</option>
+                  <option value="confirmed" ${entry.status === "confirmed" ? "selected" : ""}>Potvrdené (confirmed)</option>
+                </select>
+              </label>
+              <label class="field">
+                Dopravca
+                <select data-field="carrierId">
+                  ${CARRIERS.map((c) => `<option value="${c.id}" ${entry.carrierId === c.id ? "selected" : ""}>${escapeHtml(c.label)}</option>`).join("")}
+                </select>
+              </label>
+              <label class="field">
+                Krajina / Trakcia
+                <div class="row-inline">
+                  <select data-field="country" style="width: 72px;">
+                    <option value="SK" ${entry.country === "SK" ? "selected" : ""}>SK</option>
+                    <option value="CZ" ${entry.country === "CZ" ? "selected" : ""}>CZ</option>
+                  </select>
+                  <select data-field="traction">
+                    <option value="steam" ${entry.traction === "steam" ? "selected" : ""}>Para</option>
+                    <option value="diesel" ${entry.traction === "diesel" ? "selected" : ""}>Motor</option>
+                    <option value="electric" ${entry.traction === "electric" ? "selected" : ""}>Elektrina</option>
+                    <option value="mixed" ${entry.traction === "mixed" ? "selected" : ""}>Kombinácia</option>
+                  </select>
+                </div>
+              </label>
+            </div>
+            <div class="grid-3" style="margin-bottom: 10px;">
+              <label class="field">
+                Organizátor / klub
+                <input type="text" data-field="organizer" value="${escapeHtml(entry.organizer || "")}">
+              </label>
+              <label class="field">
+                Web (URL)
+                <input type="url" data-field="url" value="${escapeHtml(entry.url || "")}">
+              </label>
+              <label class="field">
+                Telefón
+                <input type="text" data-field="phone" value="${escapeHtml(entry.phone || "")}">
+              </label>
+            </div>
+            <div class="grid-2">
+              <label class="field">
+                Nasadené vozidlá
+                <input type="text" data-field="rollingStock" value="${escapeHtml(entry.rollingStock || "")}">
+              </label>
+              <label class="field">
+                Poznámka
+                <input type="text" data-field="note" value="${escapeHtml(entry.note || "")}">
+              </label>
+            </div>
+          </div>
+
+          <div class="section">
+            <div class="section-head"><h3>Dátumy konania</h3></div>
+            <div class="row-inline" style="flex-wrap: wrap;">
+              <input id="newDateSingle" type="date" style="width: auto;">
+              <button type="button" class="small" id="btnAddSingleDate">+ Pridať dátum</button>
+              <span class="muted">alebo rozsah:</span>
+              <input id="newDateStart" type="date" style="width: auto;">
+              <span class="muted">–</span>
+              <input id="newDateEnd" type="date" style="width: auto;">
+              <button type="button" class="small" id="btnAddDateRange">+ Pridať rozsah</button>
+            </div>
+            <div class="date-chips">${datesHtml || `<span class="muted">Zatiaľ bez dátumu.</span>`}</div>
+          </div>
+
+          <div class="section">
+            <div class="section-head">
+              <h3>Rámcová trasa (z plagátu)</h3>
+              <div class="row-inline">
+                <label class="row-inline muted" style="cursor:pointer;">
+                  <input type="checkbox" data-bool="roundTrip" ${entry.roundTrip ? "checked" : ""}> a späť
+                </label>
+                <button type="button" class="small" id="btnAddRouteStop">+ Pridať stanicu</button>
+              </div>
+            </div>
+            ${routeHtml || `<span class="muted">Zatiaľ bez zadanej trasy.</span>`}
+          </div>
+
+          <div class="section">
+            <div class="section-head">
+              <h3>Cestovné (voliteľné)</h3>
+              <div class="row-inline" style="flex-wrap: wrap;">
+                <button type="button" class="small" id="btnFarePresetAdultChild">+ Dospelý / Dieťa</button>
+                <button type="button" class="small" id="btnFarePresetFlat">+ Jednotné</button>
+                <button type="button" class="small" id="btnFareAddTier">+ Pridať kategóriu</button>
+              </div>
+            </div>
+            <div class="grid-3" style="margin-bottom: 10px;">
+              <label class="field">
+                Mena
+                <select id="fareCurrency">
+                  <option value="EUR" ${(fareDraft.currency || "EUR") === "EUR" ? "selected" : ""}>EUR (€)</option>
+                  <option value="CZK" ${fareDraft.currency === "CZK" ? "selected" : ""}>CZK (Kč)</option>
+                </select>
+              </label>
+              <label class="row-inline muted" style="cursor:pointer; padding-top: 18px;">
+                <input type="checkbox" id="fareIsFree" ${fareDraft.isFree ? "checked" : ""}> Bezplatná jazda (zdarma)
+              </label>
+              <label class="row-inline muted" style="cursor:pointer; padding-top: 18px;">
+                <input type="checkbox" id="fareStdDiscounts" ${fareDraft.standardDiscountsApply ? "checked" : ""}> Platia bežné zľavy dopravcov (ZSSK / ČD)
+              </label>
+            </div>
+            <label class="field" style="margin-bottom: 10px;">
+              Poznámka k cestovnému (napr. predaj vo vlaku, bezplatne do 6 rokov)
+              <input type="text" id="fareNote" value="${escapeHtml(fareDraft.note || "")}">
+            </label>
+            ${fareRowsHtml || `<div class="muted">Žiadne tarifné kategórie. Použi rýchlu predvoľbu alebo tlačidlo „+ Pridať kategóriu“.</div>`}
+          </div>
+
+          <div class="section">
+            <div class="section-head">
+              <h3>Cestovné poriadky (konkrétne spoje s časmi)</h3>
+              <div class="row-inline" style="flex-wrap: wrap;">
+                <button type="button" class="small primary" id="btnAddTripFromRoute">Predvyplniť z trasy</button>
+                <button type="button" class="small" id="btnAddReturnTrip">Pridať spiatočný spoj</button>
+                <button type="button" class="small" id="btnAddEmptyTrip">+ Prázdny spoj</button>
+              </div>
+            </div>
+            ${tripsHtml || `<div class="muted">Žiadne spoje s časmi. Klikni na „Predvyplniť z trasy“ a doplň odchody/príchody v tvare HH:MM.</div>`}
+          </div>
+        `;
+
+        bindEditorEvents(entry);
+      }
+
+      function bindEditorEvents(entry) {
+        const content = el("editorContent");
+
+        content.querySelectorAll("[data-field]").forEach((inp) => {
+          const field = inp.getAttribute("data-field");
+          inp.addEventListener("input", () => {
+            const oldId = entry.id;
+            entry[field] = inp.value;
+            if (field === "id") state.selectedId = inp.value;
+            touchCatalog();
+            if (field === "id" && oldId !== inp.value) renderEntryList();
+          });
+        });
+
+        content.querySelectorAll("[data-bool]").forEach((chk) => {
+          const field = chk.getAttribute("data-bool");
+          chk.addEventListener("change", () => {
+            entry[field] = chk.checked;
+            touchCatalog();
+          });
+        });
+
+        el("btnAutoSlug")?.addEventListener("click", () => {
+          const prefix = entry.country.toLowerCase() + "-" + ((entry.dates || [])[0] || String(state.catalog?.year || new Date().getFullYear()));
+          const candidate = `${prefix}-${slugify(entry.title)}`;
+          entry.id = candidate;
+          state.selectedId = candidate;
+          touchCatalog();
+          renderEditor();
+        });
+
+        el("btnMarkConfirmed")?.addEventListener("click", () => {
+          entry.status = "confirmed";
+          touchCatalog();
+          renderEditor();
+        });
+
+        el("btnDuplicateEntry")?.addEventListener("click", () => {
+          const copy = deepClone(entry);
+          copy.id = `${entry.id}-kopia`;
+          let n = 2;
+          while (state.catalog.entries.some((e) => e.id === copy.id)) {
+            copy.id = `${entry.id}-kopia-${n++}`;
+          }
+          copy.title = `${entry.title} (kópia)`;
+          state.catalog.entries.push(copy);
+          state.selectedId = copy.id;
+          touchCatalog();
+          renderEditor();
+          toast("Záznam bol duplikovaný.");
+        });
+
+        el("btnDeleteEntry")?.addEventListener("click", () => {
+          if (!confirm(`Naozaj odstrániť „${entry.title}“?`)) return;
+          const idx = state.catalog.entries.indexOf(entry);
+          if (idx >= 0) state.catalog.entries.splice(idx, 1);
+          state.selectedId = state.catalog.entries[Math.max(0, idx - 1)]?.id || null;
+          touchCatalog();
+          renderEditor();
+          toast("Záznam bol odstránený.");
+        });
+
+        function ensureEditableFare() {
+          if (!entry.fare) {
+            entry.fare = { currency: "EUR", isFree: false, standardDiscountsApply: false, note: "", tiers: [] };
+          }
+          if (!Array.isArray(entry.fare.tiers)) entry.fare.tiers = [];
+          return entry.fare;
+        }
+
+        el("fareCurrency")?.addEventListener("change", (ev) => {
+          const f = ensureEditableFare();
+          f.currency = ev.target.value;
+          touchCatalog();
+          renderEditor();
+        });
+        el("fareIsFree")?.addEventListener("change", (ev) => {
+          const f = ensureEditableFare();
+          f.isFree = ev.target.checked;
+          if (!f.isFree) syncEntryFare(entry, f);
+          touchCatalog();
+        });
+        el("fareStdDiscounts")?.addEventListener("change", (ev) => {
+          const f = ensureEditableFare();
+          f.standardDiscountsApply = ev.target.checked;
+          touchCatalog();
+        });
+        el("fareNote")?.addEventListener("input", (ev) => {
+          const f = ensureEditableFare();
+          f.note = ev.target.value;
+          if (!f.note.trim() && !f.isFree && (f.tiers || []).length === 0) {
+            delete entry.fare;
+          }
+          touchCatalog();
+        });
+        el("btnFareAddTier")?.addEventListener("click", () => {
+          const f = ensureEditableFare();
+          f.tiers.push({ category: "adult", label: "", price: "", roundTripPrice: "" });
+          touchCatalog();
+          renderEditor();
+        });
+        el("btnFarePresetAdultChild")?.addEventListener("click", () => {
+          const f = ensureEditableFare();
+          if (f.tiers.length === 0) {
+            f.tiers.push(
+              { category: "adult", label: "Dospelý", price: "", roundTripPrice: "" },
+              { category: "child", label: "Dieťa 6–15 r.", price: "", roundTripPrice: "" }
+            );
+          } else {
+            f.tiers.push({ category: "child", label: "Dieťa 6–15 r.", price: "", roundTripPrice: "" });
+          }
+          touchCatalog();
+          renderEditor();
+        });
+        el("btnFarePresetFlat")?.addEventListener("click", () => {
+          const f = ensureEditableFare();
+          f.tiers.push({ category: "adult", label: "Jednotné cestovné", price: "", roundTripPrice: "" });
+          touchCatalog();
+          renderEditor();
+        });
+        content.querySelectorAll("[data-fare-tier]").forEach((inp) => {
+          const [idxStr, key] = inp.getAttribute("data-fare-tier").split(":");
+          const idx = Number(idxStr);
+          const evName = inp.tagName === "SELECT" ? "change" : "input";
+          inp.addEventListener(evName, () => {
+            const f = ensureEditableFare();
+            const tier = f.tiers[idx];
+            if (!tier) return;
+            if (key === "price" || key === "roundTripPrice") {
+              const parsed = parsePriceInput(inp.value);
+              if (parsed !== undefined) tier[key] = parsed;
+              else delete tier[key];
+            } else {
+              tier[key] = inp.value;
+            }
+            touchCatalog();
+          });
+        });
+        content.querySelectorAll("[data-fare-del]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.getAttribute("data-fare-del"));
+            const f = ensureEditableFare();
+            f.tiers.splice(idx, 1);
+            if (!f.isFree && f.tiers.length === 0 && !(f.note || "").trim()) {
+              delete entry.fare;
+            }
+            touchCatalog();
+            renderEditor();
+          });
+        });
+
+        el("btnExportTicketJson")?.addEventListener("click", () => {
+          const firstDate = (entry.dates || [])[0] || `${state.catalog?.year || new Date().getFullYear()}-01-01`;
+          const normFare = normalizeFareForSave(entry.fare);
+          let exportPrice = "";
+          if (normFare) {
+            const curSuffix = normFare.currency === "CZK" ? "Kč" : "€";
+            if (normFare.isFree) {
+              exportPrice = `0,00 ${curSuffix}`;
+            } else {
+              const adultTier = normFare.tiers.find((t) => t.category === "adult" && t.price !== undefined)
+                || normFare.tiers.find((t) => t.price !== undefined);
+              if (adultTier && adultTier.price !== undefined) {
+                exportPrice = `${Number(adultTier.price).toFixed(2).replace(".", ",")} ${curSuffix}`;
+              }
+            }
+          }
+          const payload = {
+            format: "cmeliak-historic-train",
+            schemaVersion: 1,
+            date: firstDate,
+            title: entry.title,
+            organizer: entry.organizer || "",
+            carrier: entry.carrierId || "historic",
+            ...(exportPrice ? { price: exportPrice } : {}),
+            legs: (entry.trips || []).map((tr) => ({
+              train: tr.trainCode || entry.title,
+              carrier: entry.carrierId || "historic",
+              stops: (tr.stops || []).map((s) => {
+                const out = { name: s.name };
+                if (s.arr) out.arr = s.arr;
+                if (s.dep) out.dep = s.dep;
+                if (s.lat !== undefined && s.lat !== "") out.lat = Number(s.lat);
+                if (s.lon !== undefined && s.lon !== "") out.lon = Number(s.lon);
+                return out;
+              })
+            }))
+          };
+          downloadText(`${entry.id}_listok.json`, JSON.stringify(payload, null, 2) + "\n");
+          toast("Exportované ako lístok JSON pre Čmeliaka.");
+        });
+
+        el("btnAddSingleDate")?.addEventListener("click", () => {
+          const d = el("newDateSingle").value;
+          if (!d) return;
+          entry.dates = Array.from(new Set([...(entry.dates || []), d])).sort();
+          touchCatalog();
+          renderEditor();
+        });
+
+        el("btnAddDateRange")?.addEventListener("click", () => {
+          const s = el("newDateStart").value;
+          const e = el("newDateEnd").value;
+          if (!s || !e || e < s) {
+            toast("Zadaj platný rozsah dátumov.");
+            return;
+          }
+          const cur = new Date(s + "T12:00:00Z");
+          const end = new Date(e + "T12:00:00Z");
+          const set = new Set(entry.dates || []);
+          let guard = 0;
+          while (cur <= end && guard < 120) {
+            set.add(cur.toISOString().slice(0, 10));
+            cur.setUTCDate(cur.getUTCDate() + 1);
+            guard++;
+          }
+          entry.dates = Array.from(set).sort();
+          touchCatalog();
+          renderEditor();
+        });
+
+        content.querySelectorAll("[data-del-date]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.getAttribute("data-del-date"));
+            entry.dates = [...(entry.dates || [])].sort();
+            entry.dates.splice(idx, 1);
+            touchCatalog();
+            renderEditor();
+          });
+        });
+
+        el("btnAddRouteStop")?.addEventListener("click", () => {
+          entry.route = [...(entry.route || []), ""];
+          touchCatalog();
+          renderEditor();
+        });
+
+        content.querySelectorAll("[data-route-idx]").forEach((inp) => {
+          const idx = Number(inp.getAttribute("data-route-idx"));
+          inp.addEventListener("input", () => {
+            entry.route[idx] = inp.value;
+            touchCatalog();
+          });
+        });
+
+        content.querySelectorAll("[data-route-up]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const i = Number(btn.getAttribute("data-route-up"));
+            [entry.route[i - 1], entry.route[i]] = [entry.route[i], entry.route[i - 1]];
+            touchCatalog();
+            renderEditor();
+          });
+        });
+
+        content.querySelectorAll("[data-route-dn]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const i = Number(btn.getAttribute("data-route-dn"));
+            [entry.route[i + 1], entry.route[i]] = [entry.route[i], entry.route[i + 1]];
+            touchCatalog();
+            renderEditor();
+          });
+        });
+
+        content.querySelectorAll("[data-route-del]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const i = Number(btn.getAttribute("data-route-del"));
+            entry.route.splice(i, 1);
+            touchCatalog();
+            renderEditor();
+          });
+        });
+
+        el("btnAddTripFromRoute")?.addEventListener("click", () => {
+          const stops = (entry.route || []).filter((s) => s.trim()).map((name) => ({ name, arr: "", dep: "" }));
+          if (stops.length < 2) {
+            toast("Trasa musí mať aspoň 2 stanice.");
+            return;
+          }
+          entry.trips = [...(entry.trips || []), {
+            trainCode: "MOs ",
+            headsign: stops[stops.length - 1].name,
+            stops
+          }];
+          touchCatalog();
+          renderEditor();
+        });
+
+        el("btnAddReturnTrip")?.addEventListener("click", () => {
+          const base = (entry.trips || [])[0]?.stops?.map((s) => s.name) || (entry.route || []);
+          const rev = [...base].filter((s) => s.trim()).reverse().map((name) => ({ name, arr: "", dep: "" }));
+          if (rev.length < 2) {
+            toast("Na spiatočný spoj treba aspoň 2 stanice.");
+            return;
+          }
+          entry.trips = [...(entry.trips || []), {
+            trainCode: "MOs ",
+            headsign: rev[rev.length - 1].name,
+            stops: rev
+          }];
+          touchCatalog();
+          renderEditor();
+        });
+
+        el("btnAddEmptyTrip")?.addEventListener("click", () => {
+          entry.trips = [...(entry.trips || []), {
+            trainCode: "MOs ",
+            headsign: "",
+            stops: [{ name: "", arr: "", dep: "" }, { name: "", arr: "", dep: "" }]
+          }];
+          touchCatalog();
+          renderEditor();
+        });
+
+        content.querySelectorAll("[data-tr]").forEach((inp) => {
+          const [tIdx, key] = inp.getAttribute("data-tr").split(":");
+          inp.addEventListener("input", () => {
+            entry.trips[Number(tIdx)][key] = inp.value;
+            touchCatalog();
+          });
+        });
+
+        content.querySelectorAll("[data-tr-dates]").forEach((inp) => {
+          const tIdx = Number(inp.getAttribute("data-tr-dates"));
+          inp.addEventListener("input", () => {
+            const parsed = inp.value.split(",").map((s) => s.trim()).filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s));
+            if (parsed.length > 0) entry.trips[tIdx].dates = parsed;
+            else delete entry.trips[tIdx].dates;
+            touchCatalog();
+          });
+        });
+
+        content.querySelectorAll("[data-tr-dup]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const tIdx = Number(btn.getAttribute("data-tr-dup"));
+            const raw = window.prompt("Posun časov v minútach (napr. 120 pre +2 h, 0 pre presnú kópiu):", lastTripShiftMin);
+            if (raw === null) return;
+            const offsetMin = Number.parseInt(raw.trim(), 10);
+            if (!Number.isFinite(offsetMin)) {
+              toast("Zadaj celé číslo v minútach (napr. 120).");
+              return;
+            }
+            lastTripShiftMin = String(offsetMin);
+            const copy = deepClone(entry.trips[tIdx]);
+            for (const st of (copy.stops || [])) {
+              st.arr = shiftHhMm(st.arr, offsetMin);
+              st.dep = shiftHhMm(st.dep, offsetMin);
+            }
+            entry.trips.splice(tIdx + 1, 0, copy);
+            touchCatalog();
+            renderEditor();
+            toast(offsetMin === 0 ? "Spoj bol duplikovaný." : `Spoj bol duplikovaný (${offsetMin > 0 ? "+" : ""}${offsetMin} min).`);
+          });
+        });
+
+        content.querySelectorAll("[data-tr-del]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            entry.trips.splice(Number(btn.getAttribute("data-tr-del")), 1);
+            touchCatalog();
+            renderEditor();
+          });
+        });
+
+        content.querySelectorAll("[data-st]").forEach((inp) => {
+          const [tIdx, sIdx, key] = inp.getAttribute("data-st").split(":");
+          inp.addEventListener("input", () => {
+            const st = entry.trips[Number(tIdx)].stops[Number(sIdx)];
+            if (key === "lat" || key === "lon") {
+              const num = Number(inp.value);
+              if (inp.value.trim() && Number.isFinite(num)) st[key] = num;
+              else delete st[key];
+            } else {
+              st[key] = inp.value;
+            }
+            touchCatalog();
+          });
+        });
+
+        content.querySelectorAll("[data-st-add]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const tIdx = Number(btn.getAttribute("data-st-add"));
+            entry.trips[tIdx].stops.push({ name: "", arr: "", dep: "" });
+            touchCatalog();
+            renderEditor();
+          });
+        });
+
+        content.querySelectorAll("[data-st-up]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const [tIdx, sIdx] = btn.getAttribute("data-st-up").split(":").map(Number);
+            const arr = entry.trips[tIdx].stops;
+            [arr[sIdx - 1], arr[sIdx]] = [arr[sIdx], arr[sIdx - 1]];
+            touchCatalog();
+            renderEditor();
+          });
+        });
+
+        content.querySelectorAll("[data-st-dn]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const [tIdx, sIdx] = btn.getAttribute("data-st-dn").split(":").map(Number);
+            const arr = entry.trips[tIdx].stops;
+            [arr[sIdx + 1], arr[sIdx]] = [arr[sIdx], arr[sIdx + 1]];
+            touchCatalog();
+            renderEditor();
+          });
+        });
+
+        content.querySelectorAll("[data-st-del]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const [tIdx, sIdx] = btn.getAttribute("data-st-del").split(":").map(Number);
+            entry.trips[tIdx].stops.splice(sIdx, 1);
+            touchCatalog();
+            renderEditor();
+          });
+        });
+      }
+
+      function serializeCatalog() {
+        return JSON.stringify(state.catalog, null, 2) + "\n";
+      }
+
+      function downloadText(filename, text) {
+        const blob = new Blob([text], { type: "application/json;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function openPrModal() {
+        if (!state.catalog) {
+          toast("Najprv načítaj katalóg.");
+          return;
+        }
+        const diff = computeDiff();
+        const year = Number(state.catalog.year) || new Date().getFullYear();
+        const summaryParts = [];
+        if (diff.added.length) summaryParts.push(`${diff.added.length} pridaných`);
+        if (diff.timedAdded.length) summaryParts.push(`${diff.timedAdded.length} s doplneným CP`);
+        if (diff.modified.length) summaryParts.push(`${diff.modified.length} upravených`);
+        if (diff.removed.length) summaryParts.push(`${diff.removed.length} odstránených`);
+
+        const title = summaryParts.length
+          ? `Aktualizácia historického grafikonu ${year} (${summaryParts.join(", ")})`
+          : `Aktualizácia historického grafikonu ${year}`;
+
+        const lines = [];
+        lines.push("## Súhrn zmien");
+        lines.push("");
+        if (!diff.added.length && !diff.modified.length && !diff.removed.length) {
+          lines.push("Žiadne zmeny oproti načítanej základnej verzii.");
+        }
+        if (diff.added.length) {
+          lines.push("### Pridané jazdy a podujatia");
+          diff.added.forEach((e) => {
+            lines.push(`- **${e.title}** (\`${e.id}\`) – ${(e.dates || []).join(", ")}, trasa: ${(e.route || []).join(" – ")}, spojov s časmi: ${(e.trips || []).length}`);
+          });
+          lines.push("");
+        }
+        if (diff.modified.length) {
+          lines.push("### Upravené záznamy");
+          diff.modified.forEach(({ before, after }) => {
+            const note = ((before.trips || []).length === 0 && (after.trips || []).length > 0)
+              ? `doplnené časy (${after.trips.length} spojov)`
+              : `upravené (${(after.trips || []).length} spojov)`;
+            lines.push(`- **${after.title}** (\`${after.id}\`) – ${note}, stav: \`${after.status}\``);
+          });
+          lines.push("");
+        }
+        if (diff.removed.length) {
+          lines.push("### Odstránené záznamy");
+          diff.removed.forEach((e) => {
+            lines.push(`- ~~${e.title}~~ (\`${e.id}\`)`);
+          });
+          lines.push("");
+        }
+        lines.push("### Kontrolný zoznam");
+        lines.push("- [x] Exportované cez lokálny `historic_timetable_editor.html`");
+        lines.push("- [ ] Časy a dátumy overené podľa zdroja organizátora");
+        lines.push("- [ ] Spustená GitHub Action `Update Historic Rail GTFS`");
+
+        const body = lines.join("\n");
+        const { repo, branch } = state.cfg;
+        const effectivePath = syncPathForCatalog(state.catalog);
+        const countryCode = String(state.catalog.country || "SK").trim().toLowerCase() || "sk";
+        const filename = effectivePath.split("/").pop() || `${countryCode}_historic_${year}.json`;
+
+        el("diffSummaryBox").className = (diff.added.length + diff.modified.length + diff.removed.length) ? "validation-box ok" : "validation-box warn";
+        el("diffSummaryBox").innerHTML = summaryParts.length
+          ? `<strong>Detekované zmeny:</strong> ${escapeHtml(summaryParts.join(" • "))}`
+          : "Oproti načítanému súboru neboli vykonané žiadne úpravy.";
+
+        el("prTitleInput").value = title;
+        el("prBodyPreview").textContent = body;
+        el("linkEditGh").href = `https://github.com/${repo}/edit/${branch}/${effectivePath}`;
+        el("linkCompareGh").href = `https://github.com/${repo}/compare/${branch}...${branch}?expand=1&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+        el("gitSnippet").textContent =
+`git checkout -b historic-update-${new Date().toISOString().slice(0, 10)}
+# skopíruj stiahnutý súbor do ${effectivePath}
+git add ${effectivePath}
+git commit -m "${title}"
+git push -u origin HEAD`;
+
+        el("btnDownloadJson").textContent = `Stiahnuť ${filename}`;
+        el("btnDownloadJson").onclick = () => {
+          downloadText(filename, serializeCatalog());
+          toast(`Stiahnutý súbor ${filename}.`);
+        };
+        el("prModal").classList.add("open");
+      }
+
+      async function copyText(text, okMsg) {
+        try {
+          await navigator.clipboard.writeText(text);
+          toast(okMsg);
+        } catch (_) {
+          toast("Kopírovanie zlyhalo. Označ text ručne.");
+        }
+      }
+
+      function renderAll() {
+        renderStatus();
+        renderEntryList();
+        renderEditor();
+      }
+
+      function init() {
+        const dl = el("stationSuggestions");
+        dl.innerHTML = STATIONS.map((s) => `<option value="${escapeHtml(s)}"></option>`).join("");
+
+        el("cfgRepo").value = state.cfg.repo;
+        el("cfgBranch").value = state.cfg.branch;
+        el("cfgPath").value = state.cfg.path;
+
+        const savedTheme = localStorage.getItem(STORAGE_THEME);
+        if (savedTheme) document.documentElement.setAttribute("data-theme", savedTheme);
+
+        el("btnTheme").addEventListener("click", () => {
+          const cur = document.documentElement.getAttribute("data-theme");
+          const next = cur === "dark" ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", next);
+          localStorage.setItem(STORAGE_THEME, next);
+        });
+
+        el("btnToggleSource").addEventListener("click", () => el("sourceBar").classList.toggle("open"));
+        el("btnSaveSource").addEventListener("click", () => {
+          state.cfg = {
+            repo: el("cfgRepo").value.trim() || "cMonedula/cmeliak",
+            branch: el("cfgBranch").value.trim() || "main",
+            path: el("cfgPath").value.trim() || "historic_timetable/sk_historic_2026.json"
+          };
+          saveCfg();
+          el("sourceBar").classList.remove("open");
+          toast("Zdroj GitHubu uložený.");
+        });
+
+        el("btnFetchGh").addEventListener("click", fetchFromGithub);
+        el("btnOpenFile").addEventListener("click", () => el("fileInput").click());
+        el("fileInput").addEventListener("change", (ev) => {
+          const f = ev.target.files?.[0];
+          if (f) loadFile(f);
+          ev.target.value = "";
+        });
+
+        el("btnRestoreDraft").addEventListener("click", () => {
+          try {
+            const raw = JSON.parse(localStorage.getItem(STORAGE_DRAFT) || "null");
+            if (!raw || !raw.catalog) return;
+            if (raw.cfg && raw.cfg.repo && raw.cfg.branch && raw.cfg.path) {
+              state.cfg = {
+                repo: raw.cfg.repo,
+                branch: raw.cfg.branch,
+                path: raw.cfg.path
+              };
+              el("cfgRepo").value = state.cfg.repo;
+              el("cfgBranch").value = state.cfg.branch;
+            }
+            state.catalog = raw.catalog;
+            syncPathForCatalog(state.catalog);
+            state.baselineMap = new Map((raw.baseline || []).map((e) => [e.id, e]));
+            state.sourceLabel = `${raw.sourceLabel || "Lokálna záloha"} (obnovené)`;
+            state.selectedId = state.catalog.entries[0]?.id || null;
+            state.dirty = true;
+            el("btnRestoreDraft").style.display = "none";
+            el("chipAutosave").style.display = "inline-flex";
+            renderAll();
+            toast("Rozpracovaný katalóg bol obnovený.");
+          } catch (err) {
+            toast("Nepodarilo sa obnoviť zálohu.");
+          }
+        });
+
+        el("btnClearDraft").addEventListener("click", () => {
+          localStorage.removeItem(STORAGE_DRAFT);
+          el("btnRestoreDraft").style.display = "none";
+          el("btnClearDraft").style.display = "none";
+          el("chipAutosave").style.display = "none";
+          toast("Lokálna záloha bola odstránená.");
+        });
+
+        el("btnAddEntry").addEventListener("click", () => {
+          if (!state.catalog) {
+            setCatalog({
+              format: "cmeliak-historic-catalog",
+              schemaVersion: 1,
+              country: "SK",
+              year: new Date().getFullYear(),
+              source: "Manuálny vstup",
+              updatedAt: new Date().toISOString().slice(0, 10),
+              entries: []
+            }, "Nový lokálny katalóg", true);
+          }
+          const catYear = state.catalog.year || new Date().getFullYear();
+          const today = new Date().toISOString().slice(0, 10);
+          const defaultDate = today.startsWith(`${catYear}-`) ? today : `${catYear}-01-01`;
+          const id = `sk-${defaultDate}-nova-jazda`;
+          let finalId = id;
+          let n = 2;
+          while (state.catalog.entries.some((e) => e.id === finalId)) finalId = `${id}-${n++}`;
+          state.catalog.entries.unshift({
+            id: finalId,
+            title: "Nová historická jazda",
+            kind: "ride",
+            status: "planned",
+            carrierId: "historic",
+            country: "SK",
+            dates: [defaultDate],
+            route: ["Bratislava hl.st.", ""],
+            roundTrip: true,
+            rollingStock: "",
+            traction: "steam",
+            organizer: "",
+            url: "",
+            phone: "",
+            note: "",
+            trips: []
+          });
+          state.selectedId = finalId;
+          touchCatalog();
+          renderEditor();
+        });
+
+        el("searchInput").addEventListener("input", (ev) => {
+          state.search = ev.target.value;
+          renderEntryList();
+        });
+
+        el("monthSelect").addEventListener("change", (ev) => {
+          state.month = ev.target.value;
+          renderEntryList();
+        });
+
+        el("filterPills").querySelectorAll(".pill").forEach((pill) => {
+          pill.addEventListener("click", () => {
+            el("filterPills").querySelectorAll(".pill").forEach((p) => p.classList.remove("active"));
+            pill.classList.add("active");
+            state.filter = pill.getAttribute("data-filter");
+            renderEntryList();
+          });
+        });
+
+        el("btnExportPr").addEventListener("click", openPrModal);
+        el("btnCloseModal").addEventListener("click", () => el("prModal").classList.remove("open"));
+        el("prModal").addEventListener("click", (ev) => {
+          if (ev.target === el("prModal")) el("prModal").classList.remove("open");
+        });
+        el("btnCopyJson").addEventListener("click", () => copyText(serializeCatalog(), "JSON skopírovaný do schránky."));
+        el("btnCopyPrTitle").addEventListener("click", () => copyText(el("prTitleInput").value, "Názov PR skopírovaný."));
+        el("btnCopyPrBody").addEventListener("click", () => copyText(el("prBodyPreview").textContent, "Telo PR skopírované."));
+        el("btnCopyGit").addEventListener("click", () => copyText(el("gitSnippet").textContent, "Git príkazy skopírované."));
+
+        // Drag and drop JSON support
+        window.addEventListener("dragover", (ev) => {
+          ev.preventDefault();
+          document.body.classList.add("drag-over");
+        });
+        window.addEventListener("dragleave", (ev) => {
+          if (ev.target === document.documentElement || ev.target === document.body) {
+            document.body.classList.remove("drag-over");
+          }
+        });
+        window.addEventListener("drop", (ev) => {
+          ev.preventDefault();
+          document.body.classList.remove("drag-over");
+          const file = ev.dataTransfer?.files?.[0];
+          if (file) loadFile(file);
+        });
+
+        checkDraftAvailable();
+        renderAll();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

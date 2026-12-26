@@ -62,11 +62,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Map
@@ -80,6 +82,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -132,6 +135,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import sk.cmeliak.app.gtfs.HistoricCarrierScope
+import sk.cmeliak.app.gtfs.TimetableFeedKind
+import java.util.Locale
 import kotlin.math.roundToInt
 import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsAutoCheckPolicy
@@ -228,9 +234,21 @@ fun SettingsAndTestSheet(
     isNowBarActive: Boolean,
     feedInfoText: String,
     isUpdatingGtfs: Boolean,
+    slovakRailEnabled: Boolean = true,
+    hasDownloadedSlovakRail: Boolean = false,
+    slovakCachedSizeBytes: Long = 0L,
+    hasDownloadedCzechRail: Boolean = false,
+    czechCachedSizeBytes: Long = 0L,
     czechRailEnabled: Boolean,
     isUpdatingCzechGtfs: Boolean,
     czechFeedInfoText: String,
+    historicRailEnabled: Boolean = false,
+    hasDownloadedHistoricRail: Boolean = false,
+    historicCachedSizeBytes: Long = 0L,
+    isUpdatingHistoricGtfs: Boolean = false,
+    historicFeedInfoText: String = "",
+    historicGtfsUpdateAvailable: Boolean = false,
+    historicCarrierScope: HistoricCarrierScope = HistoricCarrierScope.BOTH,
     gtfsAutoCheckPolicy: GtfsAutoCheckPolicy,
     onChangeGtfsAutoCheckPolicy: (GtfsAutoCheckPolicy) -> Unit,
     skGtfsUpdateAvailable: Boolean = false,
@@ -239,8 +257,15 @@ fun SettingsAndTestSheet(
     onClearCredentials: () -> Unit,
     onClearWebShopCache: () -> Unit,
     onUpdateGtfs: () -> Unit,
+    onToggleSlovakRail: (Boolean) -> Unit = {},
     onToggleCzechRail: (Boolean) -> Unit,
     onUpdateCzechGtfs: () -> Unit,
+    onToggleHistoricRail: (Boolean) -> Unit = {},
+    onUpdateHistoricGtfs: () -> Unit = {},
+    onSelectHistoricCarrierScope: (HistoricCarrierScope) -> Unit = {},
+    onDeleteSlovakGtfs: () -> Unit = {},
+    onDeleteCzechGtfs: () -> Unit = {},
+    onDeleteHistoricGtfs: () -> Unit = {},
     onRefreshAutoNowBar: () -> Unit = {},
     onTestNowBar: () -> Unit,
     onStopNowBar: () -> Unit,
@@ -249,11 +274,18 @@ fun SettingsAndTestSheet(
 ) {
     var activeCategory by rememberSaveable(initialCategory) { mutableStateOf(initialCategory) }
     var gpsAdvancedExpanded by rememberSaveable { mutableStateOf(false) }
+    var pendingDeleteFeed by remember { mutableStateOf<TimetableFeedKind?>(null) }
 
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var autoLogin by remember(accountStatus.autoLogin) { mutableStateOf(accountStatus.autoLogin) }
     var showPassword by remember { mutableStateOf(false) }
+
+    LaunchedEffect(slovakRailEnabled) {
+        if (!slovakRailEnabled && activeCategory == SettingsCategory.ZSSK_ESHOP) {
+            activeCategory = null
+        }
+    }
 
     LaunchedEffect(accountStatus.isConfigured) {
         if (accountStatus.isConfigured) {
@@ -448,10 +480,15 @@ fun SettingsAndTestSheet(
                     when (category) {
                         null -> {
                             val iconName = stringResource(selectedAppIcon.titleRes)
-                            val feedLabel = if (czechRailEnabled) {
-                                stringResource(R.string.settings_cat_data_feeds_sk_cz)
-                            } else {
+                            val feedParts = buildList {
+                                if (slovakRailEnabled) add("SK")
+                                if (czechRailEnabled) add("ČR")
+                                if (historicRailEnabled) add(stringResource(R.string.settings_gtfs_historic_short))
+                            }
+                            val feedLabel = if (feedParts.isEmpty()) {
                                 stringResource(R.string.settings_cat_data_feeds_sk)
+                            } else {
+                                feedParts.joinToString(" + ")
                             }
                             val disruptionsLabel = pluralStringResource(
                                 R.plurals.settings_disruptions_sub,
@@ -496,19 +533,21 @@ fun SettingsAndTestSheet(
                                     trailingContent = { SettingsChevron() },
                                     onClick = { activeCategory = SettingsCategory.DATA_TIMETABLES }
                                 )
-                                AdaptiveSettingsDivider(isOneUi)
-                                AdaptiveSettingsRow(
-                                    isOneUi = isOneUi,
-                                    title = stringResource(R.string.settings_cat_zssk_title),
-                                    subtitle = if (accountStatus.isConfigured) {
-                                        stringResource(R.string.settings_cat_zssk_sub_signed_in, travelClassLabel)
-                                    } else {
-                                        stringResource(R.string.settings_cat_zssk_sub_guest, travelClassLabel)
-                                    },
-                                    leadingIcon = Icons.Default.ConfirmationNumber,
-                                    trailingContent = { SettingsChevron() },
-                                    onClick = { activeCategory = SettingsCategory.ZSSK_ESHOP }
-                                )
+                                if (slovakRailEnabled) {
+                                    AdaptiveSettingsDivider(isOneUi)
+                                    AdaptiveSettingsRow(
+                                        isOneUi = isOneUi,
+                                        title = stringResource(R.string.settings_cat_zssk_title),
+                                        subtitle = if (accountStatus.isConfigured) {
+                                            stringResource(R.string.settings_cat_zssk_sub_signed_in, travelClassLabel)
+                                        } else {
+                                            stringResource(R.string.settings_cat_zssk_sub_guest, travelClassLabel)
+                                        },
+                                        leadingIcon = Icons.Default.ConfirmationNumber,
+                                        trailingContent = { SettingsChevron() },
+                                        onClick = { activeCategory = SettingsCategory.ZSSK_ESHOP }
+                                    )
+                                }
                                 AdaptiveSettingsDivider(isOneUi)
                                 AdaptiveSettingsRow(
                                     isOneUi = isOneUi,
@@ -631,19 +670,25 @@ fun SettingsAndTestSheet(
                             ) {
                                 AdaptiveSwitchRow(
                                     isOneUi = isOneUi,
-                                    title = stringResource(R.string.settings_header_zssk_title),
-                                    subtitle = stringResource(R.string.settings_header_zssk_sub),
+                                    title = stringResource(
+                                        if (slovakRailEnabled) R.string.settings_header_zssk_title else R.string.settings_header_cd_title
+                                    ),
+                                    subtitle = stringResource(
+                                        if (slovakRailEnabled) R.string.settings_header_zssk_sub else R.string.settings_header_cd_sub
+                                    ),
                                     checked = showHeaderZsskButton,
                                     onCheckedChange = onToggleShowHeaderZsskButton
                                 )
-                                AdaptiveSettingsDivider(isOneUi)
-                                AdaptiveSwitchRow(
-                                    isOneUi = isOneUi,
-                                    title = stringResource(R.string.settings_eshop_tab_title),
-                                    subtitle = stringResource(R.string.settings_eshop_tab_sub),
-                                    checked = showWebShopTab,
-                                    onCheckedChange = onToggleShowWebShopTab
-                                )
+                                if (slovakRailEnabled) {
+                                    AdaptiveSettingsDivider(isOneUi)
+                                    AdaptiveSwitchRow(
+                                        isOneUi = isOneUi,
+                                        title = stringResource(R.string.settings_eshop_tab_title),
+                                        subtitle = stringResource(R.string.settings_eshop_tab_sub),
+                                        checked = showWebShopTab,
+                                        onCheckedChange = onToggleShowWebShopTab
+                                    )
+                                }
                                 AdaptiveSettingsDivider(isOneUi)
                                 AdaptiveSwitchRow(
                                     isOneUi = isOneUi,
@@ -973,34 +1018,65 @@ fun SettingsAndTestSheet(
                                 isOneUi = isOneUi,
                                 header = stringResource(R.string.settings_timetables_header)
                             ) {
-                                AdaptiveSettingsRow(
+                                AdaptiveSwitchRow(
                                     isOneUi = isOneUi,
                                     title = stringResource(R.string.settings_gtfs_sk_title),
-                                    subtitle = feedInfoText.ifBlank { stringResource(R.string.settings_gtfs_sk_fallback) },
-                                    leadingIcon = Icons.Default.CloudDownload,
-                                    enabled = !isUpdatingGtfs,
-                                    trailingContent = {
-                                        if (isUpdatingGtfs) {
-                                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                        } else {
-                                            Text(
-                                                text = stringResource(
-                                                    if (skGtfsUpdateAvailable) R.string.settings_gtfs_update_available_badge else R.string.common_update
-                                                ),
-                                                style = MaterialTheme.typography.labelLarge,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (skGtfsUpdateAvailable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                                            )
-                                        }
+                                    subtitle = if (slovakRailEnabled) {
+                                        feedInfoText.ifBlank { stringResource(R.string.settings_gtfs_sk_fallback) }
+                                    } else if (hasDownloadedSlovakRail) {
+                                        stringResource(R.string.gtfs_sk_disabled_cached, formatCacheBytes(slovakCachedSizeBytes))
+                                    } else {
+                                        stringResource(R.string.gtfs_sk_disabled)
                                     },
-                                    onClick = onUpdateGtfs
+                                    checked = slovakRailEnabled,
+                                    enabled = !isUpdatingGtfs && (!slovakRailEnabled || (czechRailEnabled && hasDownloadedCzechRail) || (historicRailEnabled && hasDownloadedHistoricRail)),
+                                    onCheckedChange = onToggleSlovakRail
                                 )
+                                if (slovakRailEnabled) {
+                                    AdaptiveSettingsDivider(isOneUi)
+                                    AdaptiveSettingsRow(
+                                        isOneUi = isOneUi,
+                                        title = stringResource(R.string.settings_gtfs_sk_update_title),
+                                        subtitle = stringResource(R.string.settings_gtfs_sk_update_sub),
+                                        leadingIcon = Icons.Default.CloudDownload,
+                                        enabled = !isUpdatingGtfs,
+                                        trailingContent = {
+                                            if (isUpdatingGtfs) {
+                                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                            } else {
+                                                Text(
+                                                    text = stringResource(
+                                                        if (skGtfsUpdateAvailable) R.string.settings_gtfs_update_available_badge else R.string.common_update
+                                                    ),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (skGtfsUpdateAvailable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        },
+                                        onClick = onUpdateGtfs
+                                    )
+                                }
+                                if (!slovakRailEnabled && hasDownloadedSlovakRail) {
+                                    AdaptiveSettingsDivider(isOneUi)
+                                    AdaptiveSettingsRow(
+                                        isOneUi = isOneUi,
+                                        title = stringResource(R.string.settings_gtfs_sk_delete_title),
+                                        subtitle = stringResource(R.string.settings_gtfs_sk_delete_sub, formatCacheBytes(slovakCachedSizeBytes)),
+                                        leadingIcon = Icons.Default.DeleteOutline,
+                                        leadingTint = MaterialTheme.colorScheme.error,
+                                        enabled = !isUpdatingGtfs,
+                                        onClick = { pendingDeleteFeed = TimetableFeedKind.SLOVAK }
+                                    )
+                                }
                                 AdaptiveSettingsDivider(isOneUi)
                                 AdaptiveSwitchRow(
                                     isOneUi = isOneUi,
                                     title = stringResource(R.string.settings_gtfs_cz_title),
                                     subtitle = if (isUpdatingCzechGtfs) {
                                         stringResource(R.string.settings_gtfs_cz_downloading)
+                                    } else if (!czechRailEnabled && hasDownloadedCzechRail) {
+                                        stringResource(R.string.gtfs_cz_disabled_cached, formatCacheBytes(czechCachedSizeBytes))
                                     } else {
                                         czechFeedInfoText.ifBlank { stringResource(R.string.settings_gtfs_cz_off_fallback) }
                                     },
@@ -1035,6 +1111,104 @@ fun SettingsAndTestSheet(
                                             }
                                         },
                                         onClick = onUpdateCzechGtfs
+                                    )
+                                }
+                                if (!czechRailEnabled && hasDownloadedCzechRail) {
+                                    AdaptiveSettingsDivider(isOneUi)
+                                    AdaptiveSettingsRow(
+                                        isOneUi = isOneUi,
+                                        title = stringResource(R.string.settings_gtfs_cz_delete_title),
+                                        subtitle = stringResource(R.string.settings_gtfs_delete_cached_sub, formatCacheBytes(czechCachedSizeBytes)),
+                                        leadingIcon = Icons.Default.DeleteOutline,
+                                        leadingTint = MaterialTheme.colorScheme.error,
+                                        enabled = !isUpdatingCzechGtfs,
+                                        onClick = { pendingDeleteFeed = TimetableFeedKind.CZECH }
+                                    )
+                                }
+                                AdaptiveSettingsDivider(isOneUi)
+                                AdaptiveSwitchRow(
+                                    isOneUi = isOneUi,
+                                    title = stringResource(R.string.settings_gtfs_historic_title),
+                                    subtitle = if (isUpdatingHistoricGtfs) {
+                                        stringResource(R.string.settings_gtfs_historic_downloading)
+                                    } else if (!historicRailEnabled && hasDownloadedHistoricRail) {
+                                        stringResource(R.string.gtfs_historic_disabled_cached, formatCacheBytes(historicCachedSizeBytes))
+                                    } else {
+                                        historicFeedInfoText.ifBlank { stringResource(R.string.gtfs_historic_disabled) }
+                                    },
+                                    checked = historicRailEnabled,
+                                    enabled = !isUpdatingHistoricGtfs && (!historicRailEnabled || slovakRailEnabled || (czechRailEnabled && hasDownloadedCzechRail)),
+                                    onCheckedChange = onToggleHistoricRail
+                                )
+                                if (historicRailEnabled) {
+                                    AdaptiveSettingsDivider(isOneUi)
+                                    AdaptiveSettingsRow(
+                                        isOneUi = isOneUi,
+                                        title = stringResource(R.string.settings_gtfs_historic_update_title),
+                                        subtitle = if (isUpdatingHistoricGtfs) {
+                                            stringResource(R.string.settings_gtfs_downloading_short)
+                                        } else {
+                                            stringResource(R.string.settings_gtfs_historic_update_sub)
+                                        },
+                                        leadingIcon = Icons.Default.CloudDownload,
+                                        enabled = !isUpdatingHistoricGtfs,
+                                        trailingContent = {
+                                            if (isUpdatingHistoricGtfs) {
+                                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                            } else {
+                                                Text(
+                                                    text = stringResource(
+                                                        if (historicGtfsUpdateAvailable) R.string.settings_gtfs_update_available_badge else R.string.common_update
+                                                    ),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (historicGtfsUpdateAvailable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        },
+                                        onClick = onUpdateHistoricGtfs
+                                    )
+                                    AdaptiveSettingsDivider(isOneUi)
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.settings_gtfs_historic_scope_title),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            listOf(
+                                                HistoricCarrierScope.BOTH to R.string.gtfs_historic_scope_both,
+                                                HistoricCarrierScope.SK_ONLY to R.string.settings_gtfs_historic_scope_sk,
+                                                HistoricCarrierScope.CZ_ONLY to R.string.settings_gtfs_historic_scope_cz
+                                            ).forEach { (scope, labelRes) ->
+                                                val selected = historicCarrierScope == scope
+                                                FilterChip(
+                                                    selected = selected,
+                                                    onClick = { onSelectHistoricCarrierScope(scope) },
+                                                    label = { Text(stringResource(labelRes)) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (!historicRailEnabled && hasDownloadedHistoricRail) {
+                                    AdaptiveSettingsDivider(isOneUi)
+                                    AdaptiveSettingsRow(
+                                        isOneUi = isOneUi,
+                                        title = stringResource(R.string.settings_gtfs_historic_delete_title),
+                                        subtitle = stringResource(R.string.settings_gtfs_delete_cached_sub, formatCacheBytes(historicCachedSizeBytes)),
+                                        leadingIcon = Icons.Default.DeleteOutline,
+                                        leadingTint = MaterialTheme.colorScheme.error,
+                                        enabled = !isUpdatingHistoricGtfs,
+                                        onClick = { pendingDeleteFeed = TimetableFeedKind.HISTORIC }
                                     )
                                 }
                                 AdaptiveSettingsDivider(isOneUi)
@@ -1527,6 +1701,26 @@ fun SettingsAndTestSheet(
                                     trailingContent = { SettingsExternalIcon() },
                                     onClick = { openExternalUrl("https://github.com/cMonedula/cmeliak/releases") }
                                 )
+                                AdaptiveSettingsDivider(isOneUi)
+                                AdaptiveSettingsRow(
+                                    isOneUi = isOneUi,
+                                    title = stringResource(R.string.settings_license_app_title),
+                                    subtitle = stringResource(R.string.settings_license_app_sub),
+                                    leadingIcon = Icons.Default.Code,
+                                    trailingContent = { SettingsExternalIcon() },
+                                    onClick = { openExternalUrl("https://github.com/cMonedula/cmeliak/blob/main/LICENSE") }
+                                )
+                            }
+
+                            AdaptiveSettingsCard(
+                                isOneUi = isOneUi,
+                                header = stringResource(R.string.settings_dedication_header)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_dedication_body),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
 
                             AdaptiveSettingsGroup(
@@ -1558,6 +1752,15 @@ fun SettingsAndTestSheet(
                                     leadingIcon = Icons.Default.Public,
                                     trailingContent = { SettingsExternalIcon() },
                                     onClick = { openExternalUrl("https://portal.cisjr.cz/pub/draha/celostatni/szdc/") }
+                                )
+                                AdaptiveSettingsDivider(isOneUi)
+                                AdaptiveSettingsRow(
+                                    isOneUi = isOneUi,
+                                    title = stringResource(R.string.settings_license_gtfs_historic_title),
+                                    subtitle = stringResource(R.string.settings_license_gtfs_historic_sub),
+                                    leadingIcon = Icons.Default.History,
+                                    trailingContent = { SettingsExternalIcon() },
+                                    onClick = { openExternalUrl("https://www.zeleznicnemuzeum.sk") }
                                 )
                                 AdaptiveSettingsDivider(isOneUi)
                                 AdaptiveSettingsRow(
@@ -1632,6 +1835,49 @@ fun SettingsAndTestSheet(
                 }
             }
         }
+    }
+
+    pendingDeleteFeed?.let { feed ->
+        val sizeBytes = when (feed) {
+            TimetableFeedKind.SLOVAK -> slovakCachedSizeBytes
+            TimetableFeedKind.CZECH -> czechCachedSizeBytes
+            TimetableFeedKind.HISTORIC -> historicCachedSizeBytes
+        }
+        AlertDialog(
+            onDismissRequest = { pendingDeleteFeed = null },
+            title = { Text(stringResource(R.string.settings_gtfs_delete_dialog_title)) },
+            text = { Text(stringResource(R.string.settings_gtfs_delete_dialog_body, formatCacheBytes(sizeBytes))) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        when (feed) {
+                            TimetableFeedKind.SLOVAK -> onDeleteSlovakGtfs()
+                            TimetableFeedKind.CZECH -> onDeleteCzechGtfs()
+                            TimetableFeedKind.HISTORIC -> onDeleteHistoricGtfs()
+                        }
+                        pendingDeleteFeed = null
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.common_delete),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteFeed = null }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
+        )
+    }
+}
+
+private fun formatCacheBytes(bytes: Long): String {
+    return if (bytes < 1024L * 1024L) {
+        "${(bytes / 1024L).coerceAtLeast(1L)} kB"
+    } else {
+        String.format(Locale.getDefault(), "%.1f MB", bytes / (1024.0 * 1024.0))
     }
 }
 

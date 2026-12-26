@@ -141,11 +141,11 @@ class CmeliakWidgetConfigActivity : ComponentActivity() {
                                 WidgetConfigStore.save(applicationContext, appWidgetId, updated)
                                 when (kind) {
                                     WidgetConfigKind.TICKET ->
-                                        CmeliakTicketWidget.updateSingleWidget(applicationContext, mgr, appWidgetId)
+                                        CmeliakTicketWidget.updateSingleWidgetNow(applicationContext, mgr, appWidgetId)
                                     WidgetConfigKind.ROUTE ->
-                                        CmeliakFavoriteRouteWidget.updateWidget(applicationContext, mgr, appWidgetId)
+                                        CmeliakFavoriteRouteWidget.updateWidgetNow(applicationContext, mgr, appWidgetId)
                                     WidgetConfigKind.BOARD ->
-                                        CmeliakDepartureBoardWidget.updateWidget(applicationContext, mgr, appWidgetId)
+                                        CmeliakDepartureBoardWidget.updateWidgetNow(applicationContext, mgr, appWidgetId)
                                 }
                             }
                             setResult(

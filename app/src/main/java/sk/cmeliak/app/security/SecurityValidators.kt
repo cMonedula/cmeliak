@@ -97,6 +97,23 @@ object SecurityValidators {
         }
     }
 
+    fun isTrustedHistoricGtfsDownloadUrl(raw: String?): Boolean {
+        if (!isValidPublicHttpsUrl(raw)) return false
+        val uri = parseHttpsUriWithHost(raw) ?: return false
+        val host = uri.host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return false
+        val path = uri.rawPath ?: return false
+        if (path.contains("..") || path.contains('\\')) return false
+        return when (host) {
+            "github.com" ->
+                path.startsWith("/cMonedula/cmeliak/releases/download/historic-rail-gtfs-data/")
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com" -> true
+            "raw.githubusercontent.com" ->
+                path.startsWith("/cMonedula/cmeliak/")
+            else -> false
+        }
+    }
+
     fun isSafeExternalImportUri(
         scheme: String?,
         authority: String?,

@@ -8,7 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.widget.RemoteViews
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import sk.cmeliak.app.MainActivity
 import sk.cmeliak.app.R
 import sk.cmeliak.app.gtfs.GtfsRepository
@@ -22,7 +24,18 @@ import java.time.LocalTime
 class CmeliakDepartureBoardWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (id in appWidgetIds) updateWidget(context, appWidgetManager, id)
+        val appCtx = context.applicationContext
+        val idsCopy = appWidgetIds.copyOf()
+        val pendingResult = goAsync()
+        WidgetRefreshCoordinator.ioScope.launch {
+            try {
+                for (id in idsCopy) {
+                    updateWidgetNow(appCtx, appWidgetManager, id)
+                }
+            } finally {
+                pendingResult?.finish()
+            }
+        }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -36,12 +49,18 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
         const val EXTRA_STATION_NAME = "extra_station_name"
 
         fun refreshAll(context: Context) {
-            val mgr = AppWidgetManager.getInstance(context)
-            val ids = mgr.getAppWidgetIds(ComponentName(context, CmeliakDepartureBoardWidget::class.java))
-            for (id in ids) updateWidget(context, mgr, id)
+            WidgetRefreshCoordinator.enqueueDepartureBoards(context)
         }
 
-        internal fun updateWidget(context: Context, mgr: AppWidgetManager, widgetId: Int) {
+        internal suspend fun refreshAllNow(context: Context) = withContext(Dispatchers.IO) {
+            val appCtx = context.applicationContext
+            val mgr = AppWidgetManager.getInstance(appCtx)
+            val ids = mgr.getAppWidgetIds(ComponentName(appCtx, CmeliakDepartureBoardWidget::class.java))
+            for (id in ids) updateWidgetNow(appCtx, mgr, id)
+        }
+
+        internal suspend fun updateWidgetNow(context: Context, mgr: AppWidgetManager, widgetId: Int) =
+            withContext(Dispatchers.IO) {
             val views = RemoteViews(context.packageName, R.layout.widget_cmeliak_board)
             val style = AppUiStyle.load(context)
             val config = WidgetThemeApplier.apply(
@@ -83,7 +102,7 @@ class CmeliakDepartureBoardWidget : AppWidgetProvider() {
 
             var resolvedStop: Stop? = null
             runCatching {
-                val (graph, router) = runBlocking { GtfsRepository(context.applicationContext).ensureLoaded() }
+                val (graph, router) = GtfsRepository(context.applicationContext).ensureLoaded()
                 val customStop = config.customStationName.takeIf { it.isNotBlank() }?.let { graph.findBestStop(it) }
                 val favs = FavoriteRoutesStore(context.applicationContext).load(graph)
                 val stop = customStop

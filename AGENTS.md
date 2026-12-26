@@ -10,9 +10,10 @@ Do not add unofficial or reverse-engineered API clients for ŽSR, ZSSK, České 
 
 1. ŽSR GTFS feeds from `data.slovensko.sk` and the bundled `app/src/main/assets/gtfs.zip`.
 2. Správa železnic CIS JŘ open data converted into a rail-only Czech GTFS release (`cz-rail-gtfs-data`).
-3. Public disruption RSS feeds (ZSSK, ČD) and the static `planned_closures.json` feed published on the `planned-closures` branch.
-4. Open-Meteo weather forecasts.
-5. Local PDFs, images, ZIP archives, and JSON files imported by the user.
+3. Optional Historic Rail GTFS (`historic-rail-gtfs-data`), built from `historic_timetable/` Slovak club catalogs (including ŽMSR data) merged with Czech historic operators extracted from Správa železnic CIS JŘ. Keep it download-only and never bundle it in `app/src/main/assets/`.
+4. Public disruption RSS feeds (ZSSK, ČD) and the static `planned_closures.json` feed published on the `planned-closures` branch.
+5. Open-Meteo weather forecasts.
+6. Local PDFs, images, ZIP archives, and JSON files imported by the user.
 
 All tickets, route archives, rail cards, settings, personal statistics, and web shop credentials remain on the device, encrypted through Android Keystore (`LocalVaultCipher`). Do not add analytics SDKs, remote accounts, or crash telemetry.
 
@@ -24,9 +25,9 @@ app/src/main/java/sk/cmeliak/app/
   MainActivity.kt               Single-task Compose host, configChanges reflow, incoming intent dispatch
   TicketShareActivity.kt        Translucent SEND / SEND_MULTIPLE / VIEW / EXTRA_TEXT trampoline
   geo/                          Offline OSM rail track graph and A* router (RailTrackNetwork.kt)
-  gtfs/                         CSA router, GTFS loader/merger, station matching, tariff calculator, ŽSR station info
+  gtfs/                         CSA router, GTFS loader/merger, station matching, tariff calculator, HistoricFareResolver, ŽSR station info
   security/                     LocalVaultCipher, SecurityValidators, BoundedIo
-  system/                       AppIconManager, shortcuts, backup manager, widgets, Quick Settings tile
+  system/                       AppIconManager, shortcuts, backup manager, widgets, WidgetRefreshCoordinator, Quick Settings tile
   tickets/                      Ticket repository, Aztec/QR repairers, PDF/multi-carrier/historic-JSON parsers, vault UI
   trip/                         ActiveTripService, alarms, disruptions, personal stats, carriers, calendar/share helpers
   ui/                           Screens, itinerary dialog, Wrapped engine/dialog/exporter, rail stats, basemap, weather
@@ -34,25 +35,28 @@ app/src/main/java/sk/cmeliak/app/
   webview/                      Built-in predaj.zssk.sk WebView wrapper, prefill, encrypted credential store
 app/src/main/res/values-sk/     Slovak strings (primary copy)
 app/src/main/res/values/        English default strings
-app/src/test/                   51 Kotlin unit-test files (304 JUnit tests)
+app/src/test/                   53 Kotlin unit-test files (325 JUnit tests)
+historic_timetable/             index.json, sk_historic_2026.json, sk_historic_2027.json, README.md (CC BY 4.0)
 scripts/czech_rail_gtfs/        Python CIS JŘ -> rail-only GTFS converter + unittest suite
+scripts/historic_rail_gtfs/     Python SK/CZ historic GTFS & events builder + unittest suite
 scripts/planned_closures/       Python ŽSR/ZSSK planned-closures scraper + unittest suite
 scripts/build_cz_map_assets.py  Builds cz_regions.json, sk_country_outline.json, and cz_rail_network.json (with 38 km DE/AT/PL/SK border buffer)
 site/                           Static promotional website deployed via GitHub Pages
-templates/                      historic_train_template.json and standalone historic_train_builder.html
+templates/                      historic_train_template.json, historic_train_builder.html, and historic_timetable_editor.html
 tools/                          build_sk_rail_network.py (builds sk_rail_network.json from OSM)
 wiki/                           Source markdown synced to GitHub Wiki
-.github/workflows/              ci.yml, deploy-pages.yml, release.yml, update-czech-gtfs.yml, update-planned-closures.yml
+LICENSE, NOTICE, ASSETS_LICENSE.md  Apache-2.0 code license, attribution notice, and All Rights Reserved asset license
+.github/workflows/              ci.yml, deploy-pages.yml, release.yml, update-czech-gtfs.yml, update-historic-gtfs.yml, update-planned-closures.yml
 ```
 
-There are 88 Kotlin source files in `app/src/main/java` and 51 Kotlin test files in `app/src/test`.
+There are 91 Kotlin source files in `app/src/main/java` and 53 Kotlin test files in `app/src/test`.
 
 ## Build, test, and release commands
 
 Run Gradle commands from `cmeliak/`. On Windows use `.\gradlew.bat`; on Linux or macOS use `./gradlew`.
 
 ```powershell
-# JVM unit tests (304 tests in 51 files)
+# JVM unit tests (325 tests in 53 files)
 .\gradlew.bat :app:testDebugUnitTest --console=plain
 
 # Debug APK (outputs app/build/outputs/apk/debug/app-debug.apk)
@@ -66,6 +70,7 @@ Python scripts have standalone unit tests executed by GitHub Actions:
 
 ```bash
 python -m unittest scripts/czech_rail_gtfs/test_converter.py -v
+python -m unittest scripts/historic_rail_gtfs/test_historic_builder.py -v
 python -m unittest scripts/planned_closures/test_parser.py -v
 ```
 
@@ -73,14 +78,15 @@ python -m unittest scripts/planned_closures/test_parser.py -v
 
 `app/build.gradle.kts` computes a monotonic `autoVersionCode` from a 10-second timestamp offset since November 2026 so newer dev or release builds upgrade older installs in place. Override values through `CMELIAK_VERSION_CODE` and `CMELIAK_VERSION_NAME`. Signing reads `keystore.properties` (gitignored) or the environment variables `CMELIAK_KEYSTORE_PATH`, `CMELIAK_KEYSTORE_PASSWORD`, `CMELIAK_KEY_ALIAS`, and `CMELIAK_KEY_PASSWORD`.
 
-Five GitHub Actions workflows automate checks, site deployment, and data:
+Six GitHub Actions workflows automate checks, site deployment, and data:
 
 | Workflow | Trigger | Output |
 |---|---|---|
 | `ci.yml` | Push or PR to `main` | Runs `testDebugUnitTest` and `assembleDebug` |
 | `deploy-pages.yml` | Push to `main` touching `site/` or `templates/`, or manual | Publishes static website and historic train builder to GitHub Pages |
 | `release.yml` | Tag `v*` or manual dispatch | Builds signed APK + `.sha256` and creates GitHub Release (prerelease when tag contains `-`) |
-| `update-czech-gtfs.yml` | Wednesday and Sunday 04:30 UTC or manual | Validates and uploads `cz_rail_gtfs.zip` to rolling release `cz-rail-gtfs-data` |
+| `update-czech-gtfs.yml` | Wednesday and Sunday 04:30 UTC or manual | Validates and uploads `cz_rail_gtfs.zip` and `cz_historic_gtfs.zip` to rolling release `cz-rail-gtfs-data` |
+| `update-historic-gtfs.yml` | Push to `main` touching `historic_timetable/` or `scripts/historic_rail_gtfs/`, Wednesday and Sunday 05:00 UTC, or manual | Builds and uploads `historic_rail_gtfs.zip`, `historic_events.json`, and metadata to rolling release `historic-rail-gtfs-data` |
 | `update-planned-closures.yml` | Thursday 16:30 UTC, daily 05:30 UTC, or manual | Commits `planned_closures.json` to branch `planned-closures` when items change |
 
 ## Domain invariants
@@ -93,12 +99,20 @@ Five GitHub Actions workflows automate checks, site deployment, and data:
 - Avoid trailing `\b` after literal dots in Kotlin regexes; end-of-string after `.` does not trigger a word boundary.
 - When `RailTrackNetwork` is loaded, compute physical rail lengths with `routeSegmentDistanceMeters` and fall back to Haversine multiplied by `1.25` only when track routing returns `null`.
 - Timetable freshness checks follow the 5-level `GtfsAutoCheckPolicy` (`OFF`, `CHECK_WIFI`, `CHECK_ANY`, `AUTO_WIFI`, `AUTO_ANY`) configured in Settings.
+- `GtfsRepository` shares its in-memory timetable cache (`cachedSet`, `cachedLoadedDate`, `mutex`) process-wide per `filesDir`.
+- Disabled optional timetables remain cached in app storage until manually deleted; deletion is permitted only while a timetable is disabled.
+- Independent SK, CZ, and Historic toggles support SK-only, CZ-only, combined SK+CZ, and historic-only operation; historic GTFS is download-only and never bundled in the APK.
+- Historic filtering uses `HistoricFilterMode` (`INCLUDE`, `ONLY`, `EXCLUDE`) and `HistoricCarrierScope` (`BOTH`, `SK_ONLY`, `CZ_ONLY`). Hide historic filter controls whenever the historic timetable is disabled (`canToggleHistoricFilter`), and show nearest-date or not-found-anywhere historic fallback cards only when `effectiveHistoricOnlySearch` is true.
+- `MainViewModel` cancels superseded searches via `searchJob` and drops stale completions with `searchGeneration`.
+- Club-defined historic fares live in `historic_events.json` and are matched against user discount profiles in `HistoricFareResolver` without fabricating ZSSK 50 % or 0 € discounts when a club does not offer them.
 
 ### Maps and rendering
 
-- `MapFocusMode` (`SK_ONLY`, `CS_BOTH`, `CZ_ONLY`) derives automatically from enabled Slovak and Czech GTFS feeds and selects regions, country outlines, and merged rail graphs.
+- `MapFocusMode` (`SK_ONLY`, `CS_BOTH`, `CZ_ONLY`) derives automatically from enabled Slovak and Czech GTFS feeds (falling back to `HistoricCarrierScope` when running historic-only) and selects regions, country outlines, and merged rail graphs.
 - `BackgroundRailFade` fades background OSM tracks smoothly over `BORDER_FADE_KM = 28.0` km outside the active focus border (both `sk_rail_network.json` and `cz_rail_network.json` carry cross-border rail buffers so stubs fade cleanly on all sides).
 - `OfflineRouteMapCanvas` passes leg stops through `filterImplausibleStopCoordinates` before routing/viewport calculation and places stop and reference-city labels using measured-rect 4-corner collision avoidance.
+- `RailStatsSheet` ("Mapa tvojich trás") and `RouteItineraryDialog` use `computeMapCanvasProjection` with measured toggle-button height so zoomed routes frame tightly above the bottom toggle button.
+- `RouteBannerCatalog` splits its 38 illustrations into 32 `regularEntries` and 6 `historicEntries` (`isHistoric = true`).
 
 ### Tickets, barcode repair, and historic train JSON
 
@@ -117,7 +131,7 @@ Five GitHub Actions workflows automate checks, site deployment, and data:
 
 ### Carriers
 
-`CarrierLauncher.kt` defines `ZSSK`, `REGIOJET`, `LEO_EXPRESS`, `CD`, `ARRIVA`, `OEBB`, `MAV`, `TREZ`, and `HISTORIC`.
+`CarrierLauncher.kt` defines 27 carriers independent of installed GTFS feeds: `ZSSK`, `REGIOJET`, `LEO_EXPRESS`, `CD`, `ARRIVA`, `OEBB`, `MAV`, `TREZ`, `HISTORIC`, `GW_TRAIN`, `TRILEX`, `KZC`, `AZD`, `JHMD`, `SZD`, `ZUBACKA`, `RAILWAY_CAPITAL`, `VYTOPNA_ZDICE`, `MBM_RAIL`, `CITY_RAIL`, `RAIL_SYSTEM`, `GEPARD_EXPRESS`, `DB`, `AGILIS`, `PKP_IC`, `KOLEJE_SLASKIE`, and `EUROPEAN_SLEEPER`.
 
 - `Carrier.ARRIVA` uses `id = "arriva"`, `shortLabel = "Arriva"`, turquoise-teal `#008278` (distinct from ČD blue `#0077C8`), and `webUrl = "https://www.arriva.cz"`. Match `"arriva"` before `čd` and the `cz:` fallback in `Carrier.detect`.
 - `Carrier.HISTORIC` keeps `id = "historic"` for backward compatibility, displays `shortLabel = "VVUŽ-ŽMSR"`, and matches aliases `vvuz-zmsr`, `vvuž-žmsr`, `zmsr`, `žmsr`, and `železničné múzeum`.
@@ -137,6 +151,7 @@ Five GitHub Actions workflows automate checks, site deployment, and data:
 
 - `CmeliakWidgetConfigActivity` configures background theme, opacity (0–100 % in 25 % steps, One UI backdrop blur and true-black 100 % dark mode, plain alpha on Material themes), route/station overrides, and Boarding Pass options (hide carrier button, enlarged code button, icon-only bottom buttons).
 - Widget taps deep-link directly to the relevant tab and prefilled route/station via `PendingTabRequest` and `MainViewModel.applyPendingWidgetNavigation`.
+- All three widgets and `CmeliakTileService` perform refresh work off `Dispatchers.Main` via `WidgetRefreshCoordinator` (80 ms coalescing on `Dispatchers.IO`), `goAsync()`, and `serviceScope`, with zero `runBlocking` calls in `app/src/main/java`.
 
 ### Statistics, Wrapped, and CO₂ accounting
 
@@ -146,7 +161,7 @@ Personal tracking metrics (`PersonalStatsStore`) stay out of `RailStatsSheet`. `
 
 Three calculation rules apply to `CmeliakWrappedEngine` and `RailStatsSheet`:
 
-1. CO₂ savings (`0.145 kg/km`) silently exclude only `Carrier.HISTORIC` (`VVUŽ-ŽMSR`) tickets and legs via `CmeliakWrappedEngine.estimateCo2EligibleTicketKm`. Rides under `ZSSK`, `ČD`, `Arriva`, `TREŽ`, `ÖBB`, `MÁV`, `RegioJet`, and `Leo Express` stay included. Do not add UI footnotes or hide the CO₂ readout when it equals `0.0 kg`.
+1. CO₂ savings (`0.145 kg/km`) silently exclude carriers marked with `Carrier.excludesFromCo2` (`Carrier.HISTORIC` / `VVUŽ-ŽMSR` and the 9 Czech historic operators: `KZC`, `JHMD`, `SZD`, `ZUBACKA`, `RAILWAY_CAPITAL`, `VYTOPNA_ZDICE`, `MBM_RAIL`, `CITY_RAIL`, `RAIL_SYSTEM`) via `CmeliakWrappedEngine.estimateCo2EligibleTicketKm`, while regular operators and `TREZ` remain included. Do not add UI footnotes or hide the CO₂ readout when it equals `0.0 kg`.
 2. `visitedCountries` skips border-crossing stops (`isBorderPointForVisitedCountries`, covering `StationNameMatcher` Slovak border stops, explicit `isBorderPoint` flags, frontier name markers, and known foreign crossings such as `Český Těšín`, `Dětmarovice`, `Dolní Lutyně`, `Mosty u Jablunkova`, `Břeclav`, `Kittsee`, `Marchegg`, `Komárno`, `Skalité`). When a GTFS graph is loaded, UIC `stop.id` prefixes (`56`, `54`/`cz:`, `81`, `55`, `51`, `22`, `80`, `85`) take priority over polygon matching. Polygon lookups against `ce_neighbors.json` require a `3_000.0` m interior margin (`BORDER_POLYGON_MARGIN_METERS`) so simplified borders do not add spillover countries.
 3. Travel-class breakdowns pass through `CmeliakWrappedEngine.normalizeTravelClass` (matching `2.tr.`, `2. trieda`, `2. třída`, `2.tř.`, `2. Klasse`, `2nd class`, `2. osztály`, `II. tr.` into `2. trieda`, and equivalents for 1st, 3rd, and commercial classes).
 
@@ -167,3 +182,9 @@ Keep `app/src/main/res/values-sk/strings.xml` and `app/src/main/res/values/strin
 Route external URLs, download hosts, imported URIs, and decoded matrix dimensions through `SecurityValidators`. Bound all stream reads with `BoundedIo`. Encrypt persistent ticket, card, credential, and route-archive files with `LocalVaultCipher`.
 
 Never commit real personal data into source files, unit tests, fixtures, templates, wiki pages, or release notes. Check every fixture for real passenger names, ticket numbers (`TČ`), customer card IDs, account numbers, transaction codes, signing keystores, and personal home routes before staging commits.
+
+## Licensing
+
+- Source code and scripts: Apache License 2.0 (`LICENSE`) with mandatory attribution in `NOTICE`.
+- Illustrations, icons, and "Čmeliak" branding (`banner_rail_*.webp`, `site/assets/banners/*`, `site/assets/cmeliak-icon.svg`, launcher and status icons): All Rights Reserved (`ASSETS_LICENSE.md`), permitted only in official and unmodified `main`-branch builds.
+- Historic timetable catalogs (`historic_timetable/`): CC BY 4.0 (`historic_timetable/README.md`), crediting ŽMSR / ŽSR, partner clubs, and Správa železnic CIS JŘ.

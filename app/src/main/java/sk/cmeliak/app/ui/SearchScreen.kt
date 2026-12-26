@@ -105,8 +105,12 @@ private enum class StopPickTarget { ORIGIN, VIA, DESTINATION }
 fun SearchScreen(
     uiState: MainUiState,
     onSelectOrigin: (Stop) -> Unit,
+    onClearOrigin: () -> Unit = {},
     onSelectViaStop: (Stop?) -> Unit,
     onSelectDestination: (Stop) -> Unit,
+    onClearDestination: () -> Unit = {},
+    onJumpToNearestHistoricDate: (LocalDate, Int) -> Unit = { _, _ -> },
+    onSaveHistoricJourney: (Journey) -> Unit = {},
     onSwapStops: () -> Unit,
     onShiftDateDays: (Long) -> Unit,
     onSelectDate: (LocalDate) -> Unit = {},
@@ -160,8 +164,14 @@ fun SearchScreen(
     val isWide = isExpandedWidthScreen()
     val largeFont = isLargeFontScale()
     val filters = uiState.searchFilters
-    val activeAdvancedCount = remember(filters, uiState.returnTripEnabled) {
-        filters.countActiveAdvancedFilters(uiState.returnTripEnabled)
+    val historicEventsById = remember(uiState.historicEvents) {
+        uiState.historicEvents.associateBy { it.id }
+    }
+    val activeAdvancedCount = remember(filters, uiState.returnTripEnabled, uiState.canToggleHistoricFilter) {
+        filters.countActiveAdvancedFilters(
+            returnTripEnabled = uiState.returnTripEnabled,
+            historicFilterVisible = uiState.canToggleHistoricFilter
+        )
     }
     LaunchedEffect(uiState.returnTripEnabled) {
         if (!uiState.returnTripEnabled) viewingReturnResults = false
@@ -195,7 +205,11 @@ fun SearchScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val searchCardContent: @Composable ColumnScope.() -> Unit = {
                     Column(modifier = Modifier.padding(if (isOneUi) 16.dp else 14.dp)) {
-                        val selectStationLabel = stringResource(R.string.search_select_station)
+                        val selectStationLabel = if (uiState.effectiveHistoricOnlySearch) {
+                            stringResource(R.string.search_historic_any_station)
+                        } else {
+                            stringResource(R.string.search_select_station)
+                        }
                         val swapCd = stringResource(R.string.cd_swap_stations)
                         val gpsStopCd = stringResource(R.string.cd_nearest_station_gps)
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -206,6 +220,7 @@ fun SearchScreen(
                                     icon = Icons.Default.TripOrigin,
                                     iconTint = MaterialTheme.colorScheme.primary,
                                     onClick = { pickTarget = StopPickTarget.ORIGIN },
+                                    onClear = if (uiState.effectiveHistoricOnlySearch && uiState.origin != null) onClearOrigin else null,
                                     onOpenInfo = uiState.origin?.let { st -> { inspectingStationInfo = st } }
                                 )
                                 if (uiState.viaStop != null) {
@@ -234,6 +249,7 @@ fun SearchScreen(
                                     icon = Icons.Default.Place,
                                     iconTint = MaterialTheme.colorScheme.tertiary,
                                     onClick = { pickTarget = StopPickTarget.DESTINATION },
+                                    onClear = if (uiState.effectiveHistoricOnlySearch && uiState.destination != null) onClearDestination else null,
                                     onOpenInfo = uiState.destination?.let { st -> { inspectingStationInfo = st } }
                                 )
                             }
@@ -516,6 +532,14 @@ fun SearchScreen(
                         val discountFullLabel = stringResource(uiState.discountProfile.fullLabelRes)
                         if (isOneUi) {
                             OneUiOutlinedPillBar(modifier = Modifier.fillMaxWidth()) {
+                                if (uiState.origin != null) {
+                                    OneUiOutlinedPillItem(
+                                        selected = false,
+                                        onClick = { departureBoardStop = uiState.origin },
+                                        icon = TrainDepartureBoardIcon,
+                                        label = stringResource(R.string.search_board_short)
+                                    )
+                                }
                                 OneUiOutlinedPillItem(
                                     selected = uiState.searchByArrival,
                                     onClick = onToggleSearchByArrival,
@@ -530,12 +554,14 @@ fun SearchScreen(
                                     label = uiState.viaStop?.let { stringResource(R.string.search_via_chip_set, it.name) }
                                         ?: stringResource(R.string.search_via_chip_unset)
                                 )
-                                OneUiOutlinedPillItem(
-                                    selected = uiState.discountProfile != ZsskDiscountProfile.STANDARD,
-                                    onClick = onCycleDiscountProfile,
-                                    icon = Icons.Default.Euro,
-                                    label = discountShortLabel
-                                )
+                                if (uiState.slovakRailEnabled) {
+                                    OneUiOutlinedPillItem(
+                                        selected = uiState.discountProfile != ZsskDiscountProfile.STANDARD,
+                                        onClick = onCycleDiscountProfile,
+                                        icon = Icons.Default.Euro,
+                                        label = discountShortLabel
+                                    )
+                                }
                                 OneUiOutlinedPillItem(
                                     selected = activeAdvancedCount > 0,
                                     onClick = { showAdvancedSheet = true },
@@ -546,12 +572,24 @@ fun SearchScreen(
                                         stringResource(R.string.search_advanced_short)
                                     }
                                 )
-                                if (uiState.origin != null) {
+                                if (uiState.canToggleHistoricFilter) {
+                                    val histLabelRes = when (filters.historicFilterMode) {
+                                        HistoricFilterMode.INCLUDE -> R.string.search_historic_mode_include
+                                        HistoricFilterMode.ONLY -> R.string.search_historic_mode_only
+                                        HistoricFilterMode.EXCLUDE -> R.string.search_historic_mode_exclude
+                                    }
                                     OneUiOutlinedPillItem(
-                                        selected = false,
-                                        onClick = { departureBoardStop = uiState.origin },
-                                        icon = Icons.Default.DepartureBoard,
-                                        label = stringResource(R.string.search_board_short)
+                                        selected = filters.historicFilterMode != HistoricFilterMode.INCLUDE,
+                                        onClick = {
+                                            val next = when (filters.historicFilterMode) {
+                                                HistoricFilterMode.INCLUDE -> HistoricFilterMode.ONLY
+                                                HistoricFilterMode.ONLY -> HistoricFilterMode.EXCLUDE
+                                                HistoricFilterMode.EXCLUDE -> HistoricFilterMode.INCLUDE
+                                            }
+                                            onUpdateSearchFilters { it.copy(historicFilterMode = next) }
+                                        },
+                                        icon = Icons.Default.Train,
+                                        label = stringResource(histLabelRes)
                                     )
                                 }
                             }
@@ -576,6 +614,21 @@ fun SearchScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                if (uiState.origin != null) {
+                                    item {
+                                        AssistChip(
+                                            onClick = { departureBoardStop = uiState.origin },
+                                            leadingIcon = {
+                                                Icon(
+                                                    TrainDepartureBoardIcon,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            },
+                                            label = { Text(stringResource(R.string.search_board_long)) }
+                                        )
+                                    }
+                                }
                                 item {
                                     FilterChip(
                                         selected = uiState.searchByArrival,
@@ -606,18 +659,20 @@ fun SearchScreen(
                                         }
                                     )
                                 }
-                                item {
-                                    FilterChip(
-                                        selected = uiState.discountProfile != ZsskDiscountProfile.STANDARD,
-                                        onClick = onCycleDiscountProfile,
-                                        leadingIcon = {
-                                            Icon(Icons.Default.Euro, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        },
-                                        label = { Text(discountShortLabel) },
-                                        modifier = Modifier.semantics {
-                                            stateDescription = discountStateDesc
-                                        }
-                                    )
+                                if (uiState.slovakRailEnabled) {
+                                    item {
+                                        FilterChip(
+                                            selected = uiState.discountProfile != ZsskDiscountProfile.STANDARD,
+                                            onClick = onCycleDiscountProfile,
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Euro, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            },
+                                            label = { Text(discountShortLabel) },
+                                            modifier = Modifier.semantics {
+                                                stateDescription = discountStateDesc
+                                            }
+                                        )
+                                    }
                                 }
                                 item {
                                     FilterChip(
@@ -640,18 +695,27 @@ fun SearchScreen(
                                         }
                                     )
                                 }
-                                if (uiState.origin != null) {
+                                if (uiState.canToggleHistoricFilter) {
                                     item {
-                                        AssistChip(
-                                            onClick = { departureBoardStop = uiState.origin },
-                                            leadingIcon = {
-                                                Icon(
-                                                    Icons.Default.DepartureBoard,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
+                                        val histLabelRes = when (filters.historicFilterMode) {
+                                            HistoricFilterMode.INCLUDE -> R.string.search_historic_mode_include
+                                            HistoricFilterMode.ONLY -> R.string.search_historic_mode_only
+                                            HistoricFilterMode.EXCLUDE -> R.string.search_historic_mode_exclude
+                                        }
+                                        FilterChip(
+                                            selected = filters.historicFilterMode != HistoricFilterMode.INCLUDE,
+                                            onClick = {
+                                                val next = when (filters.historicFilterMode) {
+                                                    HistoricFilterMode.INCLUDE -> HistoricFilterMode.ONLY
+                                                    HistoricFilterMode.ONLY -> HistoricFilterMode.EXCLUDE
+                                                    HistoricFilterMode.EXCLUDE -> HistoricFilterMode.INCLUDE
+                                                }
+                                                onUpdateSearchFilters { it.copy(historicFilterMode = next) }
                                             },
-                                            label = { Text(stringResource(R.string.search_board_long)) }
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Train, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            },
+                                            label = { Text(stringResource(histLabelRes)) }
                                         )
                                     }
                                 }
@@ -678,11 +742,14 @@ fun SearchScreen(
                 }
                 if (uiState.quickRoutes.isNotEmpty() || canSaveCurrentRoute) {
                     val removeFavShortCd = stringResource(R.string.cd_remove_fav_route)
+                    val uniqueQuickRoutes = remember(uiState.quickRoutes) {
+                        uiState.quickRoutes.distinctBy { it.first.id to it.second.id }
+                    }
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(uiState.quickRoutes, key = { "${it.first.id}_${it.second.id}" }) { pair ->
+                        items(uniqueQuickRoutes, key = { "${it.first.id}_${it.second.id}" }) { pair ->
                             val isCurrent = uiState.origin?.id == pair.first.id && uiState.destination?.id == pair.second.id
                             val favItemCd = if (editingFavorites) {
                                 stringResource(R.string.cd_remove_fav_route_named, pair.first.name, pair.second.name)
@@ -1122,7 +1189,27 @@ fun SearchScreen(
                     val isRetView = uiState.returnTripEnabled && viewingReturnResults
                     val activeRefDate = if (isRetView) uiState.returnDate else uiState.selectedDate
                     if (activeRes.journeys.isEmpty()) {
-                        if (activeRes.hasLaterConnectionsNextDay) {
+                        if (uiState.effectiveHistoricOnlySearch && activeRes.hasNearestHistoricDate) {
+                            item(key = "historic_nearest_wide") {
+                                HistoricNearestDateCard(
+                                    nextDate = activeRes.nextHistoricDate!!,
+                                    nextDepSec = activeRes.nextHistoricDepSec,
+                                    isOneUi = isOneUi,
+                                    onJump = { onJumpToNearestHistoricDate(activeRes.nextHistoricDate, activeRes.nextHistoricDepSec ?: 0) }
+                                )
+                            }
+                        } else if (uiState.effectiveHistoricOnlySearch && activeRes.historicNotFoundAnywhere) {
+                            item(key = "historic_not_found_wide") {
+                                HistoricNotFoundAnywhereCard(
+                                    isOneUi = isOneUi,
+                                    hasStationFilter = uiState.origin != null || uiState.destination != null,
+                                    onClearStations = {
+                                        onClearOrigin()
+                                        onClearDestination()
+                                    }
+                                )
+                            }
+                        } else if (activeRes.hasLaterConnectionsNextDay) {
                             item(key = "next_day_later_wide") {
                                 NextDayLaterConnectionsCard(
                                     nextDate = activeRes.nextLaterDate!!,
@@ -1135,34 +1222,51 @@ fun SearchScreen(
                             item { EmptySearchResultsCard(uiState.feedInfoText) }
                         }
                     } else {
-                        item(key = "load_earlier_wide") {
-                            PaginationEdgeButton(
-                                label = stringResource(R.string.search_load_earlier),
-                                isEarlier = true,
-                                isOneUi = isOneUi,
-                                onClick = { onLoadEarlierConnections(isRetView) }
-                            )
+                        if (!activeRes.isHistoricBrowseResult) {
+                            item(key = "load_earlier_wide") {
+                                PaginationEdgeButton(
+                                    label = stringResource(R.string.search_load_earlier),
+                                    isEarlier = true,
+                                    isOneUi = isOneUi,
+                                    onClick = { onLoadEarlierConnections(isRetView) }
+                                )
+                            }
                         }
                         items(activeRes.journeys) { journey ->
                             JourneyCard(
                                 journey = journey,
                                 referenceDate = activeRefDate,
                                 discountProfile = uiState.discountProfile,
+                                historicEventsById = historicEventsById,
                                 disruptions = uiState.disruptions,
                                 railNetworkReady = uiState.railNetworkReady,
                                 isPinnedToNowBar = uiState.activeTripSnapshot?.matchesTripKey(journeyMatchKey(journey)) == true,
                                 onPinToNowBar = { onPinJourneyToNowBar(journey) },
                                 onOpenItinerary = { onOpenJourneyItinerary(journey) },
                                 onBuyInWebShop = { onBuyJourneyInWebShop(journey) },
-                                onSearchReturn = { onSearchReturnForJourney(journey) }
+                                onSearchReturn = { onSearchReturnForJourney(journey) },
+                                onSaveHistoricJourney = { onSaveHistoricJourney(journey) }
                             )
                         }
-                        item(key = "load_later_wide") {
-                            PaginationEdgeButton(
-                                label = stringResource(R.string.search_load_later),
-                                isEarlier = false,
-                                isOneUi = isOneUi,
-                                onClick = { onLoadLaterConnections(isRetView) }
+                        if (!activeRes.isHistoricBrowseResult) {
+                            item(key = "load_later_wide") {
+                                PaginationEdgeButton(
+                                    label = stringResource(R.string.search_load_later),
+                                    isEarlier = false,
+                                    isOneUi = isOneUi,
+                                    onClick = { onLoadLaterConnections(isRetView) }
+                                )
+                            }
+                        }
+                    }
+                    if (uiState.effectiveHistoricOnlySearch && uiState.historicEvents.isNotEmpty()) {
+                        item(key = "planned_historic_wide") {
+                            PlannedHistoricEventsSection(
+                                events = uiState.historicEvents,
+                                fromDate = uiState.selectedDate,
+                                originFilter = uiState.origin?.name,
+                                destFilter = uiState.destination?.name,
+                                isOneUi = isOneUi
                             )
                         }
                     }
@@ -1214,7 +1318,27 @@ fun SearchScreen(
                 val isRetView = uiState.returnTripEnabled && viewingReturnResults
                 val activeRefDate = if (isRetView) uiState.returnDate else uiState.selectedDate
                 if (res.journeys.isEmpty()) {
-                    if (res.hasLaterConnectionsNextDay) {
+                    if (uiState.effectiveHistoricOnlySearch && res.hasNearestHistoricDate) {
+                        item(key = "historic_nearest_compact") {
+                            HistoricNearestDateCard(
+                                nextDate = res.nextHistoricDate!!,
+                                nextDepSec = res.nextHistoricDepSec,
+                                isOneUi = isOneUi,
+                                onJump = { onJumpToNearestHistoricDate(res.nextHistoricDate, res.nextHistoricDepSec ?: 0) }
+                            )
+                        }
+                    } else if (uiState.effectiveHistoricOnlySearch && res.historicNotFoundAnywhere) {
+                        item(key = "historic_not_found_compact") {
+                            HistoricNotFoundAnywhereCard(
+                                isOneUi = isOneUi,
+                                hasStationFilter = uiState.origin != null || uiState.destination != null,
+                                onClearStations = {
+                                    onClearOrigin()
+                                    onClearDestination()
+                                }
+                            )
+                        }
+                    } else if (res.hasLaterConnectionsNextDay) {
                         item(key = "next_day_later_compact") {
                             NextDayLaterConnectionsCard(
                                 nextDate = res.nextLaterDate!!,
@@ -1227,34 +1351,51 @@ fun SearchScreen(
                         item { EmptySearchResultsCard(uiState.feedInfoText) }
                     }
                 } else {
-                    item(key = "load_earlier_compact") {
-                        PaginationEdgeButton(
-                            label = stringResource(R.string.search_load_earlier),
-                            isEarlier = true,
-                            isOneUi = isOneUi,
-                            onClick = { onLoadEarlierConnections(isRetView) }
-                        )
+                    if (!res.isHistoricBrowseResult) {
+                        item(key = "load_earlier_compact") {
+                            PaginationEdgeButton(
+                                label = stringResource(R.string.search_load_earlier),
+                                isEarlier = true,
+                                isOneUi = isOneUi,
+                                onClick = { onLoadEarlierConnections(isRetView) }
+                            )
+                        }
                     }
                     items(res.journeys) { journey ->
                         JourneyCard(
                             journey = journey,
                             referenceDate = activeRefDate,
                             discountProfile = uiState.discountProfile,
+                            historicEventsById = historicEventsById,
                             disruptions = uiState.disruptions,
                             railNetworkReady = uiState.railNetworkReady,
                             isPinnedToNowBar = uiState.activeTripSnapshot?.matchesTripKey(journeyMatchKey(journey)) == true,
                             onPinToNowBar = { onPinJourneyToNowBar(journey) },
                             onOpenItinerary = { onOpenJourneyItinerary(journey) },
                             onBuyInWebShop = { onBuyJourneyInWebShop(journey) },
-                            onSearchReturn = { onSearchReturnForJourney(journey) }
+                            onSearchReturn = { onSearchReturnForJourney(journey) },
+                            onSaveHistoricJourney = { onSaveHistoricJourney(journey) }
                         )
                     }
-                    item(key = "load_later_compact") {
-                        PaginationEdgeButton(
-                            label = stringResource(R.string.search_load_later),
-                            isEarlier = false,
-                            isOneUi = isOneUi,
-                            onClick = { onLoadLaterConnections(isRetView) }
+                    if (!res.isHistoricBrowseResult) {
+                        item(key = "load_later_compact") {
+                            PaginationEdgeButton(
+                                label = stringResource(R.string.search_load_later),
+                                isEarlier = false,
+                                isOneUi = isOneUi,
+                                onClick = { onLoadLaterConnections(isRetView) }
+                            )
+                        }
+                    }
+                }
+                if (uiState.effectiveHistoricOnlySearch && uiState.historicEvents.isNotEmpty()) {
+                    item(key = "planned_historic_compact") {
+                        PlannedHistoricEventsSection(
+                            events = uiState.historicEvents,
+                            fromDate = uiState.selectedDate,
+                            originFilter = uiState.origin?.name,
+                            destFilter = uiState.destination?.name,
+                            isOneUi = isOneUi
                         )
                     }
                 }
@@ -1416,6 +1557,7 @@ pickingTimeForReturn?.let { isReturn ->
             onUpdateFilters = onUpdateSearchFilters,
             onToggleReturnTrip = onSetReturnTripEnabled,
             onResetDefaults = onResetSearchFilters,
+            showHistoricFilter = uiState.canToggleHistoricFilter,
             onDismiss = { showAdvancedSheet = false }
         )
     }
@@ -1657,6 +1799,243 @@ private fun EmptySearchResultsCard(feedInfoText: String) {
     }
 }
 
+@Composable
+private fun HistoricNearestDateCard(
+    nextDate: LocalDate,
+    nextDepSec: Int?,
+    isOneUi: Boolean,
+    onJump: () -> Unit
+) {
+    val dateText = nextDate.format(SlovakDateFormat.DATE_FMT)
+    val labelText = if (nextDepSec != null && nextDepSec > 0) {
+        stringResource(R.string.search_historic_jump_btn_time, dateText, formatGtfsTime(nextDepSec))
+    } else {
+        stringResource(R.string.search_historic_jump_btn, dateText)
+    }
+    val content: @Composable ColumnScope.() -> Unit = {
+        Text(
+            text = stringResource(R.string.search_historic_none_on_day_title),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = stringResource(R.string.search_historic_none_on_day_sub, dateText),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (isOneUi) {
+            OneUiPillButton(
+                text = labelText,
+                icon = Icons.Default.Event,
+                primary = true,
+                onClick = onJump
+            )
+        } else {
+            Button(onClick = onJump) {
+                Icon(Icons.Default.Event, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(labelText)
+            }
+        }
+    }
+    if (isOneUi) {
+        OneUiFocusBlock { content() }
+    } else {
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoricNotFoundAnywhereCard(
+    isOneUi: Boolean,
+    hasStationFilter: Boolean,
+    onClearStations: () -> Unit
+) {
+    val content: @Composable ColumnScope.() -> Unit = {
+        Text(
+            text = stringResource(R.string.search_historic_not_found_title),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = stringResource(R.string.search_historic_not_found_sub),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (hasStationFilter) {
+            if (isOneUi) {
+                OneUiPillButton(
+                    text = stringResource(R.string.search_historic_clear_stations),
+                    icon = Icons.Default.Clear,
+                    outlined = true,
+                    onClick = onClearStations
+                )
+            } else {
+                OutlinedButton(onClick = onClearStations) {
+                    Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.search_historic_clear_stations))
+                }
+            }
+        }
+    }
+    if (isOneUi) {
+        OneUiFocusBlock { content() }
+    } else {
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlannedHistoricEventsSection(
+    events: List<HistoricCatalogEvent>,
+    fromDate: LocalDate,
+    originFilter: String?,
+    destFilter: String?,
+    isOneUi: Boolean
+) {
+    val context = LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    val filtered = remember(events, fromDate, originFilter, destFilter) {
+        val oNorm = originFilter?.let { normalizeSk(it) }.orEmpty()
+        val dNorm = destFilter?.let { normalizeSk(it) }.orEmpty()
+        events.filter { ev ->
+            ev.status == "planned" &&
+                ev.dates.any { !it.isBefore(fromDate) } &&
+                (oNorm.isEmpty() || ev.routeStops.any { normalizeSk(it.name).contains(oNorm) || oNorm.contains(normalizeSk(it.name)) }) &&
+                (dNorm.isEmpty() || ev.routeStops.any { normalizeSk(it.name).contains(dNorm) || dNorm.contains(normalizeSk(it.name)) })
+        }
+    }
+    if (filtered.isEmpty()) return
+
+    val content: @Composable ColumnScope.() -> Unit = {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button) { expanded = !expanded },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.search_historic_planned_title, filtered.size),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = stringResource(R.string.search_historic_planned_sub),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null
+            )
+        }
+        if (expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                filtered.take(25).forEach { ev ->
+                    val nextDate = ev.dates.firstOrNull { !it.isBefore(fromDate) } ?: ev.dates.firstOrNull()
+                    val dateStr = nextDate?.format(SlovakDateFormat.DATE_FMT).orEmpty()
+                    val routeStr = ev.routeStops.joinToString(" – ") { it.name }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = if (dateStr.isNotBlank()) "$dateStr • ${ev.title}" else ev.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (routeStr.isNotBlank()) {
+                            Text(
+                                text = routeStr,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (ev.rollingStock.isNotBlank()) {
+                            Text(
+                                text = ev.rollingStock,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        ev.fare?.takeIf { it.hasDisplayableInfo }?.let { fare ->
+                            val fareSummary = if (fare.isFree) {
+                                stringResource(R.string.historic_fare_free)
+                            } else if (fare.tiers.isNotEmpty()) {
+                                fare.tiers.joinToString(" • ") { tier ->
+                                    val lbl = HistoricFareResolver.tierDisplayLabel(context, tier)
+                                    val pricePart = when {
+                                        tier.category == HistoricFareCategory.FREE -> context.getString(R.string.historic_fare_free)
+                                        tier.price != null -> HistoricFareResolver.formatAmount(tier.price, fare.currency)
+                                        tier.roundTripPrice != null -> context.getString(
+                                            R.string.historic_fare_return_suffix,
+                                            HistoricFareResolver.formatAmount(tier.roundTripPrice, fare.currency)
+                                        )
+                                        else -> ""
+                                    }
+                                    if (pricePart.isNotBlank()) "$lbl $pricePart" else lbl
+                                }
+                            } else {
+                                fare.note
+                            }
+                            if (fareSummary.isNotBlank()) {
+                                Text(
+                                    text = stringResource(R.string.historic_fare_planned_prefix, fareSummary),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.search_historic_times_pending),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                            if (ev.url.isNotBlank()) {
+                                TextButton(
+                                    onClick = { CarrierLauncher.openUrlOrCarrier(context, ev.url, Carrier.HISTORIC) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                ) {
+                                    Text(ev.organizer.ifBlank { stringResource(R.string.search_historic_open_club) })
+                                }
+                            }
+                        }
+                    }
+                    if (isOneUi) OneUiInsetDivider() else HorizontalDivider()
+                }
+            }
+        }
+    }
+    if (isOneUi) {
+        OneUiFocusBlock { content() }
+    } else {
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = content
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StationDepartureBoardSheet(
@@ -1689,7 +2068,7 @@ private fun StationDepartureBoardSheet(
                     .padding(bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.DepartureBoard, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Icon(TrainDepartureBoardIcon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -2378,13 +2757,15 @@ private fun JourneyCard(
     journey: Journey,
     referenceDate: LocalDate? = null,
     discountProfile: ZsskDiscountProfile,
+    historicEventsById: Map<String, HistoricCatalogEvent> = emptyMap(),
     disruptions: List<TrainDisruption>,
     railNetworkReady: Boolean,
     isPinnedToNowBar: Boolean,
     onPinToNowBar: () -> Unit,
     onOpenItinerary: () -> Unit,
     onBuyInWebShop: () -> Unit,
-    onSearchReturn: () -> Unit
+    onSearchReturn: () -> Unit,
+    onSaveHistoricJourney: () -> Unit = {}
 ) {
     var expanded by remember { mutableStateOf(false) }
     val largeFont = isLargeFontScale()
@@ -2396,6 +2777,14 @@ private fun JourneyCard(
     }
     val tariff = remember(journey, discountProfile, railTrackGraph) {
         ZsskTariffCalculator.estimateForJourney(journey, discountProfile, railTrackGraph)
+    }
+    val matchedHistoricFare = remember(journey, historicEventsById) {
+        HistoricFareResolver.findMatchingEvent(journey, historicEventsById)
+            ?.fare
+            ?.takeIf { it.hasDisplayableInfo }
+    }
+    val resolvedHistoricFare = remember(matchedHistoricFare, discountProfile) {
+        matchedHistoricFare?.let { HistoricFareResolver.resolve(it, discountProfile) }
     }
     val context = LocalContext.current
     val durH = journey.durationMinutes / 60
@@ -2415,8 +2804,33 @@ private fun JourneyCard(
     } else {
         pluralStringResource(R.plurals.search_transfers_a11y, journey.transfersCount, journey.transfersCount)
     }
-    val tariffChipText = tariff.formatChipText(context)
-    val tariffA11yText = tariff.formatAccessibleDescription(context)
+    val tariffChipText = if (!tariff.hasZsskLegs && resolvedHistoricFare != null) {
+        val pricePart = when {
+            resolvedHistoricFare.isFree -> context.getString(R.string.historic_fare_free)
+            resolvedHistoricFare.oneWayPrice != null ->
+                HistoricFareResolver.formatAmount(resolvedHistoricFare.oneWayPrice, resolvedHistoricFare.currency)
+            resolvedHistoricFare.roundTripPrice != null -> context.getString(
+                R.string.historic_fare_return_suffix,
+                HistoricFareResolver.formatAmount(resolvedHistoricFare.roundTripPrice, resolvedHistoricFare.currency)
+            )
+            else -> null
+        }
+        val tierLabel = resolvedHistoricFare.matchedTier?.let { HistoricFareResolver.tierDisplayLabel(context, it) }
+        when {
+            pricePart == null -> tariff.formatChipText(context)
+            resolvedHistoricFare.fellBackFromProfile != null && tierLabel != null ->
+                context.getString(R.string.historic_fare_chip_fallback_with_km, pricePart, tierLabel, tariff.estimatedKm)
+            else ->
+                context.getString(R.string.historic_fare_chip_with_km, pricePart, tariff.estimatedKm)
+        }
+    } else {
+        tariff.formatChipText(context)
+    }
+    val tariffA11yText = if (!tariff.hasZsskLegs && resolvedHistoricFare != null) {
+        tariffChipText
+    } else {
+        tariff.formatAccessibleDescription(context)
+    }
     val cardA11ySummary = buildString {
         append(context.getString(R.string.search_card_a11y, depStr, journey.origin.name, arrStr, journey.destination.name, durStr, transfersA11y))
         append(", ")
@@ -2784,13 +3198,120 @@ private fun JourneyCard(
                         Spacer(Modifier.height(8.dp))
                     }
 
-                    val trainCarriers = remember(journey) {
+                    val trainLegs = remember(journey) {
                         journey.legs.filterIsInstance<JourneyLeg.TrainLeg>()
-                            .map { Carrier.detect(it.trip.route, it.trainLabel, it.trip.headsign) }
-                            .distinct()
+                    }
+                    val trainCarriers = remember(trainLegs) {
+                        trainLegs.map { Carrier.detect(it.trip.route, it.trainLabel, it.trip.headsign) }.distinct()
+                    }
+                    val historicLegs = remember(trainLegs) {
+                        trainLegs.filter { SearchFilterOptions.isHistoricTrip(it.trip) }
+                    }
+                    val isHistoricJourney = historicLegs.isNotEmpty()
+                    val primaryHistoricUrl = historicLegs.firstOrNull()?.trip?.route?.agencyUrl.orEmpty()
+                    val primaryHistoricCarrier = remember(historicLegs) {
+                        historicLegs.firstOrNull()?.let { Carrier.detect(it.trip.route, it.trainLabel, it.trip.headsign) }
+                            ?: Carrier.HISTORIC
                     }
                     val hasZssk = trainCarriers.contains(Carrier.ZSSK)
                     val externalCarriers = trainCarriers.filter { !it.usesBuiltInWebShop }
+                    val saveRecordLabel = stringResource(R.string.search_action_save_historic_record)
+                    val clubLinkLabel = primaryHistoricCarrier.shortLabel
+
+                    if (matchedHistoricFare != null && resolvedHistoricFare != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.historic_fare_section_title),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (matchedHistoricFare.isFree) {
+                                    Text(
+                                        text = stringResource(R.string.historic_fare_free),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                } else {
+                                    matchedHistoricFare.tiers.forEach { tier ->
+                                        val isMatched = tier == resolvedHistoricFare.matchedTier
+                                        val lbl = HistoricFareResolver.tierDisplayLabel(context, tier)
+                                        val priceParts = buildList {
+                                            if (tier.category == HistoricFareCategory.FREE) {
+                                                add(context.getString(R.string.historic_fare_free))
+                                            } else if (tier.price != null) {
+                                                add(HistoricFareResolver.formatAmount(tier.price, matchedHistoricFare.currency))
+                                            }
+                                            if (tier.roundTripPrice != null) {
+                                                add(
+                                                    context.getString(
+                                                        R.string.historic_fare_return_suffix,
+                                                        HistoricFareResolver.formatAmount(tier.roundTripPrice, matchedHistoricFare.currency)
+                                                    )
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = lbl,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = if (isMatched) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isMatched) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = priceParts.joinToString(" • "),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = if (isMatched) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isMatched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    val fallbackProfile = resolvedHistoricFare.fellBackFromProfile
+                                    val matchedTierLabel = resolvedHistoricFare.matchedTier?.let {
+                                        HistoricFareResolver.tierDisplayLabel(context, it)
+                                    }
+                                    if (fallbackProfile != null && matchedTierLabel != null) {
+                                        Text(
+                                            text = stringResource(
+                                                R.string.historic_fare_profile_not_offered,
+                                                stringResource(fallbackProfile.shortLabelRes),
+                                                matchedTierLabel
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.tertiary
+                                        )
+                                    } else if (!matchedHistoricFare.standardDiscountsApply) {
+                                        Text(
+                                            text = stringResource(R.string.historic_fare_no_standard_discounts),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (matchedHistoricFare.note.isNotBlank()) {
+                                    Text(
+                                        text = matchedHistoricFare.note,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     val pinNowBarCd = if (isPinnedToNowBar) {
                         stringResource(R.string.cd_nowbar_active_tap_cancel)
@@ -2853,6 +3374,16 @@ private fun JourneyCard(
                                 compact = true,
                                 onClick = onOpenItinerary
                             )
+                            if (isHistoricJourney) {
+                                OneUiPillButton(
+                                    text = saveRecordLabel,
+                                    icon = Icons.Default.BookmarkAdd,
+                                    outlined = hasZssk,
+                                    primary = !hasZssk,
+                                    compact = true,
+                                    onClick = onSaveHistoricJourney
+                                )
+                            }
                             if (hasZssk) {
                                 OneUiPillButton(
                                     text = buyBtnLabel,
@@ -2860,6 +3391,14 @@ private fun JourneyCard(
                                     primary = true,
                                     compact = true,
                                     onClick = onBuyInWebShop
+                                )
+                            } else if (isHistoricJourney) {
+                                OneUiPillButton(
+                                    text = clubLinkLabel,
+                                    icon = Icons.AutoMirrored.Filled.OpenInNew,
+                                    outlined = true,
+                                    compact = true,
+                                    onClick = { CarrierLauncher.openUrlOrCarrier(context, primaryHistoricUrl, primaryHistoricCarrier) }
                                 )
                             } else if (externalCarriers.isNotEmpty()) {
                                 val primaryCarrier = externalCarriers.first()
@@ -2916,6 +3455,16 @@ private fun JourneyCard(
                                 Spacer(Modifier.width(6.dp))
                                 Text(itineraryBtnLabel, maxLines = 1, softWrap = false)
                             }
+                            if (isHistoricJourney) {
+                                OutlinedButton(
+                                    onClick = onSaveHistoricJourney,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(saveRecordLabel, maxLines = 1, softWrap = false)
+                                }
+                            }
                             if (hasZssk) {
                                 Button(
                                     onClick = onBuyInWebShop,
@@ -2924,6 +3473,15 @@ private fun JourneyCard(
                                     Icon(Icons.Default.ShoppingCart, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text(buyBtnLabel, maxLines = 1, softWrap = false)
+                                }
+                            } else if (isHistoricJourney) {
+                                FilledTonalButton(
+                                    onClick = { CarrierLauncher.openUrlOrCarrier(context, primaryHistoricUrl, primaryHistoricCarrier) },
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(clubLinkLabel, maxLines = 1, softWrap = false)
                                 }
                             } else if (externalCarriers.isNotEmpty()) {
                                 val primaryCarrier = externalCarriers.first()
@@ -3118,7 +3676,7 @@ private fun StopPickerSheet(
     onDismiss: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val initialHubs = remember { searchStops("") }
+    val initialHubs = remember(searchStops) { searchStops("") }
     val results by produceState(initialValue = initialHubs, query) {
         if (query.isBlank()) {
             value = initialHubs
@@ -3129,13 +3687,15 @@ private fun StopPickerSheet(
             }
         }
     }
-    val recentIds = remember(recentStops) { recentStops.map { it.id }.toSet() }
+    val uniqueRecentStops = remember(recentStops) { recentStops.distinctBy { it.id } }
+    val recentIds = remember(uniqueRecentStops) { uniqueRecentStops.map { it.id }.toSet() }
     val hubResults = remember(query, results, recentIds) {
-        if (query.isBlank() && recentIds.isNotEmpty()) {
+        val base = if (query.isBlank() && recentIds.isNotEmpty()) {
             results.filterNot { it.id in recentIds }
         } else {
             results
         }
+        base.distinctBy { it.id }
     }
 
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
@@ -3183,7 +3743,7 @@ private fun StopPickerSheet(
             }
             Spacer(Modifier.height(6.dp))
             LazyColumn(modifier = Modifier.fillMaxSize()) {
-                if (query.isBlank() && recentStops.isNotEmpty()) {
+                if (query.isBlank() && uniqueRecentStops.isNotEmpty()) {
                     item(key = "recent_stops_hdr") {
                         Row(
                             modifier = Modifier
@@ -3206,7 +3766,7 @@ private fun StopPickerSheet(
                             }
                         }
                     }
-                    items(recentStops, key = { "recent_${it.id}" }) { stop ->
+                    items(uniqueRecentStops, key = { "recent_${it.id}" }) { stop ->
                         ListItem(
                             headlineContent = { Text(stop.name, fontWeight = FontWeight.Medium) },
                             supportingContent = { Text("UIC ${stop.id}") },
@@ -3312,6 +3872,7 @@ private fun AdvancedSearchOptionsSheet(
     onUpdateFilters: ((SearchFilterOptions) -> SearchFilterOptions) -> Unit,
     onToggleReturnTrip: (Boolean) -> Unit,
     onResetDefaults: () -> Unit,
+    showHistoricFilter: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
@@ -3551,6 +4112,41 @@ private fun AdvancedSearchOptionsSheet(
                 checked = filters.wheelchairOnly,
                 onCheckedChange = { wc -> onUpdateFilters { it.copy(wheelchairOnly = wc) } }
             )
+
+            if (showHistoricFilter) {
+                if (isOneUi) OneUiInsetDivider() else HorizontalDivider()
+                Text(
+                    stringResource(R.string.adv_section_historic),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        HistoricFilterMode.INCLUDE to R.string.search_historic_mode_include,
+                        HistoricFilterMode.ONLY to R.string.search_historic_mode_only,
+                        HistoricFilterMode.EXCLUDE to R.string.search_historic_mode_exclude
+                    ).forEach { (mode, labelRes) ->
+                        val selected = filters.historicFilterMode == mode
+                        if (isOneUi) {
+                            OneUiChipPill(
+                                selected = selected,
+                                onClick = { onUpdateFilters { it.copy(historicFilterMode = mode) } },
+                                label = stringResource(labelRes)
+                            )
+                        } else {
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onUpdateFilters { it.copy(historicFilterMode = mode) } },
+                                label = { Text(stringResource(labelRes)) }
+                            )
+                        }
+                    }
+                }
+            }
 
             if (LocalAppUiStyle.current == AppUiStyle.ONE_UI) OneUiInsetDivider() else HorizontalDivider()
 

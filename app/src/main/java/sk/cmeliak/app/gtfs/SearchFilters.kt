@@ -2,8 +2,32 @@ package sk.cmeliak.app.gtfs
 
 import androidx.annotation.StringRes
 import sk.cmeliak.app.R as AppR
+import sk.cmeliak.app.trip.Carrier
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+
+enum class HistoricFilterMode {
+    INCLUDE,
+    ONLY,
+    EXCLUDE
+}
+
+enum class HistoricCarrierScope {
+    BOTH,
+    SK_ONLY,
+    CZ_ONLY;
+
+    val includesSlovak: Boolean
+        get() = this != CZ_ONLY
+
+    val includesCzech: Boolean
+        get() = this != SK_ONLY
+
+    companion object {
+        fun fromPref(raw: String?): HistoricCarrierScope =
+            entries.firstOrNull { it.name == raw } ?: BOTH
+    }
+}
 
 enum class TrainCategory(
     @StringRes val titleRes: Int,
@@ -51,7 +75,8 @@ data class SearchFilterOptions(
     val maxWalkMeters: Int = 600,
     val exactStopsOnly: Boolean = false,
     val wheelchairOnly: Boolean = false,
-    val allowedCategories: Set<TrainCategory> = TrainCategory.entries.toSet()
+    val allowedCategories: Set<TrainCategory> = TrainCategory.entries.toSet(),
+    val historicFilterMode: HistoricFilterMode = HistoricFilterMode.INCLUDE
 ) {
     val effectiveDirectOnly: Boolean
         get() = directOnly || maxTransfers <= 0
@@ -70,10 +95,19 @@ data class SearchFilterOptions(
 
     fun isTripAllowed(trip: TripInfo): Boolean {
         if (wheelchairOnly && !trip.wheelchairAccessible) return false
-        return TrainCategory.fromTrip(trip) in allowedCategories
+        if (TrainCategory.fromTrip(trip) !in allowedCategories) return false
+        val hist = isHistoricTrip(trip)
+        return when (historicFilterMode) {
+            HistoricFilterMode.INCLUDE -> true
+            HistoricFilterMode.ONLY -> hist
+            HistoricFilterMode.EXCLUDE -> !hist
+        }
     }
 
-    fun countActiveAdvancedFilters(returnTripEnabled: Boolean): Int {
+    fun countActiveAdvancedFilters(
+        returnTripEnabled: Boolean,
+        historicFilterVisible: Boolean = true
+    ): Int {
         var count = 0
         if (directOnly || maxTransfers != 4) count++
         if (minTransferMinutes != 3 || maxTransferMinutes != 180) count++
@@ -81,6 +115,7 @@ data class SearchFilterOptions(
         if (exactStopsOnly) count++
         if (wheelchairOnly) count++
         if (allowedCategories.size < TrainCategory.entries.size) count++
+        if (historicFilterVisible && historicFilterMode != HistoricFilterMode.INCLUDE) count++
         if (returnTripEnabled) count++
         return count
     }
@@ -89,6 +124,37 @@ data class SearchFilterOptions(
         val WALK_STEPS_METERS = listOf(200, 400, 600, 800, 1000, 1200, 1400)
         val MIN_TRANSFER_PRESETS = listOf(2, 3, 5, 10, 15, 20, 30)
         val MAX_TRANSFER_PRESETS = listOf(15, 30, 60, 120, 180, 360)
+
+        fun isHistoricTrip(trip: TripInfo): Boolean {
+            val tid = trip.id
+            val aid = trip.route.agencyId
+            if (tid.startsWith("hist:") || tid.startsWith("hist_sk:") || tid.startsWith("hist_cz:")) return true
+            if (aid.startsWith("hist:") || aid.contains("hist_sk:") || aid.contains("hist_cz:")) return true
+            // Regular Czech GTFS trips (such as KŽC suburban PID S34) must never be classified as
+            // historic timetable runs; Czech historic trains live exclusively in historic_rail_gtfs.zip.
+            if (tid.startsWith("cz:") || aid.startsWith("cz:")) return false
+            return Carrier.detect(trip.route, trip.shortName, trip.headsign).isSlovakHistoric
+        }
+
+        fun matchesHistoricScope(trip: TripInfo, scope: HistoricCarrierScope): Boolean {
+            if (scope == HistoricCarrierScope.BOTH) return true
+            val tid = trip.id
+            val aid = trip.route.agencyId
+            return when (scope) {
+                HistoricCarrierScope.BOTH -> true
+                HistoricCarrierScope.SK_ONLY ->
+                    aid.contains("hist_sk:") || tid.startsWith("hist_sk:") || (
+                        !aid.contains("hist_cz:") && !tid.startsWith("hist_cz:") &&
+                            !aid.startsWith("cz:") && !tid.startsWith("cz:") &&
+                            Carrier.detect(trip.route, trip.shortName, trip.headsign).isSlovakHistoric
+                        )
+                HistoricCarrierScope.CZ_ONLY ->
+                    aid.contains("hist_cz:") || tid.startsWith("hist_cz:") || (
+                        !aid.contains("hist_sk:") && !tid.startsWith("hist_sk:") &&
+                            Carrier.detect(trip.route, trip.shortName, trip.headsign).isCzechHistoric
+                        )
+            }
+        }
     }
 }
 

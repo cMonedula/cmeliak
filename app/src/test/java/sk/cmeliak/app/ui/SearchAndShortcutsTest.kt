@@ -3,6 +3,7 @@ package sk.cmeliak.app.ui
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sk.cmeliak.app.gtfs.GtfsGraph
 import sk.cmeliak.app.gtfs.Journey
 import sk.cmeliak.app.gtfs.JourneyLeg
 import sk.cmeliak.app.gtfs.JourneyPaginationHelper
@@ -59,6 +60,52 @@ class SearchAndShortcutsTest {
             ids = StationHistoryHelper.recordStopId(ids, id, maxSize = 3)
         }
         assertEquals(listOf("2", "4", "3"), ids)
+    }
+
+    @Test
+    fun stationHistoryDeduplicatesPrefixedAndBareStopIds() {
+        val afterCz = StationHistoryHelper.recordStopId(
+            existing = listOf("cz:5453546", "5410001"),
+            stopId = "5453546"
+        )
+        assertEquals(listOf("5453546", "5410001"), afterCz)
+
+        val afterHist = StationHistoryHelper.recordStopId(
+            existing = listOf("hist:5610001", "5453546"),
+            stopId = "5610001"
+        )
+        assertEquals(listOf("5610001", "5453546"), afterHist)
+    }
+
+    @Test
+    fun czechOnlyGraphSearchStopsReturnsCzechHubsAndBoostsHln() {
+        val stops = listOf(
+            Stop(0, "5457076", "Praha-Holešovice", normalizeSk("Praha-Holešovice"), 50.10, 14.44),
+            Stop(1, "5457016", "Praha hl.n.", normalizeSk("Praha hl.n."), 50.08, 14.43),
+            Stop(2, "5457016", "Praha hl.n.", normalizeSk("Praha hl.n."), 50.08, 14.43),
+            Stop(3, "5433016", "Brno hl.n.", normalizeSk("Brno hl.n."), 49.19, 16.61)
+        )
+        val graph = GtfsGraph(
+            feedVersion = "cz-2027",
+            feedEndDate = "20271211",
+            stops = stops,
+            stopIdToIndex = stops.associate { it.id to it.index },
+            trips = emptyList(),
+            tripStops = emptyList(),
+            calendars = emptyMap(),
+            addedDates = emptyMap(),
+            removedDates = emptyMap(),
+            footpaths = emptyList(),
+            loadDurationMs = 1L,
+            feedStartDate = "20261213"
+        )
+
+        val defaultHubs = graph.searchStops("")
+        assertEquals(listOf("Praha hl.n.", "Brno hl.n."), defaultHubs.map { it.name })
+
+        val prahaMatches = graph.searchStops("praha")
+        assertEquals("Praha hl.n.", prahaMatches.first().name)
+        assertEquals(prahaMatches.map { it.id }.distinct().size, prahaMatches.size)
     }
 
     @Test

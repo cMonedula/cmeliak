@@ -12,7 +12,9 @@ import sk.cmeliak.app.gtfs.StationNameMatcher
 import sk.cmeliak.app.gtfs.Stop
 import sk.cmeliak.app.gtfs.normalizeSk
 import sk.cmeliak.app.trip.Carrier
+import sk.cmeliak.app.ui.CmeliakWrappedEngine
 import sk.cmeliak.app.ui.ItineraryBuilder
+import sk.cmeliak.app.ui.WrappedPeriod
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -846,5 +848,120 @@ class CrossBorderRouteResolutionTest {
         assertEquals("10:08", leg.arrTime)
         assertTrue(leg.allStops.none { it.isForeignContinuation })
         assertEquals(1, leg.allStops.count { it.name == "Bratislava hl.st." })
+    }
+
+    @Test
+    fun resolveLegCarrierForTicketPreservesNonZsskCarrierOverGenericZssk() {
+        assertEquals(Carrier.CD, ItineraryBuilder.resolveLegCarrierForTicket(Carrier.ZSSK, "cd"))
+        assertEquals(Carrier.ARRIVA, ItineraryBuilder.resolveLegCarrierForTicket(Carrier.ARRIVA, "cd"))
+        assertEquals(Carrier.CD, ItineraryBuilder.resolveLegCarrierForTicket(Carrier.CD, "zssk"))
+        assertEquals(Carrier.ZSSK, ItineraryBuilder.resolveLegCarrierForTicket(Carrier.ZSSK, "zssk"))
+        assertEquals(Carrier.ZSSK, ItineraryBuilder.resolveLegCarrierForTicket(Carrier.ZSSK, null))
+    }
+
+    @Test
+    fun frozenCdTicketSelfHealsLegacyZsskLegCarrierInItineraryAndWrapped() {
+        val depDate = LocalDate.of(2025, 12, 18)
+        val depMs = depDate.atTime(7, 21).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val arrMs = depDate.atTime(10, 3).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val legacyFrozen = FrozenTicketRouteSnapshot(
+            feedVersion = "legacy-2025",
+            frozenAtMillis = depMs,
+            estimatedKm = 180,
+            legs = listOf(
+                FrozenTicketLeg(
+                    trainCode = "EC 220",
+                    trainName = "Valašský expres",
+                    agencyName = "ZSSK",
+                    fromName = "Žilina",
+                    toName = "Olomouc hl.n.",
+                    depTime = "07:21",
+                    arrTime = "10:03",
+                    durationMinutes = 162,
+                    subtitleInfo = "2. trieda",
+                    finalTerminal = "Praha hl.n.",
+                    stops = listOf(
+                        FrozenStopPoint("Žilina", "", "07:21", 49.227, 18.746, true, true, false),
+                        FrozenStopPoint("Olomouc hl.n.", "10:03", "", 49.592, 17.278, true, false, true)
+                    ),
+                    carrierId = Carrier.ZSSK.id
+                )
+            )
+        )
+        val healedLegs = ItineraryBuilder.legsFromFrozenSnapshot(
+            snapshot = legacyFrozen,
+            graph = null,
+            ticketCarrierId = Carrier.CD.id
+        )
+        assertEquals(1, healedLegs.size)
+        assertEquals(Carrier.CD, healedLegs.first().carrier)
+        assertEquals("ČD", healedLegs.first().agencyName)
+
+        val cdTicket = StoredTicket(
+            id = "synthetic-cd-ec220",
+            title = "Žilina → Olomouc hl.n.",
+            matrixSize = 29,
+            matrixBitsBase64 = "",
+            addedAtMillis = depMs,
+            origin = "Žilina",
+            destination = "Olomouc hl.n.",
+            validFromDisplay = "18. 12. 2025 07:21",
+            validToDisplay = "18. 12. 2025 10:03",
+            departureEpochMillis = depMs,
+            arrivalEpochMillis = arrMs,
+            trainsSummary = "EC 220",
+            travelClass = "2. trieda",
+            legs = listOf(ParsedTicketLeg("Žilina", "Olomouc hl.n.", "EC 220", "2. trieda")),
+            frozenRoute = legacyFrozen,
+            carrierId = Carrier.CD.id
+        )
+        val period = WrappedPeriod(
+            id = "2025-2026",
+            label = "2025/2026",
+            startDate = LocalDate.of(2025, 12, 14),
+            endDate = LocalDate.of(2026, 12, 12)
+        )
+        val wrapped = CmeliakWrappedEngine.compute(
+            tickets = listOf(cdTicket),
+            tripGroups = emptyList(),
+            graph = null,
+            period = period,
+            nowMs = arrMs + 86_400_000L
+        )
+        assertEquals(1, wrapped.carrierBreakdown.firstOrNull { it.label == "ČD" }?.count)
+        assertEquals(null, wrapped.carrierBreakdown.firstOrNull { it.label == "ZSSK" })
+    }
+
+    @Test
+    fun liveResolutionPreservesCdCarrierWhenMatchedZsrTripUsesGenericZsskAgency() {
+        val graph = loadRealGtfsOrNull()
+        assumeTrue("Bundled gtfs.zip not available", graph != null)
+        graph!!
+
+        val depDate = LocalDate.of(2026, 12, 18)
+        val depMs = depDate.atTime(7, 21).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val arrMs = depDate.atTime(10, 3).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val cdTicket = StoredTicket(
+            id = "synthetic-cd-ec220-live",
+            title = "Žilina → Olomouc hl.n.",
+            matrixSize = 29,
+            matrixBitsBase64 = "",
+            addedAtMillis = depMs,
+            origin = "Žilina",
+            destination = "Olomouc hl.n.",
+            validFromDisplay = "18. 12. 2026 07:21",
+            validToDisplay = "18. 12. 2026 10:03",
+            departureEpochMillis = depMs,
+            arrivalEpochMillis = arrMs,
+            trainsSummary = "EC 220",
+            travelClass = "2. trieda",
+            legs = listOf(ParsedTicketLeg("Žilina", "Olomouc hl.n.", "EC 220", "2. trieda")),
+            carrierId = Carrier.CD.id
+        )
+
+        val liveLegs = ItineraryBuilder.resolveLiveLegsForTicket(cdTicket, graph)
+        assertEquals(1, liveLegs.size)
+        assertEquals(Carrier.CD, liveLegs.first().carrier)
+        assertEquals("ČD", liveLegs.first().agencyName)
     }
 }

@@ -2240,34 +2240,140 @@
       "trips": []
     },
     {
-      "id": "sk-2026-12-27-vianocna-jazda-kometa",
-      "title": "Vianočná jazda",
+      "id": "sk-2026-12-26-vianocne-jazdy-s-trojcatom",
+      "title": "Vianočné jazdy s Trojčaťom",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
-        "2026-12-27"
+        "2026-12-26",
+        "2026-12-27",
+        "2026-12-28",
+        "2026-12-31"
       ],
       "route": [
         "Poprad-Tatry",
         "Starý Smokovec",
-        "Tatranská Lomnica"
+        "Štrbské Pleso"
       ],
       "roundTrip": true,
-      "rollingStock": "električka EMU 26.001 Kométa",
+      "rollingStock": "električka Trojča",
       "traction": "electric",
       "organizer": "Tatranská elektrická železnica",
       "url": "https://www.tatranskaelektricka.sk",
       "phone": "",
       "note": "",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "MOs ",
+          "headsign": "Štrbské Pleso",
+          "stops": [
+            {
+              "name": "Poprad-Tatry",
+              "arr": "",
+              "dep": "10:50"
+            },
+            {
+              "name": "Veľký Slavkov",
+              "arr": "",
+              "dep": "11:00"
+            },
+            {
+              "name": "Pod lesom",
+              "arr": "11:09",
+              "dep": "11:11"
+            },
+            {
+              "name": "Starý Smokovec",
+              "arr": "11:20",
+              "dep": "11:30"
+            },
+            {
+              "name": "Tatranská Polianka",
+              "arr": "11:40",
+              "dep": "11:43"
+            },
+            {
+              "name": "Vyšné Hágy",
+              "arr": "",
+              "dep": "12:00"
+            },
+            {
+              "name": "Štrbské Pleso",
+              "arr": "12:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs ",
+          "headsign": "Poprad-Tatry",
+          "stops": [
+            {
+              "name": "Štrbské Pleso",
+              "arr": "",
+              "dep": "13:46"
+            },
+            {
+              "name": "Vyšné Hágy",
+              "arr": "",
+              "dep": "14:01"
+            },
+            {
+              "name": "Tatranská Polianka",
+              "arr": "14:14",
+              "dep": "14:15"
+            },
+            {
+              "name": "Starý Smokovec",
+              "arr": "14:25",
+              "dep": "15:10"
+            },
+            {
+              "name": "Pod lesom",
+              "arr": "",
+              "dep": "15:19"
+            },
+            {
+              "name": "Veľký Slavkov",
+              "arr": "",
+              "dep": "15:27"
+            },
+            {
+              "name": "Poprad-Tatry",
+              "arr": "15:35",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "deti do 6 rokov bezplatne",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Celý",
+            "price": 9,
+            "roundTripPrice": ""
+          },
+          {
+            "category": "child",
+            "label": "Zľavnený",
+            "price": 5,
+            "roundTripPrice": ""
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-12-28-vianocnym-tatranom-do-tatier",
       "title": "Vianočným Tatranom do Tatier",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -2284,7 +2390,112 @@
       "url": "https://www.klubtatran.sk",
       "phone": "0911 362 001",
       "note": "",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "MOs ",
+          "headsign": "Štrba",
+          "stops": [
+            {
+              "name": "Ružomberok",
+              "arr": "",
+              "dep": "10:40"
+            },
+            {
+              "name": "Liptovská Teplá",
+              "arr": "10:47",
+              "dep": "10:48"
+            },
+            {
+              "name": "Liptovský Mikuláš",
+              "arr": "11:03",
+              "dep": "11:05"
+            },
+            {
+              "name": "Okoličné",
+              "arr": "11:08",
+              "dep": "11:09"
+            },
+            {
+              "name": "Liptovský Hrádok",
+              "arr": "11:15",
+              "dep": "11:16"
+            },
+            {
+              "name": "Štrba",
+              "arr": "11:41",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs ",
+          "headsign": "Ružomberok",
+          "stops": [
+            {
+              "name": "Štrba",
+              "arr": "",
+              "dep": "16:27"
+            },
+            {
+              "name": "Liptovský Hrádok",
+              "arr": "16:51",
+              "dep": "16:52"
+            },
+            {
+              "name": "Okoličné",
+              "arr": "16:59",
+              "dep": "17:00"
+            },
+            {
+              "name": "Liptovský Mikuláš",
+              "arr": "17:04",
+              "dep": "17:05"
+            },
+            {
+              "name": "Liptovská Teplá",
+              "arr": "17:19",
+              "dep": "17:20"
+            },
+            {
+              "name": "Ružomberok",
+              "arr": "17:27",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "predaj vo vlaku, deti do 6 rokov zdarma",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelí",
+            "price": "",
+            "roundTripPrice": 10
+          },
+          {
+            "category": "child",
+            "label": "Deti 6-14 rokov",
+            "price": "",
+            "roundTripPrice": 5
+          },
+          {
+            "category": "senior",
+            "label": "Seniori 62+",
+            "price": "",
+            "roundTripPrice": 5
+          },
+          {
+            "category": "ztp",
+            "label": "ŤZP",
+            "price": "",
+            "roundTripPrice": 5
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-12-30-koniec-roka-na-orave",
@@ -2362,7 +2573,27 @@
             }
           ]
         }
-      ]
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "deti do 6 rokov bezplatne",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Jednotné (nad 15 rokov)",
+            "price": 8,
+            "roundTripPrice": 12
+          },
+          {
+            "category": "child",
+            "label": "Deti 6-15 rokov",
+            "price": 4,
+            "roundTripPrice": 6
+          }
+        ]
+      }
     }
   ]
 }

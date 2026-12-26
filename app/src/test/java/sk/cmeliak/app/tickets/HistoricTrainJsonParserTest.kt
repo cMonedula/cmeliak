@@ -562,6 +562,132 @@ class HistoricTrainJsonParserTest {
         assertEquals(10 * 0.145, combinedWrapped.co2SavedKg, 0.0001)
     }
 
+    @Test
+    fun co2ExcludesCzechHistoricCarriersAndPreservesRegularCzechCarriers() {
+        val excluded = listOf(
+            Carrier.HISTORIC,
+            Carrier.KZC,
+            Carrier.JHMD,
+            Carrier.SZD,
+            Carrier.ZUBACKA,
+            Carrier.RAILWAY_CAPITAL,
+            Carrier.VYTOPNA_ZDICE,
+            Carrier.MBM_RAIL,
+            Carrier.CITY_RAIL,
+            Carrier.RAIL_SYSTEM
+        )
+        val included = listOf(
+            Carrier.TREZ,
+            Carrier.GW_TRAIN,
+            Carrier.TRILEX,
+            Carrier.AZD,
+            Carrier.GEPARD_EXPRESS,
+            Carrier.CD,
+            Carrier.ARRIVA,
+            Carrier.ZSSK
+        )
+        for (c in excluded) {
+            assertTrue("Expected ${c.name} to be excluded from CO₂", c.excludesFromCo2)
+        }
+        for (c in included) {
+            assertFalse("Expected ${c.name} to stay included in CO₂", c.excludesFromCo2)
+        }
+
+        val graph = buildOravaGraph()
+
+        // 1. Standalone Czech historic carriers count in totalKm but add 0.0 to CO₂ savings
+        for ((carrierId, distKm) in listOf("kzc" to 32, "zubacka" to 12)) {
+            val json = """
+                {
+                  "format": "cmeliak-historic-train",
+                  "schemaVersion": 1,
+                  "date": "2026-07-18",
+                  "carrier": "$carrierId",
+                  "distanceKm": $distKm,
+                  "stops": [
+                    { "name": "Praha hl.n.", "dep": "09:00", "lat": 50.0833, "lon": 14.4352 },
+                    { "name": "Lysá nad Labem", "arr": "09:40", "lat": 50.1972, "lon": 14.8428 }
+                  ]
+                }
+            """.trimIndent()
+            val ticket = HistoricTrainJsonParser.parse(json.toByteArray(StandardCharsets.UTF_8)).single()
+            val stats = computeRailStats(listOf(ticket), graph, period = WrappedPeriod.GVD_2025_2026)
+            assertEquals(distKm, stats.totalKm)
+            assertEquals(0.0, stats.co2SavedKg, 0.0001)
+
+            val wrapped = CmeliakWrappedEngine.compute(
+                tickets = listOf(ticket),
+                tripGroups = emptyList(),
+                graph = graph,
+                period = WrappedPeriod.GVD_2025_2026
+            )
+            assertEquals(distKm, wrapped.totalKm)
+            assertEquals(0.0, wrapped.co2SavedKg, 0.0001)
+        }
+
+        // 2. Mixed multi-leg ticket (ČD 25 km + KŽC 15 km) counts 40 km total, 25 km for CO₂
+        val mixedCzJson = """
+            {
+              "format": "cmeliak-historic-train",
+              "schemaVersion": 1,
+              "date": "2026-12-30",
+              "title": "Česká zmiešaná cesta",
+              "legs": [
+                {
+                  "train": "R 880",
+                  "carrier": "cd",
+                  "distanceKm": 25,
+                  "stops": [
+                    { "name": "Praha hl.n.", "dep": "08:00", "lat": 50.0833, "lon": 14.4352 },
+                    { "name": "Kolín", "arr": "08:38", "lat": 50.0252, "lon": 15.2141 }
+                  ]
+                },
+                {
+                  "train": "Os 18000",
+                  "carrier": "kzc",
+                  "distanceKm": 15,
+                  "stops": [
+                    { "name": "Kolín", "dep": "08:50", "lat": 50.0252, "lon": 15.2141 },
+                    { "name": "Poděbrady", "arr": "09:10", "lat": 50.1494, "lon": 15.1187 }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val mixedCzTicket = HistoricTrainJsonParser.parse(mixedCzJson.toByteArray(StandardCharsets.UTF_8)).single()
+        val mixedCzStats = computeRailStats(listOf(mixedCzTicket), graph, period = WrappedPeriod.GVD_2026_2027)
+        assertEquals(40, mixedCzStats.totalKm)
+        assertEquals(25 * 0.145, mixedCzStats.co2SavedKg, 0.0001)
+
+        val mixedCzWrapped = CmeliakWrappedEngine.compute(
+            tickets = listOf(mixedCzTicket),
+            tripGroups = emptyList(),
+            graph = graph,
+            period = WrappedPeriod.GVD_2026_2027
+        )
+        assertEquals(40, mixedCzWrapped.totalKm)
+        assertEquals(25 * 0.145, mixedCzWrapped.co2SavedKg, 0.0001)
+
+        // 3. Regular Czech regional carrier (GW Train, 20 km) stays included in CO₂ savings
+        val gwJson = """
+            {
+              "format": "cmeliak-historic-train",
+              "schemaVersion": 1,
+              "date": "2026-07-19",
+              "carrier": "gwtrain",
+              "distanceKm": 20,
+              "stops": [
+                { "name": "Karlovy Vary", "dep": "10:00", "lat": 50.2349, "lon": 12.8669 },
+                { "name": "Bečov nad Teplou", "arr": "10:25", "lat": 50.0853, "lon": 12.8384 }
+              ]
+            }
+        """.trimIndent()
+        val gwTicket = HistoricTrainJsonParser.parse(gwJson.toByteArray(StandardCharsets.UTF_8)).single()
+        val gwStats = computeRailStats(listOf(gwTicket), graph, period = WrappedPeriod.GVD_2025_2026)
+        assertEquals(20, gwStats.totalKm)
+        assertEquals(20 * 0.145, gwStats.co2SavedKg, 0.0001)
+    }
+
     private fun buildZvolenLucenecGraph(): GtfsGraph {
         val stops = listOf(
             Stop(0, "5610001", "Zvolen osob.st.", normalizeSk("Zvolen osob.st."), 48.5705, 19.1206),

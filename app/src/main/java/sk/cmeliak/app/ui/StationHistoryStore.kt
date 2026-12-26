@@ -8,6 +8,9 @@ import sk.cmeliak.app.gtfs.Stop
 object StationHistoryHelper {
     const val DEFAULT_MAX_RECENT = 8
 
+    fun bareStopId(rawId: String): String =
+        rawId.trim().removePrefix("hist:").removePrefix("cz:")
+
     fun recordStopId(
         existing: List<String>,
         stopId: String,
@@ -15,10 +18,11 @@ object StationHistoryHelper {
     ): List<String> {
         val clean = stopId.trim()
         if (clean.isBlank()) return existing
+        val cleanBare = bareStopId(clean)
         val updated = ArrayList<String>(maxSize.coerceAtLeast(1))
         updated.add(clean)
         for (id in existing) {
-            if (id != clean && updated.size < maxSize.coerceAtLeast(1)) {
+            if (bareStopId(id) != cleanBare && updated.size < maxSize.coerceAtLeast(1)) {
                 updated.add(id)
             }
         }
@@ -30,17 +34,17 @@ class StationHistoryStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun load(graph: GtfsGraph): List<Stop> {
-        return readIds().mapNotNull { id ->
-            graph.stopIdToIndex[id]?.let { idx -> graph.stops.getOrNull(idx) }
-        }
+        return readIds()
+            .mapNotNull { id -> graph.findStopByIdFlexible(id) }
+            .distinctBy { it.id }
     }
 
     fun record(stop: Stop, graph: GtfsGraph): List<Stop> {
         val updatedIds = StationHistoryHelper.recordStopId(readIds(), stop.id)
         writeIds(updatedIds)
-        return updatedIds.mapNotNull { id ->
-            graph.stopIdToIndex[id]?.let { idx -> graph.stops.getOrNull(idx) }
-        }
+        return updatedIds
+            .mapNotNull { id -> graph.findStopByIdFlexible(id) }
+            .distinctBy { it.id }
     }
 
     fun clear() {

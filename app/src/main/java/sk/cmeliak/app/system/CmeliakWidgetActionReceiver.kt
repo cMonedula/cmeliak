@@ -31,10 +31,10 @@ class CmeliakWidgetActionReceiver : BroadcastReceiver() {
                         CmeliakFavoriteRouteWidget.toggleReversedAndRefresh(appContext, widgetId)
                     }
                     CmeliakFavoriteRouteWidget.ACTION_REFRESH -> {
-                        CmeliakFavoriteRouteWidget.refreshAll(appContext)
+                        CmeliakFavoriteRouteWidget.refreshAllNow(appContext)
                     }
                     CmeliakDepartureBoardWidget.ACTION_REFRESH -> {
-                        CmeliakDepartureBoardWidget.refreshAll(appContext)
+                        CmeliakDepartureBoardWidget.refreshAllNow(appContext)
                     }
                 }
             } finally {

@@ -4,9 +4,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import sk.cmeliak.app.geo.RailTrackGraph
 import sk.cmeliak.app.gtfs.GtfsGraph
+import sk.cmeliak.app.gtfs.Journey
+import sk.cmeliak.app.gtfs.JourneyLeg
 import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.gtfs.StationNameMatcher
 import sk.cmeliak.app.gtfs.Stop
+import sk.cmeliak.app.gtfs.formatGtfsTime
 import sk.cmeliak.app.gtfs.haversineMeters
 import sk.cmeliak.app.gtfs.normalizeSk
 import sk.cmeliak.app.gtfs.parseGtfsTimeToSec
@@ -704,4 +707,134 @@ object HistoricTrainJsonParser {
 
     private fun stripBom(s: String): String =
         if (s.startsWith('\uFEFF')) s.substring(1) else s
+
+    /**
+     * Converts a historic [Journey] found in the offline GTFS router into a barcode-free
+     * [StoredTicket] with a frozen route snapshot so it can be stored in Tickets and counted in
+     * Rail Stats / Wrapped (while respecting each carrier's `excludesFromCo2` flag).
+     */
+    fun fromHistoricJourney(
+        journey: Journey,
+        nowMs: Long = System.currentTimeMillis(),
+        priceDisplay: String = "",
+        tariff: String = ""
+    ): StoredTicket {
+        val trainLegs = journey.legs.filterIsInstance<JourneyLeg.TrainLeg>()
+        val firstLeg = trainLegs.first()
+        val lastLeg = trainLegs.last()
+        val date = journey.date
+
+        val frozenLegs = ArrayList<FrozenTicketLeg>(trainLegs.size)
+        val parsedLegs = ArrayList<ParsedTicketLeg>(trainLegs.size)
+        var totalKm = 0
+
+        for (leg in trainLegs) {
+            val carrier = Carrier.detect(leg.trip.route, leg.trip.shortName, leg.trip.headsign)
+            val trainCode = leg.trip.route.shortName.ifBlank { leg.trip.shortName }.trim()
+            val trainName = leg.trip.route.longName.trim()
+            val depTimeStr = formatGtfsTime(leg.depSec)
+            val arrTimeStr = formatGtfsTime(leg.arrSec)
+            val durMin = ((leg.arrSec - leg.depSec) / 60).coerceAtLeast(1)
+
+            val stops = ArrayList<FrozenStopPoint>(leg.intermediateStops.size + 1)
+            stops.add(
+                FrozenStopPoint(
+                    name = leg.fromStop.name,
+                    arrivalTime = "",
+                    departureTime = depTimeStr,
+                    lat = leg.fromStop.lat,
+                    lon = leg.fromStop.lon,
+                    isActiveSegment = true,
+                    isBoardStop = true,
+                    isAlightStop = false
+                )
+            )
+            leg.intermediateStops.forEachIndexed { idx, ist ->
+                val isLast = idx == leg.intermediateStops.lastIndex
+                stops.add(
+                    FrozenStopPoint(
+                        name = ist.stop.name,
+                        arrivalTime = formatGtfsTime(ist.arrivalSec),
+                        departureTime = if (isLast) "" else formatGtfsTime(ist.departureSec),
+                        lat = ist.stop.lat,
+                        lon = ist.stop.lon,
+                        isActiveSegment = true,
+                        isBoardStop = false,
+                        isAlightStop = isLast
+                    )
+                )
+            }
+            val legKm = estimateKmFromStops(stops)
+            totalKm += legKm
+            val kmInfo = if (legKm > 0) "Km: $legKm" else ""
+            frozenLegs.add(
+                FrozenTicketLeg(
+                    trainCode = trainCode,
+                    trainName = trainName,
+                    agencyName = leg.trip.route.agencyName.ifBlank { carrier.shortLabel },
+                    fromName = leg.fromStop.name,
+                    toName = leg.toStop.name,
+                    depTime = depTimeStr,
+                    arrTime = arrTimeStr,
+                    durationMinutes = durMin,
+                    subtitleInfo = if (legKm > 0) "$legKm km" else "",
+                    finalTerminal = leg.trip.headsign.ifBlank { leg.toStop.name },
+                    stops = stops,
+                    carrierId = carrier.id,
+                    wheelchairAccessible = leg.trip.wheelchairAccessible
+                )
+            )
+            parsedLegs.add(
+                ParsedTicketLeg(
+                    from = leg.fromStop.name,
+                    to = leg.toStop.name,
+                    train = trainCode,
+                    info = kmInfo
+                )
+            )
+        }
+
+        val primaryCarrier = Carrier.detect(firstLeg.trip.route, firstLeg.trip.shortName, firstLeg.trip.headsign)
+        val trainsSummary = trainLegs.joinToString(" • ") {
+            it.trip.route.shortName.ifBlank { it.trip.shortName }.trim()
+        }
+        val firstDepTime = formatGtfsTime(firstLeg.depSec)
+        val lastArrTime = formatGtfsTime(lastLeg.arrSec)
+        val depEpoch = toEpochMillis(date.plusDays((firstLeg.depSec / 86_400).toLong()), firstLeg.depSec % 86_400)
+        val arrEpoch = toEpochMillis(date.plusDays((lastLeg.arrSec / 86_400).toLong()), lastLeg.arrSec % 86_400)
+        val docSlug = trainsSummary.replace(Regex("""[^A-Za-z0-9]+"""), "-").trim('-').take(24)
+        val depStamp = firstDepTime.replace(":", "").ifBlank { "0000" }
+
+        return StoredTicket(
+            id = UUID.randomUUID().toString(),
+            title = "${firstLeg.fromStop.name} → ${lastLeg.toStop.name}",
+            matrixSize = 0,
+            matrixBitsBase64 = "",
+            addedAtMillis = nowMs,
+            documentNumber = "HIST-$date-$depStamp-$docSlug",
+            origin = firstLeg.fromStop.name,
+            destination = lastLeg.toStop.name,
+            validFromDisplay = formatDisplayDateTime(date.plusDays((firstLeg.depSec / 86_400).toLong()), firstDepTime),
+            validToDisplay = formatDisplayDateTime(date.plusDays((lastLeg.arrSec / 86_400).toLong()), lastArrTime),
+            departureEpochMillis = depEpoch,
+            arrivalEpochMillis = arrEpoch,
+            trainsSummary = trainsSummary,
+            travelClass = "",
+            priceDisplay = priceDisplay.trim(),
+            passengerName = "",
+            customerCardId = "",
+            tariff = tariff.trim().ifBlank { "Mimoriadny historický vlak" },
+            legs = parsedLegs,
+            seatNote = "",
+            frozenRoute = FrozenTicketRouteSnapshot(
+                feedVersion = CUSTOM_FEED_VERSION,
+                frozenAtMillis = nowMs,
+                estimatedKm = totalKm,
+                legs = frozenLegs
+            ),
+            barcodeType = TicketBarcodeType.NONE,
+            carrierId = primaryCarrier.id,
+            isSeatReservation = false
+        )
+    }
 }

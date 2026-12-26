@@ -8,6 +8,13 @@
       "country": "SK",
       "year": 2026,
       "path": "historic_timetable/sk_historic_2026.json"
+    },
+    {
+      "id": "sk-2027",
+      "title": "Slovensko 2027 (ŽSR / ŽMSR)",
+      "country": "SK",
+      "year": 2027,
+      "path": "historic_timetable/sk_historic_2027.json"
     }
   ]
 }

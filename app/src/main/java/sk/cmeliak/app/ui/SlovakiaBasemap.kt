@@ -3,6 +3,7 @@ package sk.cmeliak.app.ui
 import android.content.Context
 import org.json.JSONObject
 import sk.cmeliak.app.gtfs.GtfsRepository
+import sk.cmeliak.app.gtfs.HistoricCarrierScope
 
 data class MapGeoBounds(
     val minLat: Double,
@@ -35,10 +36,19 @@ enum class MapFocusMode {
     }
 
     companion object {
-        fun fromEnabledFeeds(slovakEnabled: Boolean, czechEnabled: Boolean): MapFocusMode = when {
-            slovakEnabled && czechEnabled -> CS_BOTH
-            czechEnabled -> CZ_ONLY
-            else -> SK_ONLY
+        fun fromEnabledFeeds(
+            slovakEnabled: Boolean,
+            czechEnabled: Boolean,
+            historicEnabled: Boolean = false,
+            historicScope: HistoricCarrierScope = HistoricCarrierScope.BOTH
+        ): MapFocusMode {
+            val effectiveSk = slovakEnabled || (historicEnabled && historicScope.includesSlovak)
+            val effectiveCz = czechEnabled || (historicEnabled && historicScope.includesCzech)
+            return when {
+                effectiveSk && effectiveCz -> CS_BOTH
+                effectiveCz -> CZ_ONLY
+                else -> SK_ONLY
+            }
         }
     }
 }
@@ -192,7 +202,9 @@ object SlovakiaBasemap {
         val repo = GtfsRepository(context.applicationContext)
         return MapFocusMode.fromEnabledFeeds(
             slovakEnabled = repo.isSlovakRailEnabled(),
-            czechEnabled = repo.isCzechRailEnabled()
+            czechEnabled = repo.isCzechRailEnabled(),
+            historicEnabled = repo.isHistoricRailEnabled(),
+            historicScope = repo.getHistoricCarrierScope()
         )
     }
 

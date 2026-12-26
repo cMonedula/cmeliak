@@ -44,7 +44,8 @@ data class RouteBannerAsset(
     val season: BannerSeason = BannerSeason.ANY,
     val timeOfDay: BannerTimeOfDay = BannerTimeOfDay.ANY,
     val traction: BannerTraction = BannerTraction.ANY,
-    val serviceClass: BannerServiceClass = BannerServiceClass.NEUTRAL
+    val serviceClass: BannerServiceClass = BannerServiceClass.NEUTRAL,
+    val isHistoric: Boolean = false
 ) {
     fun localizedTitle(context: Context): String = context.getString(titleRes)
 }
@@ -65,7 +66,8 @@ object RouteBannerCatalog {
             season = BannerSeason.WINTER,
             timeOfDay = BannerTimeOfDay.SUNSET_TWILIGHT,
             traction = BannerTraction.DIESEL,
-            serviceClass = BannerServiceClass.DIESEL_LOCO
+            serviceClass = BannerServiceClass.DIESEL_LOCO,
+            isHistoric = true
         ),
         RouteBannerAsset(
             id = "persing_163",
@@ -155,7 +157,8 @@ object RouteBannerCatalog {
             season = BannerSeason.WINTER,
             timeOfDay = BannerTimeOfDay.SUNSET_TWILIGHT,
             traction = BannerTraction.DIESEL,
-            serviceClass = BannerServiceClass.DIESEL_LOCO
+            serviceClass = BannerServiceClass.DIESEL_LOCO,
+            isHistoric = true
         ),
         RouteBannerAsset(
             id = "zvolen_754_sunset",
@@ -315,7 +318,8 @@ object RouteBannerCatalog {
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
             traction = BannerTraction.ELECTRIC,
-            serviceClass = BannerServiceClass.ELECTRIC_LOCAL
+            serviceClass = BannerServiceClass.ELECTRIC_LOCAL,
+            isHistoric = true
         ),
         RouteBannerAsset(
             id = "motorak_812_overcast",
@@ -355,7 +359,8 @@ object RouteBannerCatalog {
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
             traction = BannerTraction.ELECTRIC,
-            serviceClass = BannerServiceClass.ELECTRIC_LOCAL
+            serviceClass = BannerServiceClass.ELECTRIC_LOCAL,
+            isHistoric = true
         ),
         RouteBannerAsset(
             id = "vectron_switches_aerial",
@@ -395,7 +400,8 @@ object RouteBannerCatalog {
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
             traction = BannerTraction.DIESEL,
-            serviceClass = BannerServiceClass.DIESEL_LOCO
+            serviceClass = BannerServiceClass.DIESEL_LOCO,
+            isHistoric = true
         ),
         RouteBannerAsset(
             id = "zvolen_castle_812",
@@ -415,7 +421,8 @@ object RouteBannerCatalog {
             season = BannerSeason.SUMMER,
             timeOfDay = BannerTimeOfDay.DAY,
             traction = BannerTraction.DIESEL,
-            serviceClass = BannerServiceClass.DIESEL_LOCO
+            serviceClass = BannerServiceClass.DIESEL_LOCO,
+            isHistoric = true
         ),
         RouteBannerAsset(
             id = "vectron_white_city_station",
@@ -426,6 +433,17 @@ object RouteBannerCatalog {
             timeOfDay = BannerTimeOfDay.DAY,
             traction = BannerTraction.ELECTRIC,
             serviceClass = BannerServiceClass.EXPRESS_CORRIDOR
+        ),
+        RouteBannerAsset(
+            id = "okuliarnik_757_night_dispatch",
+            drawableRes = R.drawable.banner_rail_okuliarnik_757_night_dispatch,
+            titleRes = R.string.banner_okuliarnik_757_night_dispatch,
+            title = "Okuliarnik 757 pri nočnej výprave",
+            season = BannerSeason.ANY,
+            timeOfDay = BannerTimeOfDay.NIGHT,
+            traction = BannerTraction.DIESEL,
+            serviceClass = BannerServiceClass.DIESEL_LOCO,
+            isHistoric = false
         )
     )
 
@@ -453,8 +471,113 @@ object RouteBannerCatalog {
 
     private val SUMMARY_KM_REGEX = Regex("""(\d+)\s*km""", RegexOption.IGNORE_CASE)
 
-    fun selectBanner(model: ItineraryModel): RouteBannerAsset =
-        selectBannerFromPool(model, entries)
+    val regularEntries: List<RouteBannerAsset> = entries.filterNot { it.isHistoric }
+
+    val historicEntries: List<RouteBannerAsset> = entries.filter { it.isHistoric }
+
+    private val HISTORIC_KEYWORDS = listOf(
+        "nostalg", "historick", "parny", "kometa", "trojca", "albatros", "papagaj"
+    )
+
+    private val HISTORIC_AGENCY_TOKENS = listOf(
+        "zmsr", "vvuz", "trez", "historick"
+    )
+
+    private val ELECTRIC_HISTORIC_KEYWORDS = listOf(
+        "elektrick", "kometa", "trojca", "tez", "zehlicka", "trez", "bobina", "e499", "emu"
+    )
+
+    private val SPECIAL_HISTORIC_PREFIX_REGEX = Regex("""^\s*(?:MOs|MR|MEx|MSp)\b""", RegexOption.IGNORE_CASE)
+
+    internal fun isHistoricItinerary(model: ItineraryModel): Boolean {
+        for (leg in model.legs) {
+            val trainNorm = normalizeSk("${leg.trainCode} ${leg.trainName}")
+            val agencyNorm = normalizeSk(leg.agencyName)
+            val isRegularKzcS34 = leg.carrier == Carrier.KZC &&
+                (trainNorm.contains("s34") || trainNorm.contains("s 34"))
+            if (leg.carrier.isHistoric && !isRegularKzcS34) return true
+            if (HISTORIC_AGENCY_TOKENS.any { agencyNorm.contains(it) }) return true
+            val isRegularMainlineCarrier = leg.carrier == Carrier.ZSSK ||
+                leg.carrier == Carrier.CD ||
+                leg.carrier == Carrier.REGIOJET ||
+                leg.carrier == Carrier.LEO_EXPRESS ||
+                leg.carrier == Carrier.ARRIVA
+            if (SPECIAL_HISTORIC_PREFIX_REGEX.containsMatchIn(leg.trainCode) && !isRegularMainlineCarrier) {
+                return true
+            }
+            if (HISTORIC_KEYWORDS.any { trainNorm.contains(it) }) return true
+        }
+        return false
+    }
+
+    internal fun selectHistoricBanner(
+        model: ItineraryModel,
+        pool: List<RouteBannerAsset>
+    ): RouteBannerAsset {
+        require(pool.isNotEmpty()) { "Historic route banner pool must not be empty" }
+        val domLeg = dominantLeg(model)
+        val firstTrain = (domLeg?.trainCode ?: model.legs.firstOrNull()?.trainCode)?.trim().orEmpty()
+        val seed = "${model.routeTitle.trim()}|${model.tripDate}|$firstTrain"
+        val hash = stableHash(seed)
+
+        val tripSeason = seasonForMonth(model.tripDate.monthValue)
+        val tripHour = parseDepartureHour(domLeg?.depTime)
+            ?: parseDepartureHour(model.legs.firstOrNull()?.depTime)
+            ?: model.arrivalHour
+        val tripTime = timeOfDayForHour(tripHour)
+
+        val contextNorm = normalizeSk(
+            buildString {
+                append(model.routeTitle)
+                model.legs.forEach { leg ->
+                    append(' ')
+                    append(leg.trainCode)
+                    append(' ')
+                    append(leg.trainName)
+                    append(' ')
+                    append(leg.agencyName)
+                }
+            }
+        )
+        val prefersElectric = model.legs.any { it.carrier == Carrier.TREZ } ||
+            ELECTRIC_HISTORIC_KEYWORDS.any { contextNorm.contains(it) }
+
+        val scored = pool.map { asset ->
+            var score = 0
+            if (asset.season == tripSeason) {
+                score += 4
+            } else if (asset.season == BannerSeason.ANY) {
+                score += 2
+            }
+            if (asset.timeOfDay == tripTime || asset.timeOfDay == BannerTimeOfDay.ANY) {
+                score += 3
+            } else if (tripTime == BannerTimeOfDay.NIGHT && asset.timeOfDay == BannerTimeOfDay.SUNSET_TWILIGHT) {
+                score += 1
+            }
+            if (prefersElectric) {
+                if (asset.traction == BannerTraction.ELECTRIC) score += 3
+            } else {
+                if (asset.traction == BannerTraction.DIESEL) score += 1
+            }
+            asset to score
+        }
+
+        val maxScore = scored.maxOf { it.second }
+        val exactMax = scored.filter { it.second == maxScore }.map { it.first }
+        val topCandidates = if (exactMax.size >= 2) {
+            exactMax
+        } else {
+            scored.filter { it.second >= maxScore - 1 }.map { it.first }
+        }
+        return topCandidates[Math.floorMod(hash, topCandidates.size)]
+    }
+
+    fun selectBanner(model: ItineraryModel): RouteBannerAsset {
+        if (isHistoricItinerary(model) && historicEntries.isNotEmpty()) {
+            return selectHistoricBanner(model, historicEntries)
+        }
+        return selectBannerFromPool(model, regularEntries)
+    }
 
     internal fun selectBannerFromPool(
         model: ItineraryModel,

@@ -378,4 +378,61 @@ class GtfsDualTimetableTest {
             GtfsDualSlotPlanner.decideDownloadedVsBundled(effectiveHeader, bundledCurrent, today)
         )
     }
+
+    @Test
+    fun standaloneCzechNormalizationPrefixesMinorCarriersAndSupportsFlexibleStopLookup() {
+        val pardubice = Stop(0, "5458378", "Pardubice hl.n.", normalizeSk("Pardubice hl.n."), 50.032, 15.756)
+        val gwRoute = RouteInfo("r1", "3252", "GW Train", "Os 18400", "GW Train Regio", "", "FFFFFF", "000000")
+        val gwTrip = TripInfo(0, "t1", gwRoute, "S1", "Hradec Králové hl.n.", "18400")
+        val unknownRoute = RouteInfo("r2", "9999", "Nový Dopravce", "Os 19999", "Nový Dopravce", "", "FFFFFF", "000000")
+        val unknownTrip = TripInfo(1, "t2", unknownRoute, "S1", "Pardubice hl.n.", "19999")
+        val rawCz = GtfsGraph(
+            feedVersion = "cz-2027",
+            feedEndDate = "20271211",
+            stops = listOf(pardubice),
+            stopIdToIndex = mapOf(pardubice.id to 0),
+            trips = listOf(gwTrip, unknownTrip),
+            tripStops = listOf(
+                listOf(StopTimeEntry(0, 8 * 3600, 8 * 3600, 1)),
+                listOf(StopTimeEntry(0, 9 * 3600, 9 * 3600, 1))
+            ),
+            calendars = mapOf("S1" to ServiceCalendar("S1", 0b1111111, 20261213, 20271211)),
+            addedDates = mapOf(20261224 to setOf("S1")),
+            removedDates = mapOf(20261225 to setOf("S1")),
+            footpaths = listOf(emptyList()),
+            loadDurationMs = 1L,
+            feedStartDate = "20261213"
+        )
+
+        val norm = GtfsGraphMerger.normalizeStandaloneCzech(rawCz)
+        val normTrip = norm.trips[0]
+        val normUnknown = norm.trips[1]
+        assertEquals("cz:t1", normTrip.id)
+        assertEquals("cz:S1", normTrip.serviceId)
+        assertEquals("cz:r1", normTrip.route.id)
+        assertEquals("cz:3252", normTrip.route.agencyId)
+        assertTrue(norm.isServiceActive("cz:S1", LocalDate.of(2026, 12, 24)))
+        assertFalse(norm.isServiceActive("cz:S1", LocalDate.of(2026, 12, 25)))
+        assertEquals(sk.cmeliak.app.trip.Carrier.GW_TRAIN, sk.cmeliak.app.trip.Carrier.detect(normTrip.route, "Os 18400"))
+        assertEquals("cz:9999", normUnknown.route.agencyId)
+        assertEquals(sk.cmeliak.app.trip.Carrier.CD, sk.cmeliak.app.trip.Carrier.detect(normUnknown.route, "Os 19999"))
+
+        // Idempotent when called twice
+        val normTwice = GtfsGraphMerger.normalizeStandaloneCzech(norm)
+        assertEquals("cz:3252", normTwice.trips.first().route.agencyId)
+        assertEquals("cz:t1", normTwice.trips.first().id)
+
+        // Stop ID remains bare UIC while flexible lookup matches both prefixed and bare IDs
+        assertEquals("5458378", norm.stops.first().id)
+        assertEquals(pardubice.id, norm.findStopByIdFlexible("5458378")?.id)
+        assertEquals(pardubice.id, norm.findStopByIdFlexible("cz:5458378")?.id)
+
+        // Feed info text reflects disabled SK state rather than Czech end date
+        val czOnlySet = GtfsTimetableSet(
+            active = LoadedTimetable(norm, CsaRouter(norm)),
+            skActiveHeader = null,
+            czActiveHeader = norm.toFeedHeader()
+        )
+        assertEquals("Vypnuté • zapnutím sa obnoví slovenský grafikon ŽSR", czOnlySet.formatFeedInfoText(slovakEnabled = false))
+    }
 }

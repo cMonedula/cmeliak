@@ -16,6 +16,19 @@ class CsaRouter(private val graph: GtfsGraph) {
         }
     }
 
+    private val historicTripFlags: BooleanArray by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        BooleanArray(graph.trips.size) { i -> SearchFilterOptions.isHistoricTrip(graph.trips[i]) }
+    }
+
+    private val historicTripIndices: IntArray by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val out = ArrayList<Int>()
+        val flags = historicTripFlags
+        for (i in flags.indices) {
+            if (flags[i]) out.add(i)
+        }
+        out.toIntArray()
+    }
+
     companion object {
         private const val MAX_CACHED_DATES = 3
     }
@@ -34,7 +47,9 @@ class CsaRouter(private val graph: GtfsGraph) {
         maxTransfers: Int = 4,
         maxTransferSec: Int = 180 * 60,
         wheelchairOnly: Boolean = false,
-        allowedCategories: Set<TrainCategory> = TrainCategory.entries.toSet()
+        allowedCategories: Set<TrainCategory> = TrainCategory.entries.toSet(),
+        historicFilterMode: HistoricFilterMode = HistoricFilterMode.INCLUDE,
+        historicScope: HistoricCarrierScope = HistoricCarrierScope.BOTH
     ): SearchResult {
         if (originStopIndex == destStopIndex) {
             return SearchResult(emptyList(), 0.0, 0)
@@ -60,7 +75,9 @@ class CsaRouter(private val graph: GtfsGraph) {
                 maxTransfers = effMaxTransfers,
                 maxTransferSec = effMaxTransferSec,
                 wheelchairOnly = wheelchairOnly,
-                allowedCategories = allowedCategories
+                allowedCategories = allowedCategories,
+                historicFilterMode = historicFilterMode,
+                historicScope = historicScope
             )
         }
         val t0 = System.nanoTime()
@@ -72,7 +89,9 @@ class CsaRouter(private val graph: GtfsGraph) {
                 earliestDepSec = earliestDepSec,
                 maxResults = maxResults,
                 wheelchairOnly = wheelchairOnly,
-                allowedCategories = allowedCategories
+                allowedCategories = allowedCategories,
+                historicFilterMode = historicFilterMode,
+                historicScope = historicScope
             )
             val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
             return SearchResult(direct, elapsedMs, graph.trips.size)
@@ -87,7 +106,7 @@ class CsaRouter(private val graph: GtfsGraph) {
             tripCount = graph.trips.size,
             inf = inf
         )
-        val allowedTripMask = buildAllowedTripMask(wheelchairOnly, allowedCategories)
+        val allowedTripMask = buildAllowedTripMask(wheelchairOnly, allowedCategories, historicFilterMode, historicScope)
 
         var currentMinDep = earliestDepSec
         var attempts = 0
@@ -154,7 +173,9 @@ class CsaRouter(private val graph: GtfsGraph) {
         maxTransfers: Int,
         maxTransferSec: Int,
         wheelchairOnly: Boolean,
-        allowedCategories: Set<TrainCategory>
+        allowedCategories: Set<TrainCategory>,
+        historicFilterMode: HistoricFilterMode,
+        historicScope: HistoricCarrierScope = HistoricCarrierScope.BOTH
     ): SearchResult {
         val t0 = System.nanoTime()
         if (directOnly) {
@@ -166,7 +187,9 @@ class CsaRouter(private val graph: GtfsGraph) {
                 earliestDepSec = earliestDepSec,
                 maxResults = maxResults,
                 wheelchairOnly = wheelchairOnly,
-                allowedCategories = allowedCategories
+                allowedCategories = allowedCategories,
+                historicFilterMode = historicFilterMode,
+                historicScope = historicScope
             )
             val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
             return SearchResult(directVia, elapsedMs, graph.trips.size)
@@ -187,7 +210,9 @@ class CsaRouter(private val graph: GtfsGraph) {
             maxTransfers = maxTransfers,
             maxTransferSec = maxTransferSec,
             wheelchairOnly = wheelchairOnly,
-            allowedCategories = allowedCategories
+            allowedCategories = allowedCategories,
+            historicFilterMode = historicFilterMode,
+            historicScope = historicScope
         ).journeys
 
         val inf = Int.MAX_VALUE / 4
@@ -197,7 +222,7 @@ class CsaRouter(private val graph: GtfsGraph) {
             tripCount = graph.trips.size,
             inf = inf
         )
-        val allowedTripMask = buildAllowedTripMask(wheelchairOnly, allowedCategories)
+        val allowedTripMask = buildAllowedTripMask(wheelchairOnly, allowedCategories, historicFilterMode, historicScope)
         var viaAttempts = 0
 
         val stitched = ArrayList<Journey>(maxResults)
@@ -286,22 +311,197 @@ class CsaRouter(private val graph: GtfsGraph) {
 
     private fun buildAllowedTripMask(
         wheelchairOnly: Boolean,
-        allowedCategories: Set<TrainCategory>
+        allowedCategories: Set<TrainCategory>,
+        historicFilterMode: HistoricFilterMode,
+        historicScope: HistoricCarrierScope = HistoricCarrierScope.BOTH
     ): BooleanArray? {
-        if (!wheelchairOnly && allowedCategories.size == TrainCategory.entries.size) return null
+        if (!wheelchairOnly &&
+            allowedCategories.size == TrainCategory.entries.size &&
+            historicFilterMode == HistoricFilterMode.INCLUDE
+        ) return null
         val categories = graph.tripCategories
+        val histFlags = historicTripFlags
         return BooleanArray(graph.trips.size) { i ->
-            (!wheelchairOnly || graph.trips[i].wheelchairAccessible) && (categories[i] in allowedCategories)
+            val trip = graph.trips[i]
+            val histOk = when (historicFilterMode) {
+                HistoricFilterMode.INCLUDE -> true
+                HistoricFilterMode.ONLY -> histFlags[i] && SearchFilterOptions.matchesHistoricScope(trip, historicScope)
+                HistoricFilterMode.EXCLUDE -> !histFlags[i]
+            }
+            histOk && (!wheelchairOnly || trip.wheelchairAccessible) && (categories[i] in allowedCategories)
         }
     }
 
     private fun isTripAllowed(
         trip: TripInfo,
         wheelchairOnly: Boolean,
-        allowedCategories: Set<TrainCategory>
+        allowedCategories: Set<TrainCategory>,
+        historicFilterMode: HistoricFilterMode,
+        historicScope: HistoricCarrierScope = HistoricCarrierScope.BOTH
     ): Boolean {
         if (wheelchairOnly && !trip.wheelchairAccessible) return false
-        return graph.tripCategories[trip.index] in allowedCategories
+        if (graph.tripCategories[trip.index] !in allowedCategories) return false
+        val hist = historicTripFlags[trip.index]
+        return when (historicFilterMode) {
+            HistoricFilterMode.INCLUDE -> true
+            HistoricFilterMode.ONLY -> hist && SearchFilterOptions.matchesHistoricScope(trip, historicScope)
+            HistoricFilterMode.EXCLUDE -> !hist
+        }
+    }
+
+    /**
+     * Lists historic train journeys for [date] when 0 or 1 station filters are provided,
+     * or delegates to [search] with [HistoricFilterMode.ONLY] when both stations are set.
+     */
+    fun browseHistoricJourneys(
+        date: LocalDate,
+        earliestDepSec: Int = 0,
+        originStopIndex: Int? = null,
+        destStopIndex: Int? = null,
+        wheelchairOnly: Boolean = false,
+        allowedCategories: Set<TrainCategory> = TrainCategory.entries.toSet(),
+        historicScope: HistoricCarrierScope = HistoricCarrierScope.BOTH,
+        maxResults: Int = 40
+    ): SearchResult {
+        if (originStopIndex != null && destStopIndex != null) {
+            return search(
+                originStopIndex = originStopIndex,
+                destStopIndex = destStopIndex,
+                date = date,
+                earliestDepSec = earliestDepSec,
+                maxResults = maxResults,
+                wheelchairOnly = wheelchairOnly,
+                allowedCategories = allowedCategories,
+                historicFilterMode = HistoricFilterMode.ONLY,
+                historicScope = historicScope
+            ).copy(isHistoricBrowseResult = true)
+        }
+        val t0 = System.nanoTime()
+        val found = ArrayList<Journey>()
+        val activeServiceCache = HashMap<String, Boolean>(64)
+        for (tripIdx in historicTripIndices) {
+            val trip = graph.trips[tripIdx]
+            if (!isTripAllowed(trip, wheelchairOnly, allowedCategories, HistoricFilterMode.ONLY, historicScope)) continue
+            val isActive = activeServiceCache.getOrPut(trip.serviceId) {
+                graph.isServiceActive(trip.serviceId, date)
+            }
+            if (!isActive) continue
+            val stops = graph.tripStops[tripIdx]
+            if (stops.size < 2) continue
+
+            val boardIdx: Int
+            val alightIdx: Int
+            when {
+                originStopIndex != null -> {
+                    val idx = stops.indexOfFirst { it.stopIndex == originStopIndex && it.departureSec >= earliestDepSec }
+                    if (idx < 0 || idx >= stops.lastIndex) continue
+                    boardIdx = idx
+                    alightIdx = stops.lastIndex
+                }
+                destStopIndex != null -> {
+                    val idx = stops.indexOfLast { it.stopIndex == destStopIndex }
+                    if (idx <= 0 || stops.first().departureSec < earliestDepSec) continue
+                    boardIdx = 0
+                    alightIdx = idx
+                }
+                else -> {
+                    if (stops.first().departureSec < earliestDepSec) continue
+                    boardIdx = 0
+                    alightIdx = stops.lastIndex
+                }
+            }
+
+            val intermediates = ((boardIdx + 1)..alightIdx).map { s ->
+                val st = stops[s]
+                IntermediateStop(graph.stops[st.stopIndex], st.arrivalSec, st.departureSec)
+            }
+            val leg = JourneyLeg.TrainLeg(
+                trip = trip,
+                fromStop = graph.stops[stops[boardIdx].stopIndex],
+                toStop = graph.stops[stops[alightIdx].stopIndex],
+                depSec = stops[boardIdx].departureSec,
+                arrSec = stops[alightIdx].arrivalSec,
+                intermediateStops = intermediates
+            )
+            found.add(Journey(date = date, legs = listOf(leg)))
+        }
+        found.sortWith(compareBy({ it.depSec }, { it.arrSec }))
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
+        return SearchResult(
+            journeys = found.take(maxResults),
+            searchTimeMs = elapsedMs,
+            scannedConnections = historicTripIndices.size,
+            isHistoricBrowseResult = true
+        )
+    }
+
+    /**
+     * Scans forward across the timetable (up to [maxScanDays]) to locate the nearest date/time
+     * with a historic journey matching the supplied station and filter constraints.
+     * Returns `null` if no matching historic train exists anywhere in this graph.
+     */
+    fun findNearestHistoricDate(
+        startDate: LocalDate,
+        startDepSec: Int,
+        originStopIndex: Int? = null,
+        destStopIndex: Int? = null,
+        viaStopIndex: Int? = null,
+        filters: SearchFilterOptions = SearchFilterOptions(),
+        historicScope: HistoricCarrierScope = HistoricCarrierScope.BOTH,
+        maxScanDays: Int = 400,
+        shouldCancel: () -> Boolean = { false }
+    ): Pair<LocalDate, Int>? {
+        if (historicTripIndices.isEmpty()) return null
+        val endLimit = graph.effectiveEndDate
+        for (offset in 0..maxScanDays) {
+            if (shouldCancel()) return null
+            val d = startDate.plusDays(offset.toLong())
+            if (endLimit != null && d.isAfter(endLimit)) break
+            val minDep = if (offset == 0) startDepSec else 0
+
+            val anyActiveHistoric = historicTripIndices.any { idx ->
+                val trip = graph.trips[idx]
+                isTripAllowed(trip, filters.wheelchairOnly, filters.allowedCategories, HistoricFilterMode.ONLY, historicScope) &&
+                    graph.isServiceActive(trip.serviceId, d)
+            }
+            if (!anyActiveHistoric) continue
+
+            val first = if (originStopIndex != null && destStopIndex != null) {
+                search(
+                    originStopIndex = originStopIndex,
+                    destStopIndex = destStopIndex,
+                    date = d,
+                    earliestDepSec = minDep,
+                    maxResults = 1,
+                    minTransferSec = filters.effectiveMinTransferSec,
+                    directOnly = filters.effectiveDirectOnly,
+                    maxWalkMeters = filters.effectiveMaxWalkMeters,
+                    exactStopsOnly = filters.exactStopsOnly,
+                    viaStopIndex = viaStopIndex,
+                    maxTransfers = filters.effectiveMaxTransfers,
+                    maxTransferSec = filters.effectiveMaxTransferSec,
+                    wheelchairOnly = filters.wheelchairOnly,
+                    allowedCategories = filters.allowedCategories,
+                    historicFilterMode = HistoricFilterMode.ONLY,
+                    historicScope = historicScope
+                ).journeys.firstOrNull()
+            } else {
+                browseHistoricJourneys(
+                    date = d,
+                    earliestDepSec = minDep,
+                    originStopIndex = originStopIndex,
+                    destStopIndex = destStopIndex,
+                    wheelchairOnly = filters.wheelchairOnly,
+                    allowedCategories = filters.allowedCategories,
+                    historicScope = historicScope,
+                    maxResults = 1
+                ).journeys.firstOrNull()
+            }
+            if (first != null) {
+                return first.date to first.depSec
+            }
+        }
+        return null
     }
 
     private fun findDirectJourneysVia(
@@ -312,11 +512,13 @@ class CsaRouter(private val graph: GtfsGraph) {
         earliestDepSec: Int,
         maxResults: Int,
         wheelchairOnly: Boolean,
-        allowedCategories: Set<TrainCategory>
+        allowedCategories: Set<TrainCategory>,
+        historicFilterMode: HistoricFilterMode,
+        historicScope: HistoricCarrierScope = HistoricCarrierScope.BOTH
     ): List<Journey> {
         val found = ArrayList<Journey>()
         for (trip in graph.trips) {
-            if (!isTripAllowed(trip, wheelchairOnly, allowedCategories)) continue
+            if (!isTripAllowed(trip, wheelchairOnly, allowedCategories, historicFilterMode, historicScope)) continue
             if (!graph.isServiceActive(trip.serviceId, date)) continue
             val stops = graph.tripStops[trip.index]
             var boardIdx = -1
@@ -367,7 +569,9 @@ class CsaRouter(private val graph: GtfsGraph) {
         maxTransfers: Int = 4,
         maxTransferSec: Int = 180 * 60,
         wheelchairOnly: Boolean = false,
-        allowedCategories: Set<TrainCategory> = TrainCategory.entries.toSet()
+        allowedCategories: Set<TrainCategory> = TrainCategory.entries.toSet(),
+        historicFilterMode: HistoricFilterMode = HistoricFilterMode.INCLUDE,
+        historicScope: HistoricCarrierScope = HistoricCarrierScope.BOTH
     ): SearchResult {
         if (originStopIndex == destStopIndex) return SearchResult(emptyList(), 0.0, 0)
         val t0 = System.nanoTime()
@@ -386,7 +590,9 @@ class CsaRouter(private val graph: GtfsGraph) {
             maxTransfers = maxTransfers,
             maxTransferSec = maxTransferSec,
             wheelchairOnly = wheelchairOnly,
-            allowedCategories = allowedCategories
+            allowedCategories = allowedCategories,
+            historicFilterMode = historicFilterMode,
+            historicScope = historicScope
         )
         val beforeDeadline = allCandidates.journeys
             .filter { it.arrSec <= latestArrSec }
@@ -449,11 +655,13 @@ class CsaRouter(private val graph: GtfsGraph) {
         earliestDepSec: Int,
         maxResults: Int,
         wheelchairOnly: Boolean,
-        allowedCategories: Set<TrainCategory>
+        allowedCategories: Set<TrainCategory>,
+        historicFilterMode: HistoricFilterMode,
+        historicScope: HistoricCarrierScope = HistoricCarrierScope.BOTH
     ): List<Journey> {
         val found = ArrayList<Journey>()
         for (trip in graph.trips) {
-            if (!isTripAllowed(trip, wheelchairOnly, allowedCategories)) continue
+            if (!isTripAllowed(trip, wheelchairOnly, allowedCategories, historicFilterMode, historicScope)) continue
             if (!graph.isServiceActive(trip.serviceId, date)) continue
             val stops = graph.tripStops[trip.index]
             var boardIdx = -1

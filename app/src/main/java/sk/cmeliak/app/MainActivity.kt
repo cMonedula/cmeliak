@@ -92,6 +92,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import sk.cmeliak.app.gtfs.Journey
+import sk.cmeliak.app.gtfs.HistoricCarrierScope
 import sk.cmeliak.app.gtfs.JourneyLeg
 import sk.cmeliak.app.gtfs.SlovakDateFormat
 import sk.cmeliak.app.system.AppIconManager
@@ -119,6 +120,8 @@ import sk.cmeliak.app.trip.NowBarAccentMode
 import sk.cmeliak.app.trip.NowBarAccentPalette
 import sk.cmeliak.app.trip.SmartDelayPrefs
 import sk.cmeliak.app.trip.TripAlarmReceiver
+import sk.cmeliak.app.trip.Carrier
+import sk.cmeliak.app.trip.CarrierLauncher
 import sk.cmeliak.app.trip.ZsskLauncher
 import sk.cmeliak.app.trip.formatDisruptionTimestamp
 import sk.cmeliak.app.ui.ActiveAlarmsSheet
@@ -358,8 +361,8 @@ private fun CmeliakRoot(
     val uiScope = rememberCoroutineScope()
     val uiState by viewModel.uiState.collectAsState()
     var currentTab by rememberSaveable { mutableStateOf(CmeliakTab.SEARCH) }
-    LaunchedEffect(uiState.showWebShopTab) {
-        if (!uiState.showWebShopTab && currentTab == CmeliakTab.WEBSHOP) {
+    LaunchedEffect(uiState.effectiveShowWebShopTab) {
+        if (!uiState.effectiveShowWebShopTab && currentTab == CmeliakTab.WEBSHOP) {
             currentTab = CmeliakTab.SEARCH
         }
     }
@@ -737,12 +740,30 @@ private fun CmeliakRoot(
                                 }
                             }
                             if (uiState.showHeaderZsskButton) {
+                                val headerCarrier = when {
+                                    uiState.isCzechOnlyMode -> Carrier.CD
+                                    uiState.isHistoricOnlyMode && uiState.historicCarrierScope == HistoricCarrierScope.CZ_ONLY -> Carrier.CD
+                                    uiState.isHistoricOnlyMode -> Carrier.HISTORIC
+                                    else -> null
+                                }
+                                val headerLabelRes = when {
+                                    uiState.isCzechOnlyMode -> R.string.header_cd_button
+                                    uiState.isHistoricOnlyMode && uiState.historicCarrierScope == HistoricCarrierScope.CZ_ONLY -> R.string.header_cd_button
+                                    uiState.isHistoricOnlyMode -> R.string.header_historic_button
+                                    else -> R.string.header_zssk_button
+                                }
                                 OneUiGlassCapsuleButton(
                                     hazeState = hazeState,
                                     blurRadius = OneUiGlassTokens.BLUR_MD_DP.dp,
                                     shadowElevation = 6.dp,
                                     tintColorOverride = headerPillTint,
-                                    onClick = { ZsskLauncher.openZsskApp(context) }
+                                    onClick = {
+                                        if (headerCarrier != null) {
+                                            CarrierLauncher.openCarrier(context, headerCarrier)
+                                        } else {
+                                            ZsskLauncher.openZsskApp(context)
+                                        }
+                                    }
                                 ) {
                                     Icon(
                                         Icons.AutoMirrored.Filled.OpenInNew,
@@ -751,7 +772,7 @@ private fun CmeliakRoot(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = stringResource(R.string.header_zssk_button),
+                                        text = stringResource(headerLabelRes),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -824,8 +845,26 @@ private fun CmeliakRoot(
                         }
                         if (uiState.showHeaderZsskButton) {
                             Spacer(Modifier.width(4.dp))
+                            val headerCarrier = when {
+                                uiState.isCzechOnlyMode -> Carrier.CD
+                                uiState.isHistoricOnlyMode && uiState.historicCarrierScope == HistoricCarrierScope.CZ_ONLY -> Carrier.CD
+                                uiState.isHistoricOnlyMode -> Carrier.HISTORIC
+                                else -> null
+                            }
+                            val headerLabelRes = when {
+                                uiState.isCzechOnlyMode -> R.string.header_cd_button
+                                uiState.isHistoricOnlyMode && uiState.historicCarrierScope == HistoricCarrierScope.CZ_ONLY -> R.string.header_cd_button
+                                uiState.isHistoricOnlyMode -> R.string.header_historic_button
+                                else -> R.string.header_zssk_button
+                            }
                             FilledTonalButton(
-                                onClick = { ZsskLauncher.openZsskApp(context) },
+                                onClick = {
+                                    if (headerCarrier != null) {
+                                        CarrierLauncher.openCarrier(context, headerCarrier)
+                                    } else {
+                                        ZsskLauncher.openZsskApp(context)
+                                    }
+                                },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Icon(
@@ -834,7 +873,7 @@ private fun CmeliakRoot(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.header_zssk_button))
+                                Text(stringResource(headerLabelRes))
                             }
                         }
                     }
@@ -851,8 +890,8 @@ private fun CmeliakRoot(
                     val activeSinglesCount = uiState.tickets.count { it.id !in groupedIds && !it.isExpired(now) }
                     activeGroupsCount + activeSinglesCount
                 }
-                val visibleTabs = remember(uiState.showWebShopTab) {
-                    if (uiState.showWebShopTab) CmeliakTab.entries
+                val visibleTabs = remember(uiState.effectiveShowWebShopTab) {
+                    if (uiState.effectiveShowWebShopTab) CmeliakTab.entries
                     else listOf(CmeliakTab.SEARCH, CmeliakTab.TICKETS)
                 }
                 if (isOneUi) {
@@ -904,7 +943,7 @@ private fun CmeliakRoot(
                             },
                             label = { Text(stringResource(CmeliakTab.TICKETS.titleRes)) }
                         )
-                        if (uiState.showWebShopTab) {
+                        if (uiState.effectiveShowWebShopTab) {
                             NavigationBarItem(
                                 selected = currentTab == CmeliakTab.WEBSHOP,
                                 onClick = { currentTab = CmeliakTab.WEBSHOP },
@@ -937,8 +976,12 @@ private fun CmeliakRoot(
                 CmeliakTab.SEARCH -> SearchScreen(
                     uiState = uiState,
                     onSelectOrigin = viewModel::selectOrigin,
+                    onClearOrigin = viewModel::clearOrigin,
                     onSelectViaStop = viewModel::selectViaStop,
                     onSelectDestination = viewModel::selectDestination,
+                    onClearDestination = viewModel::clearDestination,
+                    onJumpToNearestHistoricDate = viewModel::jumpToNearestHistoricDate,
+                    onSaveHistoricJourney = viewModel::saveHistoricJourneyRecord,
                     onSwapStops = viewModel::swapStops,
                     onShiftDateDays = viewModel::shiftDateDays,
                     onSelectDate = viewModel::setDate,
@@ -1012,9 +1055,11 @@ private fun CmeliakRoot(
                         )
                     },
                     onBuyJourneyInWebShop = { journey ->
-                        if (uiState.showWebShopTab) {
+                        if (uiState.effectiveShowWebShopTab) {
                             viewModel.setWebShopPrefill(journey)
                             currentTab = CmeliakTab.WEBSHOP
+                        } else if (uiState.isCzechOnlyMode) {
+                            CarrierLauncher.openCarrier(context, Carrier.CD)
                         } else {
                             ZsskLauncher.openZsskApp(context)
                         }
@@ -1450,6 +1495,7 @@ private fun CmeliakRoot(
         DisruptionSettingsSheet(
             disruptionSettings = uiState.disruptionSettings,
             disruptionsCount = uiState.disruptions.size,
+            mapFocusMode = uiState.mapFocusMode,
             onSave = viewModel::saveDisruptionSettings,
             onDismiss = { showDisruptionSettingsSheet = false }
         )
@@ -1556,9 +1602,21 @@ private fun CmeliakRoot(
             isNowBarActive = uiState.pinnedTripLabel != null,
             feedInfoText = uiState.feedInfoText,
             isUpdatingGtfs = uiState.isUpdatingGtfs,
+            slovakRailEnabled = uiState.slovakRailEnabled,
+            hasDownloadedSlovakRail = uiState.hasDownloadedSlovakRail,
+            slovakCachedSizeBytes = uiState.slovakCachedSizeBytes,
+            hasDownloadedCzechRail = uiState.hasDownloadedCzechRail,
+            czechCachedSizeBytes = uiState.czechCachedSizeBytes,
             czechRailEnabled = uiState.czechRailEnabled,
             isUpdatingCzechGtfs = uiState.isUpdatingCzechGtfs,
             czechFeedInfoText = uiState.czechFeedInfoText,
+            historicRailEnabled = uiState.historicRailEnabled,
+            hasDownloadedHistoricRail = uiState.hasDownloadedHistoricRail,
+            historicCachedSizeBytes = uiState.historicCachedSizeBytes,
+            isUpdatingHistoricGtfs = uiState.isUpdatingHistoricGtfs,
+            historicFeedInfoText = uiState.historicFeedInfoText,
+            historicGtfsUpdateAvailable = uiState.historicGtfsUpdateAvailable,
+            historicCarrierScope = uiState.historicCarrierScope,
             gtfsAutoCheckPolicy = uiState.gtfsAutoCheckPolicy,
             onChangeGtfsAutoCheckPolicy = viewModel::setGtfsAutoCheckPolicy,
             skGtfsUpdateAvailable = uiState.skGtfsUpdateAvailable,
@@ -1569,8 +1627,15 @@ private fun CmeliakRoot(
             onClearCredentials = viewModel::clearZsskCredentials,
             onClearWebShopCache = viewModel::clearWebShopCache,
             onUpdateGtfs = viewModel::updateGtfsFromZsr,
+            onToggleSlovakRail = viewModel::setSlovakRailEnabled,
             onToggleCzechRail = viewModel::setCzechRailEnabled,
             onUpdateCzechGtfs = viewModel::updateCzechRailGtfs,
+            onToggleHistoricRail = viewModel::setHistoricRailEnabled,
+            onUpdateHistoricGtfs = viewModel::updateHistoricGtfs,
+            onSelectHistoricCarrierScope = viewModel::setHistoricCarrierScope,
+            onDeleteSlovakGtfs = viewModel::deleteDownloadedSlovakGtfs,
+            onDeleteCzechGtfs = viewModel::deleteCachedCzechGtfs,
+            onDeleteHistoricGtfs = viewModel::deleteCachedHistoricGtfs,
             onRefreshAutoNowBar = viewModel::refreshAutoNowBarSchedule,
             onTestNowBar = {
                 ensureNotificationPermission()

@@ -36,13 +36,15 @@ import sk.cmeliak.app.ui.theme.OneUiSwitchRow
 fun DisruptionSettingsSheet(
     disruptionSettings: DisruptionSettings,
     disruptionsCount: Int,
+    mapFocusMode: MapFocusMode = MapFocusMode.SK_ONLY,
     onSave: (DisruptionSettings) -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val isOneUi = LocalAppUiStyle.current == AppUiStyle.ONE_UI
     val haptic = LocalHapticFeedback.current
-    var slovakiaOnly by remember(disruptionSettings) { mutableStateOf(disruptionSettings.slovakiaOnly) }
+    var includeSlovakia by remember(disruptionSettings) { mutableStateOf(disruptionSettings.includeSlovakia) }
+    var includeCzechia by remember(disruptionSettings) { mutableStateOf(disruptionSettings.includeCzechia) }
     var showMinorTrackClosures by remember(disruptionSettings) { mutableStateOf(disruptionSettings.showMinorTrackClosures) }
     var sourceConfigs by remember(disruptionSettings) { mutableStateOf(disruptionSettings.sources) }
 
@@ -78,11 +80,45 @@ fun DisruptionSettingsSheet(
 
             if (isOneUi) {
                 OneUiSettingsGroup {
-                    OneUiSwitchRow(
-                        title = stringResource(R.string.disruption_settings_sk_only),
-                        checked = slovakiaOnly,
-                        onCheckedChange = { slovakiaOnly = it }
-                    )
+                    when (mapFocusMode) {
+                        MapFocusMode.SK_ONLY -> {
+                            OneUiSwitchRow(
+                                title = stringResource(R.string.disruption_settings_sk_only),
+                                checked = includeSlovakia && !includeCzechia,
+                                onCheckedChange = { skOnly ->
+                                    includeSlovakia = true
+                                    includeCzechia = !skOnly
+                                }
+                            )
+                        }
+                        MapFocusMode.CZ_ONLY -> {
+                            OneUiSwitchRow(
+                                title = stringResource(R.string.disruption_settings_cz_only),
+                                checked = includeCzechia && !includeSlovakia,
+                                onCheckedChange = { czOnly ->
+                                    includeCzechia = true
+                                    includeSlovakia = !czOnly
+                                }
+                            )
+                        }
+                        MapFocusMode.CS_BOTH -> {
+                            OneUiSwitchRow(
+                                title = stringResource(R.string.disruption_settings_region_sk),
+                                checked = includeSlovakia,
+                                onCheckedChange = { checked ->
+                                    if (checked || includeCzechia) includeSlovakia = checked
+                                }
+                            )
+                            OneUiInsetDivider()
+                            OneUiSwitchRow(
+                                title = stringResource(R.string.disruption_settings_region_cz),
+                                checked = includeCzechia,
+                                onCheckedChange = { checked ->
+                                    if (checked || includeSlovakia) includeCzechia = checked
+                                }
+                            )
+                        }
+                    }
                     OneUiInsetDivider()
                     OneUiSwitchRow(
                         title = stringResource(R.string.disruption_settings_minor_closures),
@@ -92,17 +128,83 @@ fun DisruptionSettingsSheet(
                     )
                 }
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        stringResource(R.string.disruption_settings_sk_only),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(checked = slovakiaOnly, onCheckedChange = { slovakiaOnly = it })
+                when (mapFocusMode) {
+                    MapFocusMode.SK_ONLY -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                stringResource(R.string.disruption_settings_sk_only),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = includeSlovakia && !includeCzechia,
+                                onCheckedChange = { skOnly ->
+                                    includeSlovakia = true
+                                    includeCzechia = !skOnly
+                                }
+                            )
+                        }
+                    }
+                    MapFocusMode.CZ_ONLY -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                stringResource(R.string.disruption_settings_cz_only),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = includeCzechia && !includeSlovakia,
+                                onCheckedChange = { czOnly ->
+                                    includeCzechia = true
+                                    includeSlovakia = !czOnly
+                                }
+                            )
+                        }
+                    }
+                    MapFocusMode.CS_BOTH -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                stringResource(R.string.disruption_settings_region_sk),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = includeSlovakia,
+                                onCheckedChange = { checked ->
+                                    if (checked || includeCzechia) includeSlovakia = checked
+                                }
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                stringResource(R.string.disruption_settings_region_cz),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = includeCzechia,
+                                onCheckedChange = { checked ->
+                                    if (checked || includeSlovakia) includeCzechia = checked
+                                }
+                            )
+                        }
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -232,7 +334,8 @@ fun DisruptionSettingsSheet(
                         onClick = {
                             onSave(
                                 DisruptionSettings(
-                                    slovakiaOnly = slovakiaOnly,
+                                    includeSlovakia = includeSlovakia,
+                                    includeCzechia = includeCzechia,
                                     showMinorTrackClosures = showMinorTrackClosures,
                                     sources = sourceConfigs
                                 )
@@ -245,7 +348,8 @@ fun DisruptionSettingsSheet(
                         onClick = {
                             onSave(
                                 DisruptionSettings(
-                                    slovakiaOnly = slovakiaOnly,
+                                    includeSlovakia = includeSlovakia,
+                                    includeCzechia = includeCzechia,
                                     showMinorTrackClosures = showMinorTrackClosures,
                                     sources = sourceConfigs
                                 )

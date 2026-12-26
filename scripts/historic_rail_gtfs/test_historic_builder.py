@@ -146,6 +146,98 @@ class HistoricGtfsBuilderTests(unittest.TestCase):
                 self.assertTrue(any(sid.startswith("56") and nm == "Vrútky" for sid, nm in stops.items()))
                 self.assertIn("5454500", stops)
 
+    def test_catalog_index_entries_exist_and_are_valid(self) -> None:
+        index_path = REPO_ROOT / "historic_timetable" / "index.json"
+        index_data = json.loads(index_path.read_text("utf-8"))
+        self.assertEqual(index_data.get("format"), "cmeliak-historic-catalog-index")
+        catalogs = index_data.get("catalogs") or []
+        ids = {c.get("id") for c in catalogs}
+        self.assertIn("sk-2026", ids)
+        self.assertIn("sk-2027", ids)
+
+        for item in catalogs:
+            cat_path = REPO_ROOT / str(item["path"])
+            self.assertTrue(cat_path.is_file(), f"Missing catalog file: {cat_path}")
+            data = json.loads(cat_path.read_text("utf-8"))
+            self.assertEqual(data.get("format"), "cmeliak-historic-catalog")
+            self.assertEqual(data.get("year"), item.get("year"))
+            self.assertIsInstance(data.get("entries"), list)
+
+    def test_fare_metadata_is_preserved_in_historic_events_json(self) -> None:
+        sk_gtfs = REPO_ROOT / "app" / "src" / "main" / "assets" / "gtfs.zip"
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            cat_dir = td_path / "cat"
+            cat_dir.mkdir()
+            catalog = {
+                "format": "cmeliak-historic-catalog",
+                "schemaVersion": 1,
+                "country": "SK",
+                "year": 2027,
+                "entries": [
+                    {
+                        "id": "sk-test-fare",
+                        "title": "Test Fare Train",
+                        "kind": "ride",
+                        "status": "planned",
+                        "carrierId": "historic",
+                        "country": "SK",
+                        "dates": ["2027-01-06"],
+                        "route": ["Trenčianska Teplá", "Trenčianske Teplice"],
+                        "fare": {
+                            "currency": "EUR",
+                            "isFree": False,
+                            "standardDiscountsApply": False,
+                            "note": "Predaj lístkov priamo vo vlaku.",
+                            "tiers": [
+                                {"category": "adult", "label": "Dospelý", "price": 6.0, "roundTripPrice": 10.0},
+                                {"category": "child", "label": "Dieťa 6–15 r.", "price": 3.0, "roundTripPrice": 5.0},
+                                {"category": "invalid_cat", "label": "Špeciál", "price": "4,50"},
+                            ],
+                        },
+                        "trips": [],
+                    },
+                    {
+                        "id": "sk-test-no-fare",
+                        "title": "Test No Fare",
+                        "kind": "ride",
+                        "status": "planned",
+                        "carrierId": "historic",
+                        "country": "SK",
+                        "dates": ["2027-01-07"],
+                        "route": ["Bratislava hl.st."],
+                        "trips": [],
+                    },
+                ],
+            }
+            (cat_dir / "sk_fare.json").write_text(json.dumps(catalog, ensure_ascii=False), encoding="utf-8")
+
+            out_zip = td_path / "fare.zip"
+            hbuild.build_historic_gtfs(
+                catalog_dir=cat_dir,
+                sk_gtfs_zip=sk_gtfs,
+                coords_seed=None,
+                cz_historic_zip=None,
+                output_path=out_zip,
+            )
+
+            with zipfile.ZipFile(out_zip) as zf:
+                events_doc = json.loads(zf.read("historic_events.json").decode("utf-8"))
+                by_id = {e["id"]: e for e in events_doc["events"]}
+                with_fare = by_id["sk-test-fare"]
+                self.assertIn("fare", with_fare)
+                fare = with_fare["fare"]
+                self.assertEqual(fare["currency"], "EUR")
+                self.assertFalse(fare["isFree"])
+                self.assertFalse(fare["standardDiscountsApply"])
+                self.assertEqual(fare["note"], "Predaj lístkov priamo vo vlaku.")
+                self.assertEqual(len(fare["tiers"]), 3)
+                self.assertEqual(fare["tiers"][0]["price"], 6.0)
+                self.assertEqual(fare["tiers"][0]["roundTripPrice"], 10.0)
+                self.assertEqual(fare["tiers"][2]["category"], "custom")
+                self.assertEqual(fare["tiers"][2]["price"], 4.5)
+                self.assertNotIn("fare", by_id["sk-test-no-fare"])
+
 
 if __name__ == "__main__":
     unittest.main()
