@@ -72,6 +72,14 @@ class HistoricGtfsBuilderTests(unittest.TestCase):
                     "historic_events.json",
                 ):
                     self.assertIn(required, names)
+                agencies = {
+                    row["agency_id"]: row
+                    for row in csv.DictReader(io.TextIOWrapper(zf.open("agency.txt"), "utf-8-sig"))
+                }
+                self.assertIn("hist_sk:chz", agencies)
+                self.assertEqual(agencies["hist_sk:chz"]["agency_name"], "Čiernohronská železnica")
+                self.assertEqual(agencies["hist_sk:chz"]["agency_url"], "https://www.chz.sk")
+            self.assertEqual(summary["stopsWithCoords"], summary["stopsCount"])
 
     def test_confirmed_sk_trip_and_cz_historic_merge_share_uic_stops(self) -> None:
         sk_gtfs = REPO_ROOT / "app" / "src" / "main" / "assets" / "gtfs.zip"

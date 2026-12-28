@@ -25,6 +25,7 @@ import zipfile
 CARRIER_INFO: dict[str, tuple[str, str]] = {
     "historic": ("VVUŽ-ŽMSR", "https://www.zeleznicnemuzeum.sk"),
     "trez": ("Trenčianska elektrická železnica", "https://www.trezka.sk"),
+    "chz": ("Čiernohronská železnica", "https://www.chz.sk"),
     "zssk": ("ZSSK", "https://www.zssk.sk"),
     "cd": ("České dráhy", "https://www.cd.cz"),
     "regiojet": ("RegioJet", "https://regiojet.sk"),
