@@ -4,7 +4,7 @@
   "country": "SK",
   "year": 2026,
   "source": "Železnica 2026 – Výstavy historických železničných vozidiel a jazdy nostalgických vlakov na Slovensku (ŽSR / Železničné múzeum SR)",
-  "updatedAt": "2026-12-25",
+  "updatedAt": "2026-12-28",
   "entries": [
     {
       "id": "sk-2026-kometa-letne-jazdy",
@@ -36,13 +36,46 @@
       "url": "https://www.tatranskaelektricka.sk",
       "phone": "",
       "note": "Pravidelné sobotné letné jazdy historickou električkou.",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Štandardný cenník OZ Tatranské historické električky pre Kométu: úseky Poprad – Starý Smokovec a Starý Smokovec – Tatranská Lomnica 4,00 € / 2,00 €; celá trasa Poprad – Tatranská Lomnica 8,00 € / 4,00 €; celodenný lístok 12,00 €. Predaj výhradne u sprievodcov v súprave, zľavy a bezplatná preprava ZSSK neplatia.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Celý (Poprad – Tatranská Lomnica)",
+            "price": 8.0
+          },
+          {
+            "category": "child",
+            "label": "Zľavnený 6 – 15 r. (Poprad – Tatranská Lomnica)",
+            "price": 4.0
+          },
+          {
+            "category": "custom",
+            "label": "Celý (1 úsek)",
+            "price": 4.0
+          },
+          {
+            "category": "custom",
+            "label": "Zľavnený 6 – 15 r. (1 úsek)",
+            "price": 2.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 6 rokov (bez nároku na miesto)",
+            "price": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-trojca-letne-jazdy",
       "title": "Letné jazdy historickou električkou EMU 89.009 Trojča",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -58,6 +91,7 @@
       ],
       "route": [
         "Poprad-Tatry",
+        "Starý Smokovec",
         "Štrbské Pleso"
       ],
       "roundTrip": true,
@@ -67,13 +101,129 @@
       "url": "https://www.tatranskaelektricka.sk",
       "phone": "",
       "note": "Pravidelné nedeľné letné jazdy historickou električkou.",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "Trojča",
+          "headsign": "Štrbské Pleso",
+          "stops": [
+            {
+              "name": "Poprad-Tatry",
+              "arr": "",
+              "dep": "09:50"
+            },
+            {
+              "name": "Veľký Slavkov",
+              "arr": "09:59",
+              "dep": "10:00"
+            },
+            {
+              "name": "Pod lesom",
+              "arr": "10:09",
+              "dep": "10:11"
+            },
+            {
+              "name": "Starý Smokovec",
+              "arr": "10:25",
+              "dep": "10:30"
+            },
+            {
+              "name": "Tatranská Polianka",
+              "arr": "10:40",
+              "dep": "10:46"
+            },
+            {
+              "name": "Vyšné Hágy",
+              "arr": "11:00",
+              "dep": "11:00"
+            },
+            {
+              "name": "Štrbské Pleso",
+              "arr": "11:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Trojča",
+          "headsign": "Poprad-Tatry",
+          "stops": [
+            {
+              "name": "Štrbské Pleso",
+              "arr": "",
+              "dep": "14:46"
+            },
+            {
+              "name": "Vyšné Hágy",
+              "arr": "15:00",
+              "dep": "15:00"
+            },
+            {
+              "name": "Tatranská Polianka",
+              "arr": "15:14",
+              "dep": "15:15"
+            },
+            {
+              "name": "Starý Smokovec",
+              "arr": "15:24",
+              "dep": "15:25"
+            },
+            {
+              "name": "Pod lesom",
+              "arr": "15:34",
+              "dep": "15:34"
+            },
+            {
+              "name": "Veľký Slavkov",
+              "arr": "15:43",
+              "dep": "15:45"
+            },
+            {
+              "name": "Poprad-Tatry",
+              "arr": "15:55",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Celodenný lístok 10,00 €. Celé cestovné platí od 15 rokov (vrátane študentov a seniorov). Predaj výhradne u sprievodcov v súprave, zľavy a bezplatná preprava ZSSK neplatia.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Celý (Poprad – Štrbské Pleso)",
+            "price": 9.0
+          },
+          {
+            "category": "child",
+            "label": "Zľavnený 6 – 15 r. (Poprad – Štrbské Pleso)",
+            "price": 5.0
+          },
+          {
+            "category": "custom",
+            "label": "Celý (1 úsek)",
+            "price": 5.0
+          },
+          {
+            "category": "custom",
+            "label": "Zľavnený 6 – 15 r. (1 úsek)",
+            "price": 3.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 6 rokov (bez nároku na miesto)",
+            "price": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-zubacka-tisovec-zbojska",
       "title": "Letné jazdy s ozubnicovým parným rušňom TIVc 4296 Zubačka",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -81,7 +231,6 @@
         "2026-06-28",
         "2026-07-18",
         "2026-07-19",
-        "2026-07-26",
         "2026-08-08",
         "2026-08-09",
         "2026-08-29",
@@ -89,6 +238,7 @@
       ],
       "route": [
         "Tisovec",
+        "Tisovec-Bánovo",
         "Zbojská"
       ],
       "roundTrip": true,
@@ -98,7 +248,396 @@
       "url": "https://www.zubacka.sk",
       "phone": "0905 287 583",
       "note": "Ozubnicová parná trať Tisovec – Zbojská.",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "Zubačka",
+          "headsign": "Zbojská",
+          "stops": [
+            {
+              "name": "Tisovec",
+              "arr": "",
+              "dep": "11:00"
+            },
+            {
+              "name": "Tisovec-Bánovo",
+              "arr": "11:25",
+              "dep": "11:30"
+            },
+            {
+              "name": "Zbojská",
+              "arr": "12:00",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Zubačka",
+          "headsign": "Tisovec",
+          "stops": [
+            {
+              "name": "Zbojská",
+              "arr": "",
+              "dep": "15:10"
+            },
+            {
+              "name": "Tisovec-Bánovo",
+              "arr": "15:40",
+              "dep": "15:45"
+            },
+            {
+              "name": "Tisovec",
+              "arr": "16:10",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Základný",
+            "price": 20.0
+          },
+          {
+            "category": "reduced",
+            "label": "Zľavnený",
+            "price": 15.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 3 rokov (bez nároku na miesto)",
+            "price": 0.0
+          }
+        ]
+      }
+    },
+    {
+      "id": "sk-2026-korytko-letna-sezona",
+      "title": "Letná víkendová prevádzka vláčika Korýtko",
+      "kind": "ride",
+      "status": "confirmed",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-07-04",
+        "2026-07-05",
+        "2026-07-11",
+        "2026-07-12",
+        "2026-07-18",
+        "2026-07-19",
+        "2026-07-25",
+        "2026-07-26",
+        "2026-08-01",
+        "2026-08-02",
+        "2026-08-08",
+        "2026-08-09",
+        "2026-08-15",
+        "2026-08-16",
+        "2026-08-22",
+        "2026-08-23",
+        "2026-08-29",
+        "2026-08-30"
+      ],
+      "route": [
+        "Ružomberok",
+        "Ružomberok-Zápalkáreň"
+      ],
+      "roundTrip": true,
+      "rollingStock": "historický motorový vlak Korýtko",
+      "traction": "diesel",
+      "organizer": "KŽM Vrútky",
+      "url": "https://www.kzmvrutky.eu",
+      "phone": "0902 174 621",
+      "note": "Letná víkendová prevádzka v júli a auguste 2026 medzi hlavnou stanicou Ružomberok a stanicou Zápalkáreň (začiatok CykloKorytničky).",
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Predaj lístkov priamo vo vlaku.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý",
+            "price": 3.0,
+            "roundTripPrice": 5.0
+          },
+          {
+            "category": "child",
+            "label": "Dieťa",
+            "price": 2.0,
+            "roundTripPrice": 3.5
+          },
+          {
+            "category": "free",
+            "label": "Dieťa do 3 rokov, bicykel, kočík",
+            "price": 0.0,
+            "roundTripPrice": 0.0
+          }
+        ]
+      },
+      "trips": [
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok-Zápalkáreň",
+          "stops": [
+            {
+              "name": "Ružomberok",
+              "arr": "",
+              "dep": "09:00"
+            },
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "09:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok-Zápalkáreň",
+          "stops": [
+            {
+              "name": "Ružomberok",
+              "arr": "",
+              "dep": "10:00"
+            },
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "10:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok-Zápalkáreň",
+          "stops": [
+            {
+              "name": "Ružomberok",
+              "arr": "",
+              "dep": "11:00"
+            },
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "11:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok-Zápalkáreň",
+          "stops": [
+            {
+              "name": "Ružomberok",
+              "arr": "",
+              "dep": "13:00"
+            },
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "13:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok-Zápalkáreň",
+          "stops": [
+            {
+              "name": "Ružomberok",
+              "arr": "",
+              "dep": "14:00"
+            },
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "14:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok-Zápalkáreň",
+          "stops": [
+            {
+              "name": "Ružomberok",
+              "arr": "",
+              "dep": "15:00"
+            },
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "15:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok-Zápalkáreň",
+          "stops": [
+            {
+              "name": "Ružomberok",
+              "arr": "",
+              "dep": "16:00"
+            },
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "16:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok-Zápalkáreň",
+          "stops": [
+            {
+              "name": "Ružomberok",
+              "arr": "",
+              "dep": "17:00"
+            },
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "17:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok",
+          "stops": [
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "",
+              "dep": "09:45"
+            },
+            {
+              "name": "Ružomberok",
+              "arr": "10:00",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok",
+          "stops": [
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "",
+              "dep": "10:45"
+            },
+            {
+              "name": "Ružomberok",
+              "arr": "11:00",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok",
+          "stops": [
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "",
+              "dep": "11:45"
+            },
+            {
+              "name": "Ružomberok",
+              "arr": "12:00",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok",
+          "stops": [
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "",
+              "dep": "13:45"
+            },
+            {
+              "name": "Ružomberok",
+              "arr": "14:00",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok",
+          "stops": [
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "",
+              "dep": "14:45"
+            },
+            {
+              "name": "Ružomberok",
+              "arr": "15:00",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok",
+          "stops": [
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "",
+              "dep": "15:45"
+            },
+            {
+              "name": "Ružomberok",
+              "arr": "16:00",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok",
+          "stops": [
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "",
+              "dep": "16:45"
+            },
+            {
+              "name": "Ružomberok",
+              "arr": "17:00",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Korýtko",
+          "headsign": "Ružomberok",
+          "stops": [
+            {
+              "name": "Ružomberok-Zápalkáreň",
+              "arr": "",
+              "dep": "17:45"
+            },
+            {
+              "name": "Ružomberok",
+              "arr": "18:00",
+              "dep": ""
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "sk-2026-dod-depo-topolcany",
@@ -123,7 +662,25 @@
       "url": "https://www.klubmodryhorizont.sk",
       "phone": "0910 235 324",
       "note": "Opakovaný deň otvorených dverí v rušňovom depe Topoľčany.",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelí",
+            "price": 3.0
+          },
+          {
+            "category": "child",
+            "label": "Deti do 15 rokov",
+            "price": 1.5
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-04-18-prvy-parny-den",
@@ -145,7 +702,14 @@
       "url": "https://www.zeleznicnemuzeum.sk",
       "phone": "02 2029 7296",
       "note": "Výstava koľajových vozidiel a sprievodný program.",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": true,
+        "standardDiscountsApply": false,
+        "note": "Vstup do areálu múzea bezplatný. Mimoriadne vlaky: 8,00 € parný vlak / 4,00 € motorový vlak (od 6 rokov; deti do 6 r. a ŤZP zdarma).",
+        "tiers": []
+      }
     },
     {
       "id": "sk-2026-04-23-vylet-do-bardejova",
@@ -281,7 +845,7 @@
       "id": "sk-2026-05-02-plavecky-hrad",
       "title": "Výlet na Plavecký hrad",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -290,7 +854,12 @@
       "route": [
         "Bratislava-Rača",
         "Bratislava hl.st.",
+        "Devínska Nová Ves",
         "Zohor",
+        "Lozorno",
+        "Jablonové",
+        "Kuchyňa",
+        "Rohožník",
         "Plavecké Podhradie"
       ],
       "roundTrip": true,
@@ -299,8 +868,118 @@
       "organizer": "KPHŽD",
       "url": "https://www.facebook.com/kphzd",
       "phone": "0903 421 059",
-      "note": "",
-      "trips": []
+      "note": "Vlak vychádzal z Bratislavy-Rače cez Bratislavu hl.st. a Devínsku Novú Ves; zverejnený časový rozpis pokrýva úsek na Záhorí.",
+      "trips": [
+        {
+          "trainCode": "Parný",
+          "headsign": "Plavecké Podhradie",
+          "stops": [
+            {
+              "name": "Zohor",
+              "arr": "09:45",
+              "dep": "10:05"
+            },
+            {
+              "name": "Lozorno",
+              "arr": "10:15",
+              "dep": "10:17"
+            },
+            {
+              "name": "Jablonové",
+              "arr": "10:27",
+              "dep": "10:29"
+            },
+            {
+              "name": "Kuchyňa",
+              "arr": "10:34",
+              "dep": "10:36"
+            },
+            {
+              "name": "Rohožník",
+              "arr": "10:43",
+              "dep": "10:50"
+            },
+            {
+              "name": "Plavecké Podhradie",
+              "arr": "11:05",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Bratislava-Rača",
+          "stops": [
+            {
+              "name": "Plavecké Podhradie",
+              "arr": "",
+              "dep": "16:25"
+            },
+            {
+              "name": "Rohožník",
+              "arr": "16:40",
+              "dep": "16:48"
+            },
+            {
+              "name": "Kuchyňa",
+              "arr": "16:56",
+              "dep": "16:58"
+            },
+            {
+              "name": "Jablonové",
+              "arr": "17:08",
+              "dep": "17:10"
+            },
+            {
+              "name": "Lozorno",
+              "arr": "17:18",
+              "dep": "17:20"
+            },
+            {
+              "name": "Zohor",
+              "arr": "17:30",
+              "dep": "17:50"
+            },
+            {
+              "name": "Devínska Nová Ves",
+              "arr": "18:10",
+              "dep": "18:11"
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Kratšie úseky (Lozorno, Jablonové, Kuchyňa) 4,00 €, Rohožník 3,00 €; deti 5 – 12 r. polovičné.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý (z Bratislavy)",
+            "price": 9.0,
+            "roundTripPrice": 15.0
+          },
+          {
+            "category": "child",
+            "label": "Dieťa 5 – 12 rokov (z Bratislavy)",
+            "price": 4.5,
+            "roundTripPrice": 7.5
+          },
+          {
+            "category": "custom",
+            "label": "Dospelý (zo Zohora)",
+            "price": 5.0,
+            "roundTripPrice": 8.0
+          },
+          {
+            "category": "free",
+            "label": "Dieťa do 5 rokov",
+            "price": 0.0,
+            "roundTripPrice": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-05-16-pantografom-na-liptov",
@@ -374,7 +1053,7 @@
       "id": "sk-2026-05-23-noc-muzei-zvolen",
       "title": "Noc múzeí 2026",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -391,7 +1070,85 @@
       "url": "https://www.kht.sk",
       "phone": "0907 145 080",
       "note": "",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "MOs",
+          "headsign": "Banská Bystrica",
+          "stops": [
+            {
+              "name": "Zvolen os.st.",
+              "arr": "",
+              "dep": "17:25"
+            },
+            {
+              "name": "Zvolen mesto",
+              "arr": "",
+              "dep": "17:29"
+            },
+            {
+              "name": "Sliač kúpele",
+              "arr": "",
+              "dep": "17:37"
+            },
+            {
+              "name": "Radvaň",
+              "arr": "",
+              "dep": "17:56"
+            },
+            {
+              "name": "Banská Bystrica mesto",
+              "arr": "",
+              "dep": "18:00"
+            },
+            {
+              "name": "Banská Bystrica",
+              "arr": "18:02",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Zvolen os.st.",
+          "stops": [
+            {
+              "name": "Banská Bystrica",
+              "arr": "",
+              "dep": "21:00"
+            },
+            {
+              "name": "Banská Bystrica mesto",
+              "arr": "",
+              "dep": "21:03"
+            },
+            {
+              "name": "Radvaň",
+              "arr": "",
+              "dep": "21:09"
+            },
+            {
+              "name": "Vlkanová",
+              "arr": "",
+              "dep": "21:21"
+            },
+            {
+              "name": "Sliač kúpele",
+              "arr": "",
+              "dep": "21:30"
+            },
+            {
+              "name": "Zvolen mesto",
+              "arr": "",
+              "dep": "21:38"
+            },
+            {
+              "name": "Zvolen os.st.",
+              "arr": "21:40",
+              "dep": ""
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "sk-2026-05-23-rusnoparada-2026",
@@ -414,13 +1171,36 @@
       "url": "https://www.zssk.sk/rusnoparada",
       "phone": "18 188",
       "note": "Výstava koľajových vozidiel a sprievodný program.",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelí",
+            "price": 5.0
+          },
+          {
+            "category": "reduced",
+            "label": "Deti a zľavnené",
+            "price": 2.5
+          },
+          {
+            "category": "family",
+            "label": "Rodinná vstupenka",
+            "price": 12.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-05-30-zeleznica-pre-deti",
       "title": "Železnica pre deti 2026",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -428,6 +1208,9 @@
       ],
       "route": [
         "Vrútky",
+        "Martin",
+        "Turčianske Teplice",
+        "Horná Štubňa",
         "Kremnica"
       ],
       "roundTrip": true,
@@ -437,7 +1220,106 @@
       "url": "https://www.vyhrevna-vrutky.sk",
       "phone": "0948 031 888",
       "note": "",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "Parný",
+          "headsign": "Kremnica",
+          "stops": [
+            {
+              "name": "Vrútky",
+              "arr": "",
+              "dep": "08:50"
+            },
+            {
+              "name": "Martin",
+              "arr": "08:59",
+              "dep": "09:00"
+            },
+            {
+              "name": "Turčianske Teplice",
+              "arr": "09:25",
+              "dep": "09:26"
+            },
+            {
+              "name": "Horná Štubňa",
+              "arr": "09:36",
+              "dep": "09:37"
+            },
+            {
+              "name": "Kremnické Bane",
+              "arr": "09:52",
+              "dep": "09:53"
+            },
+            {
+              "name": "Kremnica",
+              "arr": "10:07",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Vrútky",
+          "stops": [
+            {
+              "name": "Kremnica",
+              "arr": "",
+              "dep": "14:40"
+            },
+            {
+              "name": "Kremnické Bane",
+              "arr": "14:53",
+              "dep": "14:54"
+            },
+            {
+              "name": "Horná Štubňa",
+              "arr": "15:10",
+              "dep": "15:11"
+            },
+            {
+              "name": "Turčianske Teplice",
+              "arr": "15:25",
+              "dep": "15:26"
+            },
+            {
+              "name": "Martin",
+              "arr": "15:51",
+              "dep": "15:52"
+            },
+            {
+              "name": "Vrútky",
+              "arr": "16:00",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Nad 15 rokov (Vrútky / Martin – Kremnica)",
+            "price": 10.0,
+            "roundTripPrice": 20.0
+          },
+          {
+            "category": "custom",
+            "label": "Nad 15 rokov (T. Teplice / H. Štubňa – Kremnica)",
+            "price": 5.0,
+            "roundTripPrice": 10.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 15 rokov",
+            "price": 0.0,
+            "roundTripPrice": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-05-30-mdd-cierny-balog",
@@ -485,7 +1367,40 @@
       "url": "https://www.tatranskaelektricka.sk",
       "phone": "",
       "note": "",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Celé trasy: Kométa (Poprad – Tatranská Lomnica) 8,00 € / 4,00 €, celodenný 12,00 €; Trojča (Poprad – Štrbské Pleso) 9,00 € / 5,00 €, celodenný 10,00 €. Predaj u sprievodcov, zľavy a bezplatná preprava ZSSK neplatia.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Kométa – celý (1 úsek)",
+            "price": 4.0
+          },
+          {
+            "category": "child",
+            "label": "Kométa – deti 6 – 15 r. (1 úsek)",
+            "price": 2.0
+          },
+          {
+            "category": "custom",
+            "label": "Trojča – celý (1 úsek)",
+            "price": 5.0
+          },
+          {
+            "category": "custom",
+            "label": "Trojča – deti 6 – 15 r. (1 úsek)",
+            "price": 3.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 6 rokov",
+            "price": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-05-30-mdd-expres-martin",
@@ -532,7 +1447,40 @@
       "url": "https://www.tatranskaelektricka.sk",
       "phone": "",
       "note": "",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Celé trasy: Kométa (Poprad – Tatranská Lomnica) 8,00 € / 4,00 €, celodenný 12,00 €; Trojča (Poprad – Štrbské Pleso) 9,00 € / 5,00 €, celodenný 10,00 €. Predaj u sprievodcov, zľavy a bezplatná preprava ZSSK neplatia.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Kométa – celý (1 úsek)",
+            "price": 4.0
+          },
+          {
+            "category": "child",
+            "label": "Kométa – deti 6 – 15 r. (1 úsek)",
+            "price": 2.0
+          },
+          {
+            "category": "custom",
+            "label": "Trojča – celý (1 úsek)",
+            "price": 5.0
+          },
+          {
+            "category": "custom",
+            "label": "Trojča – deti 6 – 15 r. (1 úsek)",
+            "price": 3.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 6 rokov",
+            "price": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-06-05-reprezentacna-jazda-albatros",
@@ -654,7 +1602,25 @@
       "url": "https://www.zeleznicnemuzeum.sk",
       "phone": "02 2029 7296",
       "note": "Výstava železničných vozidiel so zahraničnou účasťou, vozenie na stanovišti rušňa a sprievodný program.",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelí",
+            "price": 10.0
+          },
+          {
+            "category": "child",
+            "label": "Deti",
+            "price": 5.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-06-18-uvedenie-e499-2024",
@@ -732,7 +1698,7 @@
       "id": "sk-2026-06-20-pantografom-do-krynice",
       "title": "Pantografom za hranice do Krynice",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -741,6 +1707,10 @@
       "route": [
         "Košice",
         "Prešov",
+        "Sabinov",
+        "Lipany",
+        "Plaveč",
+        "Muszyna",
         "Krynica-Zdrój"
       ],
       "roundTrip": true,
@@ -750,7 +1720,90 @@
       "url": "https://www.detskazeleznica.sk",
       "phone": "0917 618 841",
       "note": "",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "MOs",
+          "headsign": "Krynica-Zdrój",
+          "stops": [
+            {
+              "name": "Košice",
+              "arr": "",
+              "dep": "07:38"
+            },
+            {
+              "name": "Prešov",
+              "arr": "08:38",
+              "dep": "08:50"
+            },
+            {
+              "name": "Sabinov",
+              "arr": "09:12",
+              "dep": "09:16"
+            },
+            {
+              "name": "Lipany",
+              "arr": "09:22",
+              "dep": "09:23"
+            },
+            {
+              "name": "Plaveč",
+              "arr": "09:49",
+              "dep": "10:22"
+            },
+            {
+              "name": "Muszyna",
+              "arr": "10:39",
+              "dep": "10:44"
+            },
+            {
+              "name": "Krynica-Zdrój",
+              "arr": "10:57",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Košice",
+          "stops": [
+            {
+              "name": "Krynica-Zdrój",
+              "arr": "",
+              "dep": "16:05"
+            },
+            {
+              "name": "Muszyna",
+              "arr": "16:18",
+              "dep": "16:23"
+            },
+            {
+              "name": "Plaveč",
+              "arr": "16:45",
+              "dep": "17:00"
+            },
+            {
+              "name": "Lipany",
+              "arr": "17:25",
+              "dep": "17:26"
+            },
+            {
+              "name": "Sabinov",
+              "arr": "17:36",
+              "dep": "17:45"
+            },
+            {
+              "name": "Prešov",
+              "arr": "18:05",
+              "dep": "18:15"
+            },
+            {
+              "name": "Košice",
+              "arr": "18:49",
+              "dep": ""
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "sk-2026-06-20-pravniansky-jarmok",
@@ -764,6 +1817,8 @@
       ],
       "route": [
         "Prievidza",
+        "Nedožery",
+        "Pravenec",
         "Nitrianske Pravno"
       ],
       "roundTrip": true,
@@ -773,7 +1828,25 @@
       "url": "https://www.464001.sk",
       "phone": "0911 400 272",
       "note": "",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Kratšie spiatočné úseky: 2,00 – 5,00 € dospelý / 1,00 – 2,50 € dieťa.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý (Prievidza – Nitrianske Pravno)",
+            "roundTripPrice": 6.0
+          },
+          {
+            "category": "child",
+            "label": "Dieťa 6 – 15 rokov",
+            "roundTripPrice": 3.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-06-25-hornonitrianske-modelarske-dni",
@@ -956,7 +2029,7 @@
       "id": "sk-2026-07-25-anenska-put",
       "title": "Anenská púť",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -975,7 +2048,178 @@
       "url": "https://www.spdz.estranky.sk",
       "phone": "0907 162 963",
       "note": "",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "MOs",
+          "headsign": "Lednické Rovne",
+          "stops": [
+            {
+              "name": "Trenčianska Teplá",
+              "arr": "",
+              "dep": "17:43"
+            },
+            {
+              "name": "Nemšová",
+              "arr": "",
+              "dep": "17:53"
+            },
+            {
+              "name": "Lednické Rovne",
+              "arr": "18:20",
+              "dep": ""
+            }
+          ],
+          "dates": [
+            "2026-07-25"
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Trenčianska Teplá",
+          "stops": [
+            {
+              "name": "Lednické Rovne",
+              "arr": "",
+              "dep": "20:45"
+            },
+            {
+              "name": "Nemšová",
+              "arr": "",
+              "dep": "21:12"
+            },
+            {
+              "name": "Trenčianska Teplá",
+              "arr": "21:22",
+              "dep": ""
+            }
+          ],
+          "dates": [
+            "2026-07-25"
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Lednické Rovne",
+          "stops": [
+            {
+              "name": "Trenčianska Teplá",
+              "arr": "",
+              "dep": "08:30"
+            },
+            {
+              "name": "Nemšová",
+              "arr": "",
+              "dep": "08:40"
+            },
+            {
+              "name": "Lednické Rovne",
+              "arr": "09:07",
+              "dep": ""
+            }
+          ],
+          "dates": [
+            "2026-07-26"
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Trenčianska Teplá",
+          "stops": [
+            {
+              "name": "Lednické Rovne",
+              "arr": "",
+              "dep": "10:00"
+            },
+            {
+              "name": "Nemšová",
+              "arr": "",
+              "dep": "10:27"
+            },
+            {
+              "name": "Trenčianska Teplá",
+              "arr": "10:37",
+              "dep": ""
+            }
+          ],
+          "dates": [
+            "2026-07-26"
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Lednické Rovne",
+          "stops": [
+            {
+              "name": "Trenčianska Teplá",
+              "arr": "",
+              "dep": "10:50"
+            },
+            {
+              "name": "Nemšová",
+              "arr": "",
+              "dep": "11:00"
+            },
+            {
+              "name": "Lednické Rovne",
+              "arr": "11:27",
+              "dep": ""
+            }
+          ],
+          "dates": [
+            "2026-07-26"
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Trenčianska Teplá",
+          "stops": [
+            {
+              "name": "Lednické Rovne",
+              "arr": "",
+              "dep": "12:30"
+            },
+            {
+              "name": "Nemšová",
+              "arr": "",
+              "dep": "12:57"
+            },
+            {
+              "name": "Trenčianska Teplá",
+              "arr": "13:07",
+              "dep": ""
+            }
+          ],
+          "dates": [
+            "2026-07-26"
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý",
+            "price": 3.0,
+            "roundTripPrice": 5.0
+          },
+          {
+            "category": "child",
+            "label": "Dieťa 6 – 15 rokov",
+            "price": 1.5,
+            "roundTripPrice": 3.0
+          },
+          {
+            "category": "free",
+            "label": "Dieťa do 6 rokov",
+            "price": 0.0,
+            "roundTripPrice": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-07-27-vylet-na-balaton",
@@ -1052,7 +2296,14 @@
       "url": "https://www.zeleznicnemuzeum.sk",
       "phone": "02 2029 7296",
       "note": "Výstava železničných vozidiel, vozenie na stanovišti rušňa, jazdy na drezinách, sprievodný program a Rendezská modelárska súťaž.",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": true,
+        "standardDiscountsApply": false,
+        "note": "Vstup do areálu múzea bezplatný; jazdy mimoriadnymi vlakmi a drezinami spoplatnené osobitne.",
+        "tiers": []
+      }
     },
     {
       "id": "sk-2026-08-01-prazdninova-jazda-mlynky",
@@ -1292,29 +2543,44 @@
       ],
       "route": [
         "Bratislava hl.st.",
-        "Kúty",
+        "Bratislava-Vinohrady",
+        "Pezinok",
+        "Trnava",
         "Jablonica",
         "Brezová pod Bradlom",
         "Senica"
       ],
       "roundTrip": true,
-      "rollingStock": "motorový vozeň M 286.018 Túlavá",
+      "rollingStock": "motorový vozeň M 286.018 Túlavá a prívesný vozeň Bix",
       "traction": "diesel",
       "organizer": "Retrovlaky.sk",
       "url": "https://www.retrovlaky.sk",
       "phone": "0944 212 323",
-      "note": "Trasa Bratislava hl.st. – Kúty – Jablonica – Brezová pod Bradlom a späť; Brezová pod Bradlom – Senica a späť.",
-      "trips": []
+      "note": "Pre výluku v Kútoch vedený odklonom cez Pezinok a Trnavu do Jablonice a Brezovej pod Bradlom; počas dňa lokálne jazdy Brezová pod Bradlom – Jablonica – Senica.",
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Hlavný vlak z Bratislavy v online predpredaji na Retrovlaky.sk; lokálne jazdy na mieste 8,00 € / osoba.",
+        "tiers": [
+          {
+            "category": "custom",
+            "label": "Lokálne jazdy (Brezová – Jablonica – Senica)",
+            "price": 8.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-08-15-rajecka-anca",
       "title": "Rajecká Anča",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
-        "2026-08-15"
+        "2026-08-08"
       ],
       "route": [
         "Žilina",
@@ -1327,13 +2593,106 @@
       "url": "https://www.spdz.estranky.sk",
       "phone": "0907 162 963",
       "note": "",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "MOs",
+          "headsign": "Rajec",
+          "stops": [
+            {
+              "name": "Žilina",
+              "arr": "",
+              "dep": "09:35"
+            },
+            {
+              "name": "Rajec",
+              "arr": "10:25",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Žilina",
+          "stops": [
+            {
+              "name": "Rajec",
+              "arr": "",
+              "dep": "11:37"
+            },
+            {
+              "name": "Žilina",
+              "arr": "12:20",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Rajec",
+          "stops": [
+            {
+              "name": "Žilina",
+              "arr": "",
+              "dep": "13:35"
+            },
+            {
+              "name": "Rajec",
+              "arr": "14:25",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Žilina",
+          "stops": [
+            {
+              "name": "Rajec",
+              "arr": "",
+              "dep": "15:37"
+            },
+            {
+              "name": "Žilina",
+              "arr": "16:20",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Jednosmerný",
+            "price": 5.0
+          },
+          {
+            "category": "reduced",
+            "label": "Zľavnený jednosmerný",
+            "price": 3.0
+          },
+          {
+            "category": "custom",
+            "label": "Balík (spiatočný vlak + Múzeum dopravy + koč) – dospelý",
+            "roundTripPrice": 14.0
+          },
+          {
+            "category": "custom",
+            "label": "Balík – dieťa 4 – 15 r.",
+            "roundTripPrice": 7.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-08-22-90-rokov-486-007",
       "title": "90 rokov parného rušňa 486.007",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -1341,6 +2700,11 @@
       ],
       "route": [
         "Vrútky",
+        "Kraľovany",
+        "Ružomberok",
+        "Liptovský Mikuláš",
+        "Štrba",
+        "Poprad-Tatry",
         "Spišská Nová Ves"
       ],
       "roundTrip": true,
@@ -1350,7 +2714,116 @@
       "url": "https://www.vyhrevna-vrutky.sk",
       "phone": "0948 031 888",
       "note": "",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "Parný",
+          "headsign": "Spišská Nová Ves",
+          "stops": [
+            {
+              "name": "Vrútky",
+              "arr": "",
+              "dep": "09:00"
+            },
+            {
+              "name": "Kraľovany",
+              "arr": "09:20",
+              "dep": "09:22"
+            },
+            {
+              "name": "Ružomberok",
+              "arr": "09:45",
+              "dep": "09:47"
+            },
+            {
+              "name": "Liptovský Mikuláš",
+              "arr": "10:20",
+              "dep": "10:45"
+            },
+            {
+              "name": "Štrba",
+              "arr": "11:23",
+              "dep": "11:25"
+            },
+            {
+              "name": "Poprad-Tatry",
+              "arr": "11:45",
+              "dep": "11:47"
+            },
+            {
+              "name": "Spišská Nová Ves",
+              "arr": "12:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Vrútky",
+          "stops": [
+            {
+              "name": "Spišská Nová Ves",
+              "arr": "",
+              "dep": "15:50"
+            },
+            {
+              "name": "Poprad-Tatry",
+              "arr": "16:17",
+              "dep": "16:40"
+            },
+            {
+              "name": "Štrba",
+              "arr": "17:00",
+              "dep": "17:02"
+            },
+            {
+              "name": "Liptovský Mikuláš",
+              "arr": "17:40",
+              "dep": "17:42"
+            },
+            {
+              "name": "Ružomberok",
+              "arr": "18:08",
+              "dep": "18:10"
+            },
+            {
+              "name": "Kraľovany",
+              "arr": "18:31",
+              "dep": "18:33"
+            },
+            {
+              "name": "Vrútky",
+              "arr": "18:55",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý (Vrútky – Spišská Nová Ves)",
+            "price": 20.0,
+            "roundTripPrice": 40.0
+          },
+          {
+            "category": "child",
+            "label": "Dieťa do 10 rokov (50 %)",
+            "price": 10.0,
+            "roundTripPrice": 20.0
+          },
+          {
+            "category": "custom",
+            "label": "Úsek Liptovský Mikuláš – Spišská Nová Ves",
+            "price": 15.0,
+            "roundTripPrice": 30.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-08-29-tatranom-rezbarske-dni",
@@ -1427,7 +2900,7 @@
       "id": "sk-2026-09-05-90-rokov-margecany-cervena-skala",
       "title": "90 rokov trate Margecany – Červená Skala",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -1435,6 +2908,11 @@
       ],
       "route": [
         "Margecany",
+        "Gelnica",
+        "Mníšek nad Hnilcom",
+        "Mlynky",
+        "Dedinky",
+        "Dobšinská ľadová jaskyňa",
         "Červená Skala"
       ],
       "roundTrip": true,
@@ -1444,7 +2922,232 @@
       "url": "https://www.hnileckastreka.sk",
       "phone": "0907 968 174",
       "note": "",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "Parný",
+          "headsign": "Červená Skala",
+          "stops": [
+            {
+              "name": "Margecany",
+              "arr": "",
+              "dep": "08:30"
+            },
+            {
+              "name": "Gelnica",
+              "arr": "08:40",
+              "dep": "08:42"
+            },
+            {
+              "name": "Prakovce zastávka",
+              "arr": "08:52",
+              "dep": "08:54"
+            },
+            {
+              "name": "Mníšek nad Hnilcom",
+              "arr": "09:05",
+              "dep": "09:40"
+            },
+            {
+              "name": "Mlynky",
+              "arr": "10:25",
+              "dep": "10:40"
+            },
+            {
+              "name": "Dedinky",
+              "arr": "10:45",
+              "dep": "11:05"
+            },
+            {
+              "name": "Dobšinská ľadová jaskyňa",
+              "arr": "11:15",
+              "dep": "11:17"
+            },
+            {
+              "name": "Červená Skala",
+              "arr": "11:40",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Margecany",
+          "stops": [
+            {
+              "name": "Červená Skala",
+              "arr": "",
+              "dep": "12:45"
+            },
+            {
+              "name": "Dobšinská ľadová jaskyňa",
+              "arr": "13:10",
+              "dep": "13:12"
+            },
+            {
+              "name": "Dedinky",
+              "arr": "13:22",
+              "dep": "13:24"
+            },
+            {
+              "name": "Mlynky",
+              "arr": "13:28",
+              "dep": "13:45"
+            },
+            {
+              "name": "Mníšek nad Hnilcom",
+              "arr": "14:30",
+              "dep": "14:45"
+            },
+            {
+              "name": "Prakovce zastávka",
+              "arr": "14:56",
+              "dep": "14:58"
+            },
+            {
+              "name": "Gelnica",
+              "arr": "15:08",
+              "dep": "15:10"
+            },
+            {
+              "name": "Margecany",
+              "arr": "15:20",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Hurvínek",
+          "headsign": "Gelnica mesto",
+          "stops": [
+            {
+              "name": "Margecany",
+              "arr": "",
+              "dep": "10:30"
+            },
+            {
+              "name": "Jaklovce",
+              "arr": "10:35",
+              "dep": "10:35"
+            },
+            {
+              "name": "Gelnica",
+              "arr": "10:40",
+              "dep": "10:42"
+            },
+            {
+              "name": "Gelnica mesto",
+              "arr": "10:45",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Hurvínek",
+          "headsign": "Margecany",
+          "stops": [
+            {
+              "name": "Gelnica mesto",
+              "arr": "",
+              "dep": "11:15"
+            },
+            {
+              "name": "Gelnica",
+              "arr": "11:18",
+              "dep": "11:20"
+            },
+            {
+              "name": "Jaklovce",
+              "arr": "11:25",
+              "dep": "11:25"
+            },
+            {
+              "name": "Margecany",
+              "arr": "11:30",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Hurvínek",
+          "headsign": "Gelnica mesto",
+          "stops": [
+            {
+              "name": "Margecany",
+              "arr": "",
+              "dep": "12:30"
+            },
+            {
+              "name": "Jaklovce",
+              "arr": "12:35",
+              "dep": "12:35"
+            },
+            {
+              "name": "Gelnica",
+              "arr": "12:40",
+              "dep": "12:42"
+            },
+            {
+              "name": "Gelnica mesto",
+              "arr": "12:45",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Hurvínek",
+          "headsign": "Margecany",
+          "stops": [
+            {
+              "name": "Gelnica mesto",
+              "arr": "",
+              "dep": "13:15"
+            },
+            {
+              "name": "Gelnica",
+              "arr": "13:18",
+              "dep": "13:20"
+            },
+            {
+              "name": "Jaklovce",
+              "arr": "13:25",
+              "dep": "13:25"
+            },
+            {
+              "name": "Margecany",
+              "arr": "13:30",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Kyvadlový Hurvínek Margecany – Gelnica mesto: 5,00 € dospelí / 3,00 € deti 5 – 15 r. spiatočne.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Hlavný vlak – základné (od 15 r.)",
+            "roundTripPrice": 25.0
+          },
+          {
+            "category": "child",
+            "label": "Hlavný vlak – deti 5 – 15 r.",
+            "roundTripPrice": 15.0
+          },
+          {
+            "category": "family",
+            "label": "Hlavný vlak – rodinné (2 + 2)",
+            "roundTripPrice": 60.0
+          },
+          {
+            "category": "custom",
+            "label": "Hurvínek Margecany – Gelnica mesto",
+            "roundTripPrice": 5.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-09-05-130-rokov-horna-nitra",
@@ -1482,6 +3185,9 @@
       ],
       "route": [
         "Nové Zámky",
+        "Šurany",
+        "Komjatice",
+        "Ivanka pri Nitre",
         "Nitra"
       ],
       "roundTrip": true,
@@ -1490,35 +3196,26 @@
       "organizer": "KPHŽD",
       "url": "https://www.facebook.com/kphzd",
       "phone": "0903 421 059",
-      "note": "",
-      "trips": []
-    },
-    {
-      "id": "sk-2026-09-05-albatros-prievidza-vyrocie",
-      "title": "Jazda do Prievidze na výročie",
-      "kind": "ride",
-      "status": "planned",
-      "carrierId": "historic",
-      "country": "SK",
-      "dates": [
-        "2026-09-05"
-      ],
-      "route": [
-        "Bratislava hl.st.",
-        "Vrútky",
-        "Horná Štubňa",
-        "Prievidza",
-        "Leopoldov",
-        "Bratislava hl.st."
-      ],
-      "roundTrip": false,
-      "rollingStock": "parný rušeň 498.104 Albatros a motorový rušeň T 478.1201 Cecaňa",
-      "traction": "mixed",
-      "organizer": "Albatros klub",
-      "url": "https://www.albatrosklub.sk",
-      "phone": "0907 244 150",
-      "note": "",
-      "trips": []
+      "note": "Odchod z Nových Zámkov o 09:30, Komjatice 09:58 / 10:01 (späť z Komjatíc 14:03).",
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Predaj lístkov priamo vo vlaku.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Jednotné cestovné",
+            "price": 6.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 5 rokov",
+            "price": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-09-12-zeleznicny-urbex-margecany",
@@ -1572,7 +3269,7 @@
       "id": "sk-2026-09-12-vinobranie-expres",
       "title": "Vinobranie expres",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -1580,17 +3277,216 @@
         "2026-09-13"
       ],
       "route": [
-        "Bratislava-Vajnory",
-        "Bratislava-Rača"
+        "Bratislava-Rača",
+        "Bratislava východ",
+        "Bratislava-Vajnory"
       ],
       "roundTrip": true,
-      "rollingStock": "motorový rušeň T 458.1079 Veľký Hektor",
+      "rollingStock": "motorový rušeň T 458.1079 Hektor a vozeň Krásavec",
       "traction": "diesel",
       "organizer": "KŽN",
       "url": "https://www.kzn.sk",
       "phone": "0903 868 375",
       "note": "",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "Expres",
+          "headsign": "Bratislava-Vajnory",
+          "stops": [
+            {
+              "name": "Bratislava-Rača",
+              "arr": "",
+              "dep": "09:00"
+            },
+            {
+              "name": "Bratislava-Vajnory",
+              "arr": "09:09",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Expres",
+          "headsign": "Bratislava-Vajnory",
+          "stops": [
+            {
+              "name": "Bratislava-Rača",
+              "arr": "",
+              "dep": "11:00"
+            },
+            {
+              "name": "Bratislava východ",
+              "arr": "11:04",
+              "dep": "11:04"
+            },
+            {
+              "name": "Bratislava-Vajnory",
+              "arr": "11:09",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Expres",
+          "headsign": "Bratislava-Vajnory",
+          "stops": [
+            {
+              "name": "Bratislava-Rača",
+              "arr": "",
+              "dep": "13:00"
+            },
+            {
+              "name": "Bratislava východ",
+              "arr": "13:04",
+              "dep": "13:04"
+            },
+            {
+              "name": "Bratislava-Vajnory",
+              "arr": "13:09",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Expres",
+          "headsign": "Bratislava-Vajnory",
+          "stops": [
+            {
+              "name": "Bratislava-Rača",
+              "arr": "",
+              "dep": "15:00"
+            },
+            {
+              "name": "Bratislava východ",
+              "arr": "15:04",
+              "dep": "15:04"
+            },
+            {
+              "name": "Bratislava-Vajnory",
+              "arr": "15:09",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Expres",
+          "headsign": "Bratislava-Vajnory",
+          "stops": [
+            {
+              "name": "Bratislava-Rača",
+              "arr": "",
+              "dep": "17:00"
+            },
+            {
+              "name": "Bratislava-Vajnory",
+              "arr": "17:09",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Expres",
+          "headsign": "Bratislava-Rača",
+          "stops": [
+            {
+              "name": "Bratislava-Vajnory",
+              "arr": "",
+              "dep": "10:00"
+            },
+            {
+              "name": "Bratislava-Rača",
+              "arr": "10:09",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Expres",
+          "headsign": "Bratislava-Rača",
+          "stops": [
+            {
+              "name": "Bratislava-Vajnory",
+              "arr": "",
+              "dep": "12:00"
+            },
+            {
+              "name": "Bratislava východ",
+              "arr": "12:05",
+              "dep": "12:05"
+            },
+            {
+              "name": "Bratislava-Rača",
+              "arr": "12:09",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Expres",
+          "headsign": "Bratislava-Rača",
+          "stops": [
+            {
+              "name": "Bratislava-Vajnory",
+              "arr": "",
+              "dep": "14:00"
+            },
+            {
+              "name": "Bratislava východ",
+              "arr": "14:05",
+              "dep": "14:05"
+            },
+            {
+              "name": "Bratislava-Rača",
+              "arr": "14:09",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Expres",
+          "headsign": "Bratislava-Rača",
+          "stops": [
+            {
+              "name": "Bratislava-Vajnory",
+              "arr": "",
+              "dep": "16:00"
+            },
+            {
+              "name": "Bratislava východ",
+              "arr": "16:05",
+              "dep": "16:05"
+            },
+            {
+              "name": "Bratislava-Rača",
+              "arr": "16:09",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Expres",
+          "headsign": "Bratislava-Rača",
+          "stops": [
+            {
+              "name": "Bratislava-Vajnory",
+              "arr": "",
+              "dep": "18:00"
+            },
+            {
+              "name": "Bratislava-Rača",
+              "arr": "18:09",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": true,
+        "standardDiscountsApply": false,
+        "note": "Bezplatná kyvadlová preprava počas Račianskeho vinobrania.",
+        "tiers": []
+      }
     },
     {
       "id": "sk-2026-09-15-blatnicky-hrad",
@@ -1672,31 +3568,306 @@
     },
     {
       "id": "sk-2026-09-19-zvolen-2026",
-      "title": "Zvolen 2026",
-      "kind": "event",
-      "status": "planned",
+      "title": "Nostalgia železníc – Zvolen 2026",
+      "kind": "ride",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
         "2026-09-19"
       ],
       "route": [
-        "Zvolen os.st."
+        "Zvolen nákl.st.",
+        "Banská Bystrica",
+        "Lučenec",
+        "Krupina"
       ],
-      "roundTrip": false,
-      "rollingStock": "parné a motorové vlaky v okolí Zvolena",
+      "roundTrip": true,
+      "rollingStock": "parné a historické motorové vlaky v okolí Zvolena",
       "traction": "mixed",
       "organizer": "Železničné múzeum SR",
       "url": "https://www.zeleznicnemuzeum.sk",
       "phone": "02 2029 7296",
-      "note": "Výstava historických železničných vozidiel v rušňovom depe Zvolen.",
-      "trips": []
+      "note": "Výstava historických železničných vozidiel a youngtimerov v rušňovom depe Zvolen od 09:00 do 19:00 (prístup po Môťovskej ceste okolo ŽOS Zvolen alebo z ulice Janka Jesenského cez lávku v stanici Zvolen nákl.st.) a 4 páry mimoriadnych vlakov.",
+      "trips": [
+        {
+          "trainCode": "MOs",
+          "headsign": "Banská Bystrica",
+          "stops": [
+            {
+              "name": "Zvolen nákl.st.",
+              "arr": "",
+              "dep": "07:55"
+            },
+            {
+              "name": "Zvolen mesto",
+              "arr": "07:59",
+              "dep": "08:00"
+            },
+            {
+              "name": "Sliač kúpele",
+              "arr": "08:07",
+              "dep": "08:12"
+            },
+            {
+              "name": "Banská Bystrica mesto",
+              "arr": "08:42",
+              "dep": "08:43"
+            },
+            {
+              "name": "Banská Bystrica",
+              "arr": "08:45",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Zvolen nákl.st.",
+          "stops": [
+            {
+              "name": "Banská Bystrica",
+              "arr": "",
+              "dep": "08:55"
+            },
+            {
+              "name": "Banská Bystrica mesto",
+              "arr": "08:57",
+              "dep": "08:58"
+            },
+            {
+              "name": "Sliač kúpele",
+              "arr": "09:28",
+              "dep": "09:29"
+            },
+            {
+              "name": "Zvolen mesto",
+              "arr": "09:34",
+              "dep": "09:35"
+            },
+            {
+              "name": "Zvolen nákl.st.",
+              "arr": "09:39",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Lučenec",
+          "stops": [
+            {
+              "name": "Zvolen nákl.st.",
+              "arr": "",
+              "dep": "10:15"
+            },
+            {
+              "name": "Vígľaš",
+              "arr": "10:29",
+              "dep": "10:30"
+            },
+            {
+              "name": "Detva",
+              "arr": "10:42",
+              "dep": "10:43"
+            },
+            {
+              "name": "Kriváň",
+              "arr": "10:48",
+              "dep": "10:49"
+            },
+            {
+              "name": "Lučenec",
+              "arr": "11:25",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Zvolen nákl.st.",
+          "stops": [
+            {
+              "name": "Lučenec",
+              "arr": "",
+              "dep": "11:55"
+            },
+            {
+              "name": "Kriváň",
+              "arr": "12:35",
+              "dep": "12:36"
+            },
+            {
+              "name": "Detva",
+              "arr": "12:40",
+              "dep": "12:41"
+            },
+            {
+              "name": "Vígľaš",
+              "arr": "12:59",
+              "dep": "13:00"
+            },
+            {
+              "name": "Zvolen nákl.st.",
+              "arr": "13:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Krupina",
+          "stops": [
+            {
+              "name": "Zvolen nákl.st.",
+              "arr": "",
+              "dep": "13:35"
+            },
+            {
+              "name": "Zvolen os.st.",
+              "arr": "13:38",
+              "dep": "13:45"
+            },
+            {
+              "name": "Podzámčok",
+              "arr": "13:58",
+              "dep": "14:00"
+            },
+            {
+              "name": "Sása-Pliešovce",
+              "arr": "14:13",
+              "dep": "14:15"
+            },
+            {
+              "name": "Krupina",
+              "arr": "14:30",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Zvolen nákl.st.",
+          "stops": [
+            {
+              "name": "Krupina",
+              "arr": "",
+              "dep": "14:50"
+            },
+            {
+              "name": "Sása-Pliešovce",
+              "arr": "15:05",
+              "dep": "15:07"
+            },
+            {
+              "name": "Podzámčok",
+              "arr": "15:20",
+              "dep": "15:22"
+            },
+            {
+              "name": "Zvolen os.st.",
+              "arr": "15:35",
+              "dep": "15:40"
+            },
+            {
+              "name": "Zvolen nákl.st.",
+              "arr": "15:45",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Banská Bystrica",
+          "stops": [
+            {
+              "name": "Zvolen nákl.st.",
+              "arr": "",
+              "dep": "16:24"
+            },
+            {
+              "name": "Zvolen mesto",
+              "arr": "16:26",
+              "dep": "16:27"
+            },
+            {
+              "name": "Sliač kúpele",
+              "arr": "16:31",
+              "dep": "16:32"
+            },
+            {
+              "name": "Banská Bystrica mesto",
+              "arr": "16:59",
+              "dep": "17:00"
+            },
+            {
+              "name": "Banská Bystrica",
+              "arr": "17:03",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Zvolen nákl.st.",
+          "stops": [
+            {
+              "name": "Banská Bystrica",
+              "arr": "",
+              "dep": "17:15"
+            },
+            {
+              "name": "Banská Bystrica mesto",
+              "arr": "17:18",
+              "dep": "17:19"
+            },
+            {
+              "name": "Sliač kúpele",
+              "arr": "17:43",
+              "dep": "17:48"
+            },
+            {
+              "name": "Zvolen mesto",
+              "arr": "17:54",
+              "dep": "17:55"
+            },
+            {
+              "name": "Zvolen nákl.st.",
+              "arr": "18:00",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Jednotné jednosmerné cestovné na mimoriadne vlaky (predaj v hotovosti vo vlaku). Vstup na výstavu v rušňovom depe Zvolen (09:00 – 19:00) bol bezplatný.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Jednotné cestovné (od 6 rokov)",
+            "price": 6.0
+          },
+          {
+            "category": "ztp",
+            "label": "Držiteľ preukazu ZŤP",
+            "price": 0.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 6 rokov",
+            "price": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-09-19-retrovlak-skalicky-jarmok",
       "title": "Retrovlakom na Skalický jarmok",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -1704,7 +3875,9 @@
       ],
       "route": [
         "Bratislava hl.st.",
+        "Malacky",
         "Kúty",
+        "Holíč nad Moravou",
         "Skalica na Slovensku"
       ],
       "roundTrip": true,
@@ -1713,8 +3886,40 @@
       "organizer": "Retrovlaky.sk",
       "url": "https://www.retrovlaky.sk",
       "phone": "0944 212 323",
-      "note": "",
-      "trips": []
+      "note": "Hlavný vlak z Bratislavy + 3 páry kyvadlových jázd Skalica na Slovensku – Holíč nad Moravou.",
+      "trips": [
+        {
+          "trainCode": "Retro",
+          "headsign": "Skalica na Slovensku",
+          "stops": [
+            {
+              "name": "Bratislava hl.st.",
+              "arr": "",
+              "dep": "09:05"
+            },
+            {
+              "name": "Malacky",
+              "arr": "",
+              "dep": "09:51"
+            },
+            {
+              "name": "Kúty",
+              "arr": "",
+              "dep": "10:21"
+            },
+            {
+              "name": "Holíč nad Moravou",
+              "arr": "",
+              "dep": "10:40"
+            },
+            {
+              "name": "Skalica na Slovensku",
+              "arr": "10:50",
+              "dep": ""
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "sk-2026-09-25-vinna-cesta-moravou",
@@ -1748,7 +3953,7 @@
       "id": "sk-2026-09-26-tokajsky-expres",
       "title": "Tokajský expres",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -1756,6 +3961,7 @@
       ],
       "route": [
         "Košice",
+        "Čerhov",
         "Slovenské Nové Mesto"
       ],
       "roundTrip": true,
@@ -1764,8 +3970,38 @@
       "organizer": "Detská železnica Košice",
       "url": "https://www.detskazeleznica.sk",
       "phone": "0917 618 841",
-      "note": "",
-      "trips": []
+      "note": "Jazda na Tokajské vinobranie v Čerhove so živou hudbou a ochutnávkou vína (návrat do Košíc o 20:35).",
+      "trips": [
+        {
+          "trainCode": "Expres",
+          "headsign": "Čerhov",
+          "stops": [
+            {
+              "name": "Košice",
+              "arr": "",
+              "dep": "08:30"
+            },
+            {
+              "name": "Čerhov",
+              "arr": "09:35",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý (vlak + kyvadlová doprava + degustácia)",
+            "roundTripPrice": 15.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-09-26-cykloelektricka",
@@ -1790,7 +4026,40 @@
       "url": "https://www.tatranskaelektricka.sk",
       "phone": "",
       "note": "",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Celodenný lístok 10,00 €. Celé cestovné platí od 15 rokov (vrátane študentov a seniorov). Predaj výhradne u sprievodcov v súprave, zľavy a bezplatná preprava ZSSK neplatia.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Celý (1 úsek)",
+            "price": 5.0
+          },
+          {
+            "category": "child",
+            "label": "Zľavnený 6 – 15 r. (1 úsek)",
+            "price": 3.0
+          },
+          {
+            "category": "custom",
+            "label": "Celý (Poprad – Štrbské Pleso)",
+            "price": 9.0
+          },
+          {
+            "category": "custom",
+            "label": "Zľavnený 6 – 15 r. (Poprad – Štrbské Pleso)",
+            "price": 5.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 6 rokov (bez nároku na miesto)",
+            "price": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-09-27-svetovy-den-cestovneho-ruchu",
@@ -1814,7 +4083,40 @@
       "url": "https://www.tatranskaelektricka.sk",
       "phone": "",
       "note": "",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Štandardný cenník OZ Tatranské historické električky pre Kométu: úseky Poprad – Starý Smokovec a Starý Smokovec – Tatranská Lomnica 4,00 € / 2,00 €; celá trasa Poprad – Tatranská Lomnica 8,00 € / 4,00 €; celodenný lístok 12,00 €. Predaj výhradne u sprievodcov v súprave, zľavy a bezplatná preprava ZSSK neplatia.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Celý (Poprad – Tatranská Lomnica)",
+            "price": 8.0
+          },
+          {
+            "category": "child",
+            "label": "Zľavnený 6 – 15 r. (Poprad – Tatranská Lomnica)",
+            "price": 4.0
+          },
+          {
+            "category": "custom",
+            "label": "Celý (1 úsek)",
+            "price": 4.0
+          },
+          {
+            "category": "custom",
+            "label": "Zľavnený 6 – 15 r. (1 úsek)",
+            "price": 2.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 6 rokov (bez nároku na miesto)",
+            "price": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-10-09-vylet-do-kezmarku",
@@ -1862,7 +4164,14 @@
       "url": "https://www.zeleznicnemuzeum.sk",
       "phone": "02 2029 7296",
       "note": "Sprievodný program.",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": true,
+        "standardDiscountsApply": false,
+        "note": "Vstup do areálu múzea bezplatný; jazdy mimoriadnymi vlakmi a drezinami spoplatnené osobitne.",
+        "tiers": []
+      }
     },
     {
       "id": "sk-2026-10-17-margecianske-fajnoty",
@@ -1876,6 +4185,9 @@
       ],
       "route": [
         "Ružomberok",
+        "Liptovský Mikuláš",
+        "Okoličné",
+        "Liptovský Hrádok",
         "Margecany"
       ],
       "roundTrip": true,
@@ -1885,7 +4197,40 @@
       "url": "https://www.klubtatran.sk",
       "phone": "0911 362 001",
       "note": "",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý",
+            "roundTripPrice": 14.0
+          },
+          {
+            "category": "child",
+            "label": "Dieťa 6 – 14 rokov",
+            "roundTripPrice": 7.0
+          },
+          {
+            "category": "senior",
+            "label": "Senior",
+            "roundTripPrice": 7.0
+          },
+          {
+            "category": "ztp",
+            "label": "ŤZP",
+            "roundTripPrice": 7.0
+          },
+          {
+            "category": "free",
+            "label": "Dieťa do 6 rokov",
+            "roundTripPrice": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-10-17-gemerske-spojky",
@@ -2015,13 +4360,33 @@
             }
           ]
         }
-      ]
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Predaj lístkov vo vlaku, režijné výhody a zľavy ZSSK neplatia.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Nad 15 rokov",
+            "price": 10.0,
+            "roundTripPrice": 15.0
+          },
+          {
+            "category": "child",
+            "label": "Deti do 15 rokov",
+            "price": 6.0,
+            "roundTripPrice": 10.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-12-05-s-mikulasom-do-podolinca",
       "title": "S Mikulášom do Podolínca",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -2030,6 +4395,7 @@
       "route": [
         "Svit",
         "Poprad-Tatry",
+        "Kežmarok",
         "Podolínec"
       ],
       "roundTrip": true,
@@ -2039,7 +4405,83 @@
       "url": "https://www.kzhv.eu",
       "phone": "0903 442 567",
       "note": "",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "MOs",
+          "headsign": "Podolínec",
+          "stops": [
+            {
+              "name": "Svit",
+              "arr": "",
+              "dep": "09:50"
+            },
+            {
+              "name": "Poprad-Tatry",
+              "arr": "10:00",
+              "dep": "10:10"
+            },
+            {
+              "name": "Kežmarok",
+              "arr": "10:35",
+              "dep": "10:50"
+            },
+            {
+              "name": "Podolínec",
+              "arr": "11:15",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "MOs",
+          "headsign": "Svit",
+          "stops": [
+            {
+              "name": "Podolínec",
+              "arr": "",
+              "dep": "11:45"
+            },
+            {
+              "name": "Kežmarok",
+              "arr": "12:10",
+              "dep": "12:15"
+            },
+            {
+              "name": "Poprad-Tatry",
+              "arr": "12:40",
+              "dep": "12:50"
+            },
+            {
+              "name": "Svit",
+              "arr": "13:00",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Základné",
+            "price": 5.0
+          },
+          {
+            "category": "child",
+            "label": "Deti 6 – 15 rokov",
+            "price": 3.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 6 rokov",
+            "price": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-12-05-mikulas-vo-vlaku-bratislava",
@@ -2115,13 +4557,46 @@
       "url": "https://www.tatranskaelektricka.sk",
       "phone": "",
       "note": "",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Celodenný lístok 10,00 €. Celé cestovné platí od 15 rokov (vrátane študentov a seniorov). Predaj výhradne u sprievodcov v súprave, zľavy a bezplatná preprava ZSSK neplatia.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Celý (1 úsek)",
+            "price": 5.0
+          },
+          {
+            "category": "child",
+            "label": "Zľavnený 6 – 15 r. (1 úsek)",
+            "price": 3.0
+          },
+          {
+            "category": "custom",
+            "label": "Celý (Poprad – Štrbské Pleso)",
+            "price": 9.0
+          },
+          {
+            "category": "custom",
+            "label": "Zľavnený 6 – 15 r. (Poprad – Štrbské Pleso)",
+            "price": 5.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 6 rokov (bez nároku na miesto)",
+            "price": 0.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-12-05-mikulas-albatros-myjava",
-      "title": "Mikulášska jazda Albatrosom na Myjavu",
+      "title": "Mikulášska jazda Dvojprúdovkami na vianočné trhy do Žiliny",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -2129,19 +4604,87 @@
       ],
       "route": [
         "Bratislava hl.st.",
-        "Kúty",
-        "Veselí nad Moravou",
-        "Nové Mesto n.Váhom",
-        "Bratislava hl.st."
+        "Pezinok",
+        "Trnava",
+        "Leopoldov",
+        "Piešťany",
+        "Trenčín",
+        "Žilina"
       ],
-      "roundTrip": false,
-      "rollingStock": "parný rušeň 498.104 Albatros a motorový rušeň T 478.1201 Cecaňa",
-      "traction": "mixed",
+      "roundTrip": true,
+      "rollingStock": "elektrické rušne ES 499.0001 Dvojprúdovka a 350.008 Gorila",
+      "traction": "electric",
       "organizer": "Albatros klub",
       "url": "https://www.albatrosklub.sk",
       "phone": "0907 244 150",
-      "note": "",
-      "trips": []
+      "note": "Nástup a výstup aj v staniciach Pezinok, Trnava, Leopoldov, Piešťany a Trenčín.",
+      "trips": [
+        {
+          "trainCode": "Ex",
+          "headsign": "Žilina",
+          "stops": [
+            {
+              "name": "Bratislava hl.st.",
+              "arr": "",
+              "dep": "08:00"
+            },
+            {
+              "name": "Žilina",
+              "arr": "10:40",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Ex",
+          "headsign": "Bratislava hl.st.",
+          "stops": [
+            {
+              "name": "Žilina",
+              "arr": "",
+              "dep": "14:55"
+            },
+            {
+              "name": "Bratislava hl.st.",
+              "arr": "17:26",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelí",
+            "roundTripPrice": 50.0
+          },
+          {
+            "category": "child",
+            "label": "Deti do 15 rokov (s balíčkom)",
+            "roundTripPrice": 30.0
+          },
+          {
+            "category": "senior",
+            "label": "Dôchodcovia",
+            "roundTripPrice": 25.0
+          },
+          {
+            "category": "ztp",
+            "label": "ZŤP",
+            "roundTripPrice": 25.0
+          },
+          {
+            "category": "custom",
+            "label": "Deti do 3 rokov (bez balíčka)",
+            "roundTripPrice": 10.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-12-05-mikulassky-vlak-prievidza",
@@ -2166,6 +4709,120 @@
       "phone": "0911 400 272",
       "note": "",
       "trips": []
+    },
+    {
+      "id": "sk-2026-12-05-olz-mikulasska-jazda",
+      "title": "Mikulášska jazda – Oravská lesná železnica",
+      "kind": "ride",
+      "status": "confirmed",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-05"
+      ],
+      "route": [
+        "Tanečník",
+        "Sedlo Beskyd"
+      ],
+      "roundTrip": true,
+      "rollingStock": "Dieselová lokomotíva",
+      "traction": "diesel",
+      "organizer": "Oravské múzeum (Oravská lesná železnica)",
+      "url": "https://www.oravskemuzeum.sk",
+      "phone": "0905 500 646",
+      "note": "Mikulášska jazda 5. 12. 2026 so sprievodným programom (začiatok programu 30 min pred odchodom vlaku). Jazda hore trvá približne 15 – 20 min, celý spiatočný výlet s prestávkou na Sedle Beskyd asi 70 min.",
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Podujatové cestovné na Mikulášsku jazdu. Sprievod ZŤP-S zdarma; pes, kočík alebo bicykel 2,50 €.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý",
+            "price": 7.0,
+            "roundTripPrice": 7.0
+          },
+          {
+            "category": "reduced",
+            "label": "Dieťa, žiak, študent, senior, ZŤP",
+            "price": 3.5,
+            "roundTripPrice": 3.5
+          },
+          {
+            "category": "child",
+            "label": "Dieťa 0 – 6 rokov (bez nároku na miesto)",
+            "price": 1.0,
+            "roundTripPrice": 1.0
+          }
+        ]
+      },
+      "trips": [
+        {
+          "trainCode": "OLŽ 1",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "11:00"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "11:20",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 2",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "13:00"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "13:20",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 3",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "14:30"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "14:50",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 4",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "16:00"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "16:20",
+              "dep": ""
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "sk-2026-12-06-mikulasska-jazda-radosina",
@@ -2196,7 +4853,7 @@
       "id": "sk-2026-12-06-mikulasske-jazdy-dobra-niva",
       "title": "Parným vlakom s Mikulášom do Dobrej Nivy",
       "kind": "ride",
-      "status": "planned",
+      "status": "confirmed",
       "carrierId": "historic",
       "country": "SK",
       "dates": [
@@ -2204,16 +4861,151 @@
       ],
       "route": [
         "Zvolen os.st.",
+        "Podzámčok",
         "Dobrá Niva"
       ],
       "roundTrip": true,
-      "rollingStock": "motorový vozeň M 131.1053 Hurvínek",
-      "traction": "diesel",
+      "rollingStock": "parný rušeň 433.023 Skaličák",
+      "traction": "steam",
       "organizer": "KHT Zvolen",
       "url": "https://www.kht.sk",
       "phone": "0907 145 080",
       "note": "",
-      "trips": []
+      "trips": [
+        {
+          "trainCode": "Parný",
+          "headsign": "Dobrá Niva",
+          "stops": [
+            {
+              "name": "Zvolen os.st.",
+              "arr": "",
+              "dep": "10:00"
+            },
+            {
+              "name": "Podzámčok",
+              "arr": "10:18",
+              "dep": "10:19"
+            },
+            {
+              "name": "Dobrá Niva",
+              "arr": "10:25",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Zvolen os.st.",
+          "stops": [
+            {
+              "name": "Dobrá Niva",
+              "arr": "",
+              "dep": "11:00"
+            },
+            {
+              "name": "Podzámčok",
+              "arr": "11:06",
+              "dep": "11:07"
+            },
+            {
+              "name": "Zvolen os.st.",
+              "arr": "11:25",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Dobrá Niva",
+          "stops": [
+            {
+              "name": "Zvolen os.st.",
+              "arr": "",
+              "dep": "13:00"
+            },
+            {
+              "name": "Podzámčok",
+              "arr": "13:18",
+              "dep": "13:19"
+            },
+            {
+              "name": "Dobrá Niva",
+              "arr": "13:25",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Zvolen os.st.",
+          "stops": [
+            {
+              "name": "Dobrá Niva",
+              "arr": "",
+              "dep": "14:00"
+            },
+            {
+              "name": "Podzámčok",
+              "arr": "14:06",
+              "dep": "14:07"
+            },
+            {
+              "name": "Zvolen os.st.",
+              "arr": "14:25",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Dobrá Niva",
+          "stops": [
+            {
+              "name": "Zvolen os.st.",
+              "arr": "",
+              "dep": "16:00"
+            },
+            {
+              "name": "Podzámčok",
+              "arr": "16:18",
+              "dep": "16:19"
+            },
+            {
+              "name": "Dobrá Niva",
+              "arr": "16:25",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "Parný",
+          "headsign": "Zvolen os.st.",
+          "stops": [
+            {
+              "name": "Dobrá Niva",
+              "arr": "",
+              "dep": "17:00"
+            },
+            {
+              "name": "Podzámčok",
+              "arr": "17:06",
+              "dep": "17:07"
+            },
+            {
+              "name": "Zvolen os.st.",
+              "arr": "17:25",
+              "dep": ""
+            }
+          ]
+        }
+      ],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Dobrovoľné cestovné.",
+        "tiers": []
+      }
     },
     {
       "id": "sk-2026-12-06-vychodniarsky-mikulassky-expres",
@@ -2237,7 +5029,35 @@
       "url": "https://www.detskazeleznica.sk",
       "phone": "0917 618 841",
       "note": "",
-      "trips": []
+      "trips": [],
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Mikulášsky balíček pre dieťa samostatne 10,00 €.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý (predpredaj)",
+            "roundTripPrice": 11.0
+          },
+          {
+            "category": "reduced",
+            "label": "Zľavnený – dieťa od 3 r., študent, senior, ZŤP (predpredaj)",
+            "roundTripPrice": 9.0
+          },
+          {
+            "category": "custom",
+            "label": "Dospelý (neskorší nákup)",
+            "roundTripPrice": 15.0
+          },
+          {
+            "category": "custom",
+            "label": "Zľavnený (neskorší nákup)",
+            "roundTripPrice": 13.0
+          }
+        ]
+      }
     },
     {
       "id": "sk-2026-12-26-vianocne-jazdy-s-trojcatom",
@@ -2368,6 +5188,124 @@
           }
         ]
       }
+    },
+    {
+      "id": "sk-2026-12-27-olz-vianocna-jazda",
+      "title": "Vianočná jazda – Oravská lesná železnica",
+      "kind": "ride",
+      "status": "confirmed",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2026-12-27",
+        "2026-12-28",
+        "2026-12-29",
+        "2026-12-30",
+        "2026-12-31"
+      ],
+      "route": [
+        "Tanečník",
+        "Sedlo Beskyd"
+      ],
+      "roundTrip": true,
+      "rollingStock": "Dieselová lokomotíva s vyhrievaným vozňom",
+      "traction": "diesel",
+      "organizer": "Oravské múzeum (Oravská lesná železnica)",
+      "url": "https://www.oravskemuzeum.sk",
+      "phone": "0905 500 646",
+      "note": "Vianočná prevádzka 27. – 31. 12. 2026 s vyhrievaným krytým vozňom. Dňa 28. 12. 2026 sprievodný program FS Klinčeky z Klina v stanici Sedlo Beskyd 30 min pred odchodom vlakov o 11:00 a 13:00. Jazda hore trvá približne 15 – 20 min, celý spiatočný výlet asi 70 min.",
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Cenník pre motorový vlak / drezinu. Sprievod ZŤP-S zdarma; pes, kočík alebo bicykel 2,50 €.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý",
+            "price": 6.0,
+            "roundTripPrice": 7.0
+          },
+          {
+            "category": "reduced",
+            "label": "Dieťa 0 – 15 r., žiak, študent do 26 r., senior 60+, ZŤP",
+            "price": 3.0,
+            "roundTripPrice": 3.5
+          },
+          {
+            "category": "free",
+            "label": "Dieťa 0 – 6 rokov (bez nároku na miesto)",
+            "price": 0.0,
+            "roundTripPrice": 0.0
+          }
+        ]
+      },
+      "trips": [
+        {
+          "trainCode": "OLŽ 1",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "11:00"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "11:20",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 2",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "13:00"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "13:20",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 3",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "14:30"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "14:50",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 4",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "15:45"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "16:05",
+              "dep": ""
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "sk-2026-12-28-vianocnym-tatranom-do-tatier",

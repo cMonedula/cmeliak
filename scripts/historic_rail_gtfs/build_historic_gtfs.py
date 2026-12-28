@@ -62,6 +62,8 @@ STATION_ALIASES: dict[str, list[str]] = {
     "bratislava nove mesto": ["bratislava n mesto", "bratislava nove mesto"],
     "nove mesto n vahom": ["nove mesto nad vahom", "nove mesto n vahom"],
     "nove mesto nad vahom": ["nove mesto nad vahom", "nove mesto n vahom"],
+    "devinska nova ves": ["devinska n ves", "devinska nova ves"],
+    "devinska n ves": ["devinska n ves", "devinska nova ves"],
     "harmanec jaskyna": ["harmanec jaskyna"],
     "budapest": ["budapest nyugati pu", "budapest keleti pu", "budapest nyugati", "budapest keleti"],
     "krakow glowny": ["krakow glowny", "krakow"],

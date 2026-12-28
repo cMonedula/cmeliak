@@ -4,7 +4,7 @@
   "country": "SK",
   "year": 2027,
   "source": "Železnica 2027 – Výstavy historických železničných vozidiel a jazdy nostalgických vlakov na Slovensku (ŽSR / Železničné múzeum SR)",
-  "updatedAt": "2026-12-25",
+  "updatedAt": "2026-12-28",
   "entries": [
     {
       "id": "sk-2027-01-02-novorocne-jazdy-trojca",
@@ -27,7 +27,223 @@
       "url": "https://www.tatranskaelektricka.sk",
       "phone": "",
       "note": "Novoročné jazdy historickou električkou na tratiach TEŽ so sprievodným programom.",
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Štandardný cenník OZ Tatranské historické električky pre Trojča: úseky Poprad – Starý Smokovec, Starý Smokovec – Štrbské Pleso a Starý Smokovec – Tatranská Lomnica 5,00 € / 3,00 €; celá trasa Poprad – Štrbské Pleso 9,00 € / 5,00 €; celodenný lístok 10,00 €. Celé cestovné platí od 15 rokov (vrátane študentov a seniorov). Predaj výhradne u sprievodcov v súprave, zľavy a bezplatná preprava ZSSK neplatia.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Celý (1 úsek)",
+            "price": 5.0
+          },
+          {
+            "category": "child",
+            "label": "Zľavnený 6 – 15 r. (1 úsek)",
+            "price": 3.0
+          },
+          {
+            "category": "custom",
+            "label": "Celý (Poprad – Štrbské Pleso)",
+            "price": 9.0
+          },
+          {
+            "category": "custom",
+            "label": "Zľavnený 6 – 15 r. (Poprad – Štrbské Pleso)",
+            "price": 5.0
+          },
+          {
+            "category": "free",
+            "label": "Deti do 6 rokov (bez nároku na miesto)",
+            "price": 0.0
+          }
+        ]
+      },
       "trips": []
+    },
+    {
+      "id": "sk-2027-01-02-oravska-lesna-zeleznica-zima-jar",
+      "title": "Zimný a jarný grafikon (január – apríl) – Oravská lesná železnica",
+      "kind": "ride",
+      "status": "confirmed",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2027-01-02",
+        "2027-01-03",
+        "2027-01-04",
+        "2027-01-05",
+        "2027-01-06",
+        "2027-01-07",
+        "2027-01-08",
+        "2027-01-09",
+        "2027-01-10",
+        "2027-01-15",
+        "2027-01-16",
+        "2027-01-17",
+        "2027-01-22",
+        "2027-01-23",
+        "2027-01-24",
+        "2027-01-29",
+        "2027-01-30",
+        "2027-01-31",
+        "2027-02-05",
+        "2027-02-06",
+        "2027-02-07",
+        "2027-02-12",
+        "2027-02-13",
+        "2027-02-14",
+        "2027-02-15",
+        "2027-02-16",
+        "2027-02-17",
+        "2027-02-18",
+        "2027-02-19",
+        "2027-02-20",
+        "2027-02-21",
+        "2027-02-22",
+        "2027-02-23",
+        "2027-02-24",
+        "2027-02-25",
+        "2027-02-26",
+        "2027-02-27",
+        "2027-02-28",
+        "2027-03-01",
+        "2027-03-02",
+        "2027-03-03",
+        "2027-03-04",
+        "2027-03-05",
+        "2027-03-06",
+        "2027-03-07",
+        "2027-03-12",
+        "2027-03-13",
+        "2027-03-14",
+        "2027-03-19",
+        "2027-03-20",
+        "2027-03-21",
+        "2027-03-25",
+        "2027-03-26",
+        "2027-03-27",
+        "2027-03-28",
+        "2027-03-29",
+        "2027-03-30",
+        "2027-04-02",
+        "2027-04-03",
+        "2027-04-04",
+        "2027-04-09",
+        "2027-04-10",
+        "2027-04-11",
+        "2027-04-16",
+        "2027-04-17",
+        "2027-04-18",
+        "2027-04-23",
+        "2027-04-24",
+        "2027-04-25",
+        "2027-04-30"
+      ],
+      "route": [
+        "Tanečník",
+        "Sedlo Beskyd"
+      ],
+      "roundTrip": true,
+      "rollingStock": "Motorový vlak / motorová drezina",
+      "traction": "diesel",
+      "organizer": "Oravské múzeum (Oravská lesná železnica)",
+      "url": "https://www.oravskemuzeum.sk",
+      "phone": "0905 500 646",
+      "note": "Zimná a jarná prevádzka január – apríl 2027: predĺžené víkendy (piatok – nedeľa), 2. – 10. 1. (1. 1. zatvorené), jarné prázdniny 15. 2. – 7. 3. a veľkonočné sviatky 25. – 30. 3. 2027. Jazda hore trvá približne 15 – 20 min, celý spiatočný výlet s prestávkou na Sedle Beskyd asi 70 min.",
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Cenník pre motorový vlak / drezinu. Sprievod ZŤP-S zdarma; pes, kočík alebo bicykel 2,50 €.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý",
+            "price": 6.0,
+            "roundTripPrice": 7.0
+          },
+          {
+            "category": "reduced",
+            "label": "Dieťa 0 – 15 r., žiak, študent do 26 r., senior 60+, ZŤP",
+            "price": 3.0,
+            "roundTripPrice": 3.5
+          },
+          {
+            "category": "free",
+            "label": "Dieťa 0 – 6 rokov (bez nároku na miesto)",
+            "price": 0.0,
+            "roundTripPrice": 0.0
+          }
+        ]
+      },
+      "trips": [
+        {
+          "trainCode": "OLŽ 1",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "11:00"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "11:20",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 2",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "13:00"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "13:20",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 3",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "14:30"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "14:50",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 4",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "15:45"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "16:05",
+              "dep": ""
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "sk-2027-01-06-trojkralova-elektricka",
@@ -50,7 +266,557 @@
       "url": "https://www.trez.sk",
       "phone": "",
       "note": "Otvorenie sezóny príležitostných jázd TREŽ 2027.",
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Štandardné cestovné pre nostalgické jazdy TREŽ. Batožina vhodných rozmerov zdarma.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Obyčajné",
+            "price": 2.0
+          },
+          {
+            "category": "reduced",
+            "label": "Zľavnené",
+            "price": 1.0
+          },
+          {
+            "category": "child",
+            "label": "Deti 0 – 6 rokov",
+            "price": 0.5
+          }
+        ]
+      },
       "trips": []
+    },
+    {
+      "id": "sk-2027-04-24-kdhs-otvorenie-sezony",
+      "title": "Otvorenie sezóny 2027 – Košická detská historická železnica",
+      "kind": "ride",
+      "status": "planned",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2027-04-24"
+      ],
+      "route": [
+        "Čermeľ",
+        "Alpinka"
+      ],
+      "roundTrip": true,
+      "rollingStock": "U 36.003 Katka / Krutwig",
+      "traction": "steam",
+      "organizer": "Detská železnica Košice",
+      "url": "https://www.detskazeleznica.sk",
+      "phone": "",
+      "note": "Otvorenie verejnej sezóny 2027 na trati Čermeľ – Alpinka.",
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Cenník KDHŽ: kočík zdarma, bicykel alebo zviera 1,00 € jednosmerne / 2,00 € spiatočne. Zľavnený lístok platí pre deti 3 – 15 r., študentov, dôchodcov a ZŤP.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý",
+            "price": 7.0,
+            "roundTripPrice": 9.0
+          },
+          {
+            "category": "reduced",
+            "label": "Zľavnený (dieťa 3 – 15 r., študent, senior, ZŤP)",
+            "price": 5.0,
+            "roundTripPrice": 7.0
+          },
+          {
+            "category": "family",
+            "label": "Rodičovský (rodičia a vlastné deti)",
+            "price": 22.0,
+            "roundTripPrice": 28.0
+          },
+          {
+            "category": "free",
+            "label": "Dieťa do 3 rokov",
+            "price": 0.0,
+            "roundTripPrice": 0.0
+          }
+        ]
+      },
+      "trips": []
+    },
+    {
+      "id": "sk-2027-05-01-oravska-lesna-zeleznica-leto",
+      "title": "Hlavná sezóna (máj – august) – Oravská lesná železnica",
+      "kind": "ride",
+      "status": "confirmed",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2027-05-01",
+        "2027-05-02",
+        "2027-05-04",
+        "2027-05-05",
+        "2027-05-06",
+        "2027-05-07",
+        "2027-05-08",
+        "2027-05-09",
+        "2027-05-11",
+        "2027-05-12",
+        "2027-05-13",
+        "2027-05-14",
+        "2027-05-15",
+        "2027-05-16",
+        "2027-05-18",
+        "2027-05-19",
+        "2027-05-20",
+        "2027-05-21",
+        "2027-05-22",
+        "2027-05-23",
+        "2027-05-25",
+        "2027-05-26",
+        "2027-05-27",
+        "2027-05-28",
+        "2027-05-29",
+        "2027-05-30",
+        "2027-06-01",
+        "2027-06-02",
+        "2027-06-03",
+        "2027-06-04",
+        "2027-06-05",
+        "2027-06-06",
+        "2027-06-08",
+        "2027-06-09",
+        "2027-06-10",
+        "2027-06-11",
+        "2027-06-12",
+        "2027-06-13",
+        "2027-06-15",
+        "2027-06-16",
+        "2027-06-17",
+        "2027-06-18",
+        "2027-06-19",
+        "2027-06-20",
+        "2027-06-22",
+        "2027-06-23",
+        "2027-06-24",
+        "2027-06-25",
+        "2027-06-26",
+        "2027-06-27",
+        "2027-06-29",
+        "2027-06-30",
+        "2027-07-01",
+        "2027-07-02",
+        "2027-07-03",
+        "2027-07-04",
+        "2027-07-05",
+        "2027-07-06",
+        "2027-07-07",
+        "2027-07-08",
+        "2027-07-09",
+        "2027-07-10",
+        "2027-07-11",
+        "2027-07-12",
+        "2027-07-13",
+        "2027-07-14",
+        "2027-07-15",
+        "2027-07-16",
+        "2027-07-17",
+        "2027-07-18",
+        "2027-07-19",
+        "2027-07-20",
+        "2027-07-21",
+        "2027-07-22",
+        "2027-07-23",
+        "2027-07-24",
+        "2027-07-25",
+        "2027-07-26",
+        "2027-07-27",
+        "2027-07-28",
+        "2027-07-29",
+        "2027-07-30",
+        "2027-07-31",
+        "2027-08-01",
+        "2027-08-02",
+        "2027-08-03",
+        "2027-08-04",
+        "2027-08-05",
+        "2027-08-06",
+        "2027-08-07",
+        "2027-08-08",
+        "2027-08-09",
+        "2027-08-10",
+        "2027-08-11",
+        "2027-08-12",
+        "2027-08-13",
+        "2027-08-14",
+        "2027-08-15",
+        "2027-08-16",
+        "2027-08-17",
+        "2027-08-18",
+        "2027-08-19",
+        "2027-08-20",
+        "2027-08-21",
+        "2027-08-22",
+        "2027-08-23",
+        "2027-08-24",
+        "2027-08-25",
+        "2027-08-26",
+        "2027-08-27",
+        "2027-08-28",
+        "2027-08-29",
+        "2027-08-30",
+        "2027-08-31"
+      ],
+      "route": [
+        "Tanečník",
+        "Sedlo Beskyd"
+      ],
+      "roundTrip": true,
+      "rollingStock": "Motorový vlak / motorová drezina",
+      "traction": "diesel",
+      "organizer": "Oravské múzeum (Oravská lesná železnica)",
+      "url": "https://www.oravskemuzeum.sk",
+      "phone": "0905 500 646",
+      "note": "Hlavná sezóna máj – august 2027: v máji a júni denne okrem pondelkov, v júli a auguste denne. Spoj OLŽ 6 o 17:00 premáva cez víkendy a štátne sviatky (1. 5., 8. 5., 5. 7. a 29. 8. 2027). Pri mimoriadnom nasadení parnej lokomotívy odchádza spoj o 15:45 až o 16:00 a platí parný cenník (9/10 €, zľavnené 4,50/5 €, deti do 6 r. 1 €). Jazda hore trvá približne 15 – 20 min, celý spiatočný výlet asi 70 min.",
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Cenník pre motorový vlak / drezinu. Sprievod ZŤP-S zdarma; pes, kočík alebo bicykel 2,50 €.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý",
+            "price": 6.0,
+            "roundTripPrice": 7.0
+          },
+          {
+            "category": "reduced",
+            "label": "Dieťa 0 – 15 r., žiak, študent do 26 r., senior 60+, ZŤP",
+            "price": 3.0,
+            "roundTripPrice": 3.5
+          },
+          {
+            "category": "free",
+            "label": "Dieťa 0 – 6 rokov (bez nároku na miesto)",
+            "price": 0.0,
+            "roundTripPrice": 0.0
+          }
+        ]
+      },
+      "trips": [
+        {
+          "trainCode": "OLŽ 1",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "09:30"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "09:50",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 2",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "11:00"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "11:20",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 3",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "13:00"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "13:20",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 4",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "14:30"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "14:50",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 5",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "15:45"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "16:05",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 6",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "17:00"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "17:20",
+              "dep": ""
+            }
+          ],
+          "dates": [
+            "2027-05-01",
+            "2027-05-02",
+            "2027-05-08",
+            "2027-05-09",
+            "2027-05-15",
+            "2027-05-16",
+            "2027-05-22",
+            "2027-05-23",
+            "2027-05-29",
+            "2027-05-30",
+            "2027-06-05",
+            "2027-06-06",
+            "2027-06-12",
+            "2027-06-13",
+            "2027-06-19",
+            "2027-06-20",
+            "2027-06-26",
+            "2027-06-27",
+            "2027-07-03",
+            "2027-07-04",
+            "2027-07-05",
+            "2027-07-10",
+            "2027-07-11",
+            "2027-07-17",
+            "2027-07-18",
+            "2027-07-24",
+            "2027-07-25",
+            "2027-07-31",
+            "2027-08-01",
+            "2027-08-07",
+            "2027-08-08",
+            "2027-08-14",
+            "2027-08-15",
+            "2027-08-21",
+            "2027-08-22",
+            "2027-08-28",
+            "2027-08-29"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sk-2027-09-01-oravska-lesna-zeleznica-jesen",
+      "title": "Jesenný grafikon (september – október) – Oravská lesná železnica",
+      "kind": "ride",
+      "status": "confirmed",
+      "carrierId": "historic",
+      "country": "SK",
+      "dates": [
+        "2027-09-01",
+        "2027-09-02",
+        "2027-09-03",
+        "2027-09-04",
+        "2027-09-05",
+        "2027-09-08",
+        "2027-09-09",
+        "2027-09-10",
+        "2027-09-11",
+        "2027-09-12",
+        "2027-09-15",
+        "2027-09-16",
+        "2027-09-17",
+        "2027-09-18",
+        "2027-09-19",
+        "2027-09-22",
+        "2027-09-23",
+        "2027-09-24",
+        "2027-09-25",
+        "2027-09-26",
+        "2027-09-29",
+        "2027-09-30",
+        "2027-10-01",
+        "2027-10-02",
+        "2027-10-03",
+        "2027-10-06",
+        "2027-10-07",
+        "2027-10-08",
+        "2027-10-09",
+        "2027-10-10",
+        "2027-10-13",
+        "2027-10-14",
+        "2027-10-15",
+        "2027-10-16",
+        "2027-10-17",
+        "2027-10-20",
+        "2027-10-21",
+        "2027-10-22",
+        "2027-10-23",
+        "2027-10-24",
+        "2027-10-27",
+        "2027-10-28",
+        "2027-10-29",
+        "2027-10-30",
+        "2027-10-31"
+      ],
+      "route": [
+        "Tanečník",
+        "Sedlo Beskyd"
+      ],
+      "roundTrip": true,
+      "rollingStock": "Motorový vlak / motorová drezina",
+      "traction": "diesel",
+      "organizer": "Oravské múzeum (Oravská lesná železnica)",
+      "url": "https://www.oravskemuzeum.sk",
+      "phone": "0905 500 646",
+      "note": "Jesenná prevádzka september – október 2027: denne okrem pondelkov a utorkov (streda – nedeľa). V novembri je železnica zatvorená. Jazda hore trvá približne 15 – 20 min, celý spiatočný výlet s prestávkou na Sedle Beskyd asi 70 min.",
+      "fare": {
+        "currency": "EUR",
+        "isFree": false,
+        "standardDiscountsApply": false,
+        "note": "Cenník pre motorový vlak / drezinu. Sprievod ZŤP-S zdarma; pes, kočík alebo bicykel 2,50 €.",
+        "tiers": [
+          {
+            "category": "adult",
+            "label": "Dospelý",
+            "price": 6.0,
+            "roundTripPrice": 7.0
+          },
+          {
+            "category": "reduced",
+            "label": "Dieťa 0 – 15 r., žiak, študent do 26 r., senior 60+, ZŤP",
+            "price": 3.0,
+            "roundTripPrice": 3.5
+          },
+          {
+            "category": "free",
+            "label": "Dieťa 0 – 6 rokov (bez nároku na miesto)",
+            "price": 0.0,
+            "roundTripPrice": 0.0
+          }
+        ]
+      },
+      "trips": [
+        {
+          "trainCode": "OLŽ 1",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "09:30"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "09:50",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 2",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "11:00"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "11:20",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 3",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "13:00"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "13:20",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 4",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "14:30"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "14:50",
+              "dep": ""
+            }
+          ]
+        },
+        {
+          "trainCode": "OLŽ 5",
+          "headsign": "Sedlo Beskyd",
+          "stops": [
+            {
+              "name": "Tanečník",
+              "arr": "",
+              "dep": "15:45"
+            },
+            {
+              "name": "Sedlo Beskyd",
+              "arr": "16:05",
+              "dep": ""
+            }
+          ]
+        }
+      ]
     }
   ]
 }
