@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-28T15:42:00.196283+01:00",
+  "generatedAt": "2026-12-29T14:50:13.892728+01:00",
   "sources": [
     {
       "kind": "zsr_weekly_pdf",
@@ -17,7 +17,7 @@
     {
       "kind": "zssk_vyluky",
       "url": "https://www.zssk.sk/vyluky/",
-      "items": "8"
+      "items": "7"
     }
   ],
   "items": [
@@ -168,7 +168,7 @@
         "OS 8343",
         "OS 8344"
       ],
-      "epochMs": 1798468912989,
+      "epochMs": 1798552205567,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -183,11 +183,6 @@
         "Brodské"
       ],
       "windows": [
-        {
-          "date": "2026-12-27",
-          "startMin": 0,
-          "endMin": 1440
-        },
         {
           "date": "2026-12-28",
           "startMin": 0,
@@ -480,6 +475,11 @@
         },
         {
           "date": "2027-02-24",
+          "startMin": 0,
+          "endMin": 1440
+        },
+        {
+          "date": "2027-02-25",
           "startMin": 0,
           "endMin": 1440
         }
@@ -506,7 +506,7 @@
         "OS 14294",
         "OS 14295"
       ],
-      "epochMs": 1798468912989,
+      "epochMs": 1798552205567,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -521,11 +521,6 @@
         "Skalica na Slovensku"
       ],
       "windows": [
-        {
-          "date": "2026-12-27",
-          "startMin": 0,
-          "endMin": 1440
-        },
         {
           "date": "2026-12-28",
           "startMin": 0,
@@ -818,6 +813,11 @@
         },
         {
           "date": "2027-02-24",
+          "startMin": 0,
+          "endMin": 1440
+        },
+        {
+          "date": "2027-02-25",
           "startMin": 0,
           "endMin": 1440
         }
@@ -852,7 +852,7 @@
         "OS 2433",
         "OS 2434"
       ],
-      "epochMs": 1798468912989,
+      "epochMs": 1798552205567,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -905,7 +905,7 @@
       "validFromMs": 1798412400000,
       "validUntilMs": 1799017200000,
       "trains": [],
-      "epochMs": 1798468912989,
+      "epochMs": 1798552205567,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/8b843fbe-84e5-4f0c-bc7a-76a769c338f2:7c5a21029b47b0b2f28e6afce8780df4a6e5faac/povolen%C3%A9%2053.pdf"
     },
     {
@@ -958,7 +958,7 @@
       "validFromMs": 1798412400000,
       "validUntilMs": 1799017200000,
       "trains": [],
-      "epochMs": 1798468912989,
+      "epochMs": 1798552205567,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/8b843fbe-84e5-4f0c-bc7a-76a769c338f2:7c5a21029b47b0b2f28e6afce8780df4a6e5faac/povolen%C3%A9%2053.pdf"
     },
     {
@@ -1011,7 +1011,7 @@
       "validFromMs": 1798412400000,
       "validUntilMs": 1799017200000,
       "trains": [],
-      "epochMs": 1798468912989,
+      "epochMs": 1798552205567,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/8b843fbe-84e5-4f0c-bc7a-76a769c338f2:7c5a21029b47b0b2f28e6afce8780df4a6e5faac/povolen%C3%A9%2053.pdf"
     },
     {
@@ -1064,16 +1064,16 @@
       "validFromMs": 1798412400000,
       "validUntilMs": 1799017200000,
       "trains": [],
-      "epochMs": 1798468912989,
+      "epochMs": 1798552205567,
       "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/8b843fbe-84e5-4f0c-bc7a-76a769c338f2:7c5a21029b47b0b2f28e6afce8780df4a6e5faac/povolen%C3%A9%2053.pdf"
     },
     {
-      "id": "zssk_vyluky:strba-vychodna:2026-12-28:495:info",
-      "carrier": "ZSSK Výluky",
+      "id": "zsr:30002:strba-vychodna:2026-12-28:495",
+      "carrier": "ŽSR Plán výluk",
       "severity": "INFO",
       "planned": true,
-      "minorTrackWork": false,
-      "text": "V dôsledku výlukových prác sa bude na železničnej zastávke Važec v čase od 08:15 do 13:15 nastupovať a vystupovať do/z vlakov v smere do Východnej na opačnej strane, vľavo v smere jazdy vlaku.",
+      "minorTrackWork": true,
+      "text": "Práce na trati bez NAD. Údržba. EE na ÚTV.",
       "endpoints": [
         "Štrba",
         "Východná"
@@ -1087,12 +1087,9 @@
       ],
       "validFromMs": 1798442100000,
       "validUntilMs": 1798460100000,
-      "trains": [
-        "OS 7844",
-        "OS 7846"
-      ],
-      "epochMs": 1798468912989,
-      "link": "https://www.zssk.sk/vyluky/"
+      "trains": [],
+      "epochMs": 1798552205567,
+      "link": "https://www.zsr.sk/sluzby-verejnosti/pre-cestujucich/plan-vyluk/_/attachment/inline/8b843fbe-84e5-4f0c-bc7a-76a769c338f2:7c5a21029b47b0b2f28e6afce8780df4a6e5faac/povolen%C3%A9%2053.pdf"
     },
     {
       "id": "zssk_vyluky:puchov-povazska-bystrica:2026-12-29:485:info",
@@ -1117,7 +1114,7 @@
       "trains": [
         "OS 3309"
       ],
-      "epochMs": 1798468912989,
+      "epochMs": 1798552205567,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -1143,7 +1140,7 @@
       "trains": [
         "OS 3318"
       ],
-      "epochMs": 1798468912989,
+      "epochMs": 1798552205567,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -1169,7 +1166,7 @@
       "trains": [
         "OS 3309"
       ],
-      "epochMs": 1798468912989,
+      "epochMs": 1798552205567,
       "link": "https://www.zssk.sk/vyluky/"
     },
     {
@@ -1195,7 +1192,7 @@
       "trains": [
         "OS 3318"
       ],
-      "epochMs": 1798468912989,
+      "epochMs": 1798552205567,
       "link": "https://www.zssk.sk/vyluky/"
     }
   ]
